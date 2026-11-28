@@ -7,49 +7,12 @@ import com.jlees.mibudget.icons.Brand
 import com.jlees.mibudget.icons.BrandMatcher
 import java.time.LocalDate
 
-enum class ScanKind { PURCHASE, SUBSCRIPTION }
-
-data class ScanResult(
-    val kind: ScanKind,
-    val merchant: String?,
-    val brand: Brand?,
-    val amountCents: Long?,
-    val date: LocalDate?,
-    val cycle: BillingCycle?,
-    val nextBillingDate: LocalDate?,
-    val trialEndDate: LocalDate?,
-    /** Other amounts seen, best first, so the user can tap a different one. */
-    val amountCandidates: List<Long>,
-    val subscriptionScore: Int,
-    val rawText: String,
-    /** Money coming back (a refund or return receipt), so it's saved as a refund, not a purchase. */
-    val isRefund: Boolean = false,
-)
-
-/**
- * Heuristic, fully offline extraction of purchase / subscription details from OCR text.
- * Input should be visual rows (left-to-right text that sits on the same line), which
- * keeps "TOTAL ........ 23.45" together even when OCR splits it into columns.
- *
- * Everything here is a best guess — the UI always shows an editable review screen.
- */
-/**
- * One visual row of OCR text. [size] is the row's text height relative to the median row
- * (1.0 = normal, 2.5 = a big headline amount in a banking app). Plain strings get size 1.
- */
-data class OcrLine(val text: String, val size: Float = 1f)
-
-/** One OCR pass over one version of the picture (rows of text, top to bottom). */
-data class OcrPage(val lines: List<OcrLine>)
-
-/** All passes over one picture. */
-data class OcrScan(val pages: List<OcrPage>)
-
 class ReceiptParser(
     private val brands: BrandMatcher?,
     /** "03/10/2026" means 3 October (UK, EU, AU…) rather than March 10 (US): from the phone's language. */
-    private val dayFirst: Boolean = localeIsDayFirst(),
+    dayFirst: Boolean = localeIsDayFirst(),
 ) {
+    private val dateFinder = ReceiptDates(dayFirst)
     companion object {
         /** Whether the phone's short date format puts the day before the month. */
         fun localeIsDayFirst(locale: java.util.Locale = java.util.Locale.getDefault()): Boolean = runCatching {
@@ -93,7 +56,7 @@ class ReceiptParser(
 
         val finalSubScore = subScore + if (brand?.subscription == true) 2 else 0
         val kind = if (finalSubScore >= 4) ScanKind.SUBSCRIPTION else ScanKind.PURCHASE
-        val dates = findDates(lines, today)
+        val dates = dateFinder.findDates(lines, today)
 
         val nextBilling = dates.firstOrNull { it.tag == DateTag.NEXT_BILLING }?.date
         val trialEnd = dates.firstOrNull { it.tag == DateTag.TRIAL_END }?.date
@@ -218,7 +181,6 @@ class ReceiptParser(
         return out
     }
 
-
     private val strongTotal = listOf(
         "grand total" to 100, "amount due" to 95, "balance due" to 95, "order total" to 95, "total due" to 95,
         "total sale" to 95, "fuel sale" to 95, "purchase amount" to 92, "transaction amount" to 92,
@@ -238,9 +200,6 @@ class ReceiptParser(
         "gallon" to 90, "gal" to 70, "per " to 40, "/l" to 40, "litre" to 70, "liter" to 70,
     )
     private val perPeriod = Regex("""(/\s?(mo|month|yr|year|wk|week)\b|per (month|year|week)|a (month|year)|monthly|annually|yearly)""")
-
-    internal fun rankAmounts(lines: List<String>, kind: ScanKind): List<Long> =
-        rankAmounts(lines, lines.map { 1f }, kind, DocType.RECEIPT).map { it.cents }.distinct().take(6)
 
     /** A "Total" line (not subtotal / balance / change), where a printed 0.00 really is what you paid. */
     private val zeroTotalLabel = Regex("""\b(grand total|order total|total sale|total paid|you paid|amount paid|total)\b""")
@@ -334,97 +293,6 @@ class ReceiptParser(
         return Math.round(g * p * 100)
     }
 
-    // ---------------- Dates ----------------
-
-    enum class DateTag { NONE, PURCHASE, NEXT_BILLING, TRIAL_END }
-    data class DateHit(val date: LocalDate, val tag: DateTag, val line: Int, val hasYear: Boolean = true)
-
-    private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-    // Whole month names or their abbreviations only: "MARKET 10" isn't March 10, nor "Decaf 2" Dec 2.
-    private val monthAlt = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?"
-    private val isoDate = Regex("""\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b""")
-    private val usDate = Regex("""\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2}|\d{4})\b""")
-    private val monthFirst = Regex("""\b$monthAlt\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
-    private val dayFirstName = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+$monthAlt,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
-    private val monthNoYear = Regex("""\b$monthAlt\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!,?\s*\d{4})""", RegexOption.IGNORE_CASE)
-
-    private fun month(name: String): Int = months.indexOf(name.lowercase().take(3)) + 1
-
-    private fun safeDate(y: Int, m: Int, d: Int): LocalDate? =
-        if (y in 2000..2100 && m in 1..12 && d in 1..31) runCatching { LocalDate.of(y, m, d) }.getOrNull() else null
-
-
-    /** Dates on a line, each with whether it spelled out its year. */
-    private fun datesWithYearIn(line: String, today: LocalDate): List<Pair<LocalDate, Boolean>> {
-        val out = ArrayList<Pair<LocalDate, Boolean>>()
-        isoDate.findAll(line).forEach { m ->
-            safeDate(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())?.let { out += it to true }
-        }
-        usDate.findAll(line).forEach { m ->
-            var y = m.groupValues[3].toInt()
-            if (y < 100) y += 2000
-            val a = m.groupValues[1].toInt()
-            val b = m.groupValues[2].toInt()
-            // The phone's order first (03/10 = Oct 3 in the UK, Mar 10 in the US). When both readings
-            // are real dates, one in the future can't be a purchase date, so the other wins.
-            val usual = if (dayFirst) safeDate(y, b, a) else safeDate(y, a, b)
-            val other = if (dayFirst) safeDate(y, a, b) else safeDate(y, b, a)
-            val pick = when {
-                usual == null -> other
-                other == null || other == usual -> usual
-                usual.isAfter(today.plusDays(1)) && !other.isAfter(today.plusDays(1)) -> other
-                else -> usual
-            }
-            pick?.let { out += it to true }
-        }
-        monthFirst.findAll(line).forEach { m ->
-            safeDate(m.groupValues[3].toInt(), month(m.groupValues[1]), m.groupValues[2].toInt())?.let { out += it to true }
-        }
-        dayFirstName.findAll(line).forEach { m ->
-            safeDate(m.groupValues[3].toInt(), month(m.groupValues[2]), m.groupValues[1].toInt())?.let { out += it to true }
-        }
-        if (out.isEmpty()) monthNoYear.findAll(line).forEach { m ->
-            val mo = month(m.groupValues[1])
-            val d = m.groupValues[2].toInt()
-            // This year for now; findDates moves it a year back or forward depending on what it is.
-            safeDate(today.year, mo, d)?.let { out += it to false }
-        }
-        return out
-    }
-
-    private val nextBillingWords = listOf("next billing", "next payment", "next charge", "renews", "renewal", "will be charged", "next bill", "billing date", "auto-renew", "until")
-    private val trialWords = listOf("trial ends", "trial end", "free until", "trial expires", "free trial")
-    private val purchaseWords = listOf("order date", "date:", "purchased", "placed on", "transaction date", "invoice date", "paid on", "date ")
-
-    internal fun findDates(lines: List<String>, today: LocalDate): List<DateHit> {
-        val out = ArrayList<DateHit>()
-        lines.forEachIndexed { i, raw ->
-            val l = raw.lowercase()
-            val ds = datesWithYearIn(raw, today)
-            if (ds.isEmpty()) return@forEachIndexed
-            val context = l + " " + (if (i > 0) lines[i - 1].lowercase() else "")
-            val tag = when {
-                trialWords.any { hasWord(l, it) } -> DateTag.TRIAL_END
-                nextBillingWords.any { hasWord(l, it) } -> DateTag.NEXT_BILLING
-                purchaseWords.any { hasWord(context, it) } -> DateTag.PURCHASE
-                else -> DateTag.NONE
-            }
-            ds.forEach { (d, hasYear) ->
-                val upcoming = tag == DateTag.NEXT_BILLING || tag == DateTag.TRIAL_END
-                val fixed = when {
-                    hasYear -> d
-                    // "Renews Jan 5" seen in December is next year…
-                    upcoming && d.isBefore(today) -> d.plusYears(1)
-                    // …and "Dec 28" on a receipt scanned on Jan 2 was last year.
-                    !upcoming && d.isAfter(today.plusDays(1)) -> d.minusYears(1)
-                    else -> d
-                }
-                out += DateHit(fixed, tag, i, hasYear)
-            }
-        }
-        return out
-    }
-
     // ---------------- Subscriptions ----------------
 
     private val subSignals = listOf(
@@ -483,7 +351,6 @@ class ReceiptParser(
         val b = brands?.match(line) ?: return false
         return b.payment && BrandMatcher.normalize(line).length <= BrandMatcher.normalize(b.name).length + 12
     }
-
 
     internal fun pickMerchant(lines: List<String>, sizes: List<Float>, amountLine: Int?, doc: DocType): MerchantPick? {
         // Email screenshots: "From: Name <x@y.com>"

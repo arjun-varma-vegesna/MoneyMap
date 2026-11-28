@@ -9,11 +9,14 @@
         <!-- the ring round the dot -->
         <group>
             <clip-path android:pathData="M-10,-10 H110 V110 H-10 Z M58,78 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
-            <!-- the fold -->
-            <group>
-                <clip-path android:pathData="M-10,-10 H110 V110 H-10 Z M0,40.5 V45.5 H72 A2.5,2.5 0 0,0 72,40.5 Z" />
-                <path android:fillColor="#FFFFFFFF" android:pathData="M24,25 L62,13 Q68,11 70,17 L72,25 Z" />
-                <path android:fillColor="#FFFFFFFF" android:pathData="M26,25 H74 A14,14 0 0,1 88,39 V73 A14,14 0 0,1 74,87 H26 A14,14 0 0,1 12,73 V39 A14,14 0 0,1 26,25 Z" />
+            <!-- the glyph 12% larger about the centre, inside the ring's clip so the ring stays put -->
+            <group android:pivotX="50" android:pivotY="50" android:scaleX="1.12" android:scaleY="1.12">
+                <!-- the fold -->
+                <group>
+                    <clip-path android:pathData="M-10,-10 H110 V110 H-10 Z M0,40.5 V45.5 H72 A2.5,2.5 0 0,0 72,40.5 Z" />
+                    <path android:fillColor="#FFFFFFFF" android:pathData="M24,25 L62,13 Q68,11 70,17 L72,25 Z" />
+                    <path android:fillColor="#FFFFFFFF" android:pathData="M26,25 H74 A14,14 0 0,1 88,39 V73 A14,14 0 0,1 74,87 H26 A14,14 0 0,1 12,73 V39 A14,14 0 0,1 26,25 Z" />
+                </group>
             </group>
         </group>
         <path android:fillColor="#FFFFFFFF" android:pathData="M66,78 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" />

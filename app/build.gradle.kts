@@ -21,8 +21,8 @@ plugins {
 // ===== Release version: bump both for every release =====
 // versionName is what people see ("0.1.1") and names the APK. versionCode must go up by at least 1
 // every release, or Android won't install the new APK over the old one.
-val appVersionName = "0.2.0"
-val appVersionCode = 3
+val appVersionName = "1.0.0"
+val appVersionCode = 4
 
 // ===== Release signing =====
 // Put a keystore.properties file in the project root (it's git-ignored, never commit it) with:
@@ -85,6 +85,13 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // Robolectric reaches into the JDK's internals, which newer JDKs close off unless asked
+            all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED") }
+        }
+    }
     // Native code compressed in the APK (unpacked at install): roughly halves the download.
     packaging { jniLibs { useLegacyPackaging = true } }
     // mi. Budget is in English only: drop the libraries' own strings in other languages (AndroidX ships ~80), which
@@ -140,11 +147,15 @@ dependencies {
     implementation(libs.androidsvg)
     // Gemini Nano on phones that have it built in (Pixel 9+, Galaxy S26, OPPO Find X8/X9…).
     implementation(libs.genai.prompt)
-    // Installs the baseline profiles that ship inside Compose/AndroidX — big startup & scroll win in release builds.
     implementation(libs.androidx.exifinterface)
+    // Installs the baseline profiles that ship inside Compose/AndroidX — big startup & scroll win in release builds.
     implementation(libs.androidx.profileinstaller)
+    // Debug builds only: reports leaked screens and objects (never in the release APK).
+    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
 
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.17") // stores, the database and backups in unit tests
+    testImplementation("androidx.test:core:1.7.0")
 
 }
 

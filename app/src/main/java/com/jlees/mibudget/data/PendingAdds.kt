@@ -2,7 +2,11 @@ package com.jlees.mibudget.data
 
 import android.content.Context
 import com.jlees.mibudget.scan.ScanKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
@@ -158,17 +162,17 @@ class PendingAdds(context: Context, private val receipts: ReceiptStore) {
         }
     }.getOrDefault(emptyMap())
 
+    /** One write at a time, in order, off the caller's thread (often the main one, leaving a screen): saves flush to disk. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     private fun persist() {
-        runCatching {
-            val m = _state.value
-            if (m.isEmpty()) {
-                file.delete()
-                return
+        val m = _state.value
+        writer.launch {
+            runCatching {
+                if (m.isEmpty()) file.delete()
+                else writeAtomically(file, json.encodeToString(Saved.serializer(), Saved(m[ScanKind.PURCHASE], m[ScanKind.SUBSCRIPTION])))
             }
-            file.parentFile?.mkdirs()
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(json.encodeToString(Saved.serializer(), Saved(m[ScanKind.PURCHASE], m[ScanKind.SUBSCRIPTION])))
-            tmp.renameTo(file)
         }
     }
 }
@@ -179,18 +183,17 @@ class PendingAdds(context: Context, private val receipts: ReceiptStore) {
  * mi. Budget in the background).
  */
 fun PendingScan.toScanResult(brandById: (String) -> com.jlees.mibudget.icons.Brand?): com.jlees.mibudget.scan.ScanResult {
-    fun date(s: String?) = s?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-    val k = com.jlees.mibudget.scan.ScanKind.entries.firstOrNull { it.name == kind } ?: com.jlees.mibudget.scan.ScanKind.PURCHASE
+    val k = enumOr(kind, com.jlees.mibudget.scan.ScanKind.PURCHASE)
     val unit = com.jlees.mibudget.domain.CycleUnit.entries.firstOrNull { it.name == cycleUnit }
     return com.jlees.mibudget.scan.ScanResult(
         kind = k,
         merchant = merchant,
         brand = brandId?.let(brandById),
         amountCents = amountCents,
-        date = date(date),
+        date = isoDate(date),
         cycle = if (unit != null) com.jlees.mibudget.domain.BillingCycle(unit, cycleCount ?: 1) else null,
-        nextBillingDate = date(nextBillingDate),
-        trialEndDate = date(trialEndDate),
+        nextBillingDate = isoDate(nextBillingDate),
+        trialEndDate = isoDate(trialEndDate),
         amountCandidates = amountCandidates,
         subscriptionScore = subscriptionScore,
         rawText = rawText,

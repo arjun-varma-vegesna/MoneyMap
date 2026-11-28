@@ -1,7 +1,9 @@
 // Every setting in the app, in its order (app/src/main/java/com/jlees/mibudget/ui/settings/). The User Guide lists them
 // and the search finds them, both from here, so a setting added to the app needs one line here.
 
-export interface Setting { title: string; desc: string }
+import { MI_APPS } from "./site";
+
+export interface Setting { title: string; desc: string; links?: { label: string; href: string }[] }
 export interface SettingsGroup { title: string; settings: Setting[] }
 
 export const SETTINGS: SettingsGroup[] = [
@@ -36,13 +38,14 @@ export const SETTINGS: SettingsGroup[] = [
       { title: "Theme", desc: "Light, Dark or System." },
       { title: "Pure Black", desc: "True black backgrounds in dark mode." },
       { title: "Accent Color", desc: "Adaptive (your wallpaper's colours), Gray, Blue, Green, Red, Orange, Yellow or Purple. Green is mi. Budget's own." },
+      { title: "App Icon", desc: "How mi. Budget looks on your home screen: the green wallet on Dark (the default) or Light, each shown as a preview." },
       { title: "Font Size", desc: "The app's text size, 80% to 120%." },
       { title: "Font", desc: "Standard, Rounded or your phone's System font." },
       { title: "Pan Overflowed Text", desc: "Text that doesn't fit slides to show the rest, in the places you choose: Settings, Purchases, Subscriptions, Budgets, Recently Deleted." },
       { title: "Corners", desc: "Square, Soft or Round." },
       { title: "List Spacing", desc: "Compact, Normal or Airy." },
       { title: "List Style", desc: "Cards or Table, for every list: purchases, subscriptions, budgets, payment methods and Recently Deleted." },
-      { title: "Rows Loaded at Once", desc: "Long lists load 10, 25, 50 or 100 rows at a time, and more as you scroll, so they open smoothly." },
+      { title: "Rows at Once", desc: "Long lists load 10, 25, 50 or 100 rows at a time, and more as you scroll, so they open smoothly." },
       { title: "Status Bar", desc: "Show or hide the system status bar." },
       { title: "Rotate Screen", desc: "Turn mi. Budget sideways with your phone." },
       { title: "Gesture Haptics", desc: "Light taps as gestures cross their thresholds." },
@@ -56,6 +59,7 @@ export const SETTINGS: SettingsGroup[] = [
   {
     title: "Start Screen", settings: [
       { title: "Chart", desc: "How this month's spending is drawn: Donut, Pie, Rings, Bars or Trend." },
+      { title: "Total", desc: "Where the amount spent sits on the start screen: below the chart (the default) or above it." },
       { title: "Clock", desc: "A clock on the start screen: None, 12h or 24h." },
       { title: "Date", desc: "None, Above or Below the clock." },
     ],
@@ -67,7 +71,7 @@ export const SETTINGS: SettingsGroup[] = [
   },
   {
     title: "Gestures", settings: [
-      { title: "Long Press to Search", desc: "Hold the Pill to search your purchases." },
+      { title: "Hold to Search", desc: "Hold the Pill to search your purchases." },
       { title: "Swipe Between Months", desc: "Swipe the month title or the chart sideways to change month." },
     ],
   },
@@ -92,8 +96,9 @@ export const SETTINGS: SettingsGroup[] = [
     title: "About", settings: [
       { title: "Check for Updates", desc: "Look for a new mi. Budget release and install it. Your data stays." },
       { title: "Gesture Walkthrough", desc: "Try every swipe again, step by step." },
-      { title: "Report a Bug or Suggest a Feature", desc: "Open a new issue on GitHub." },
-      { title: "More mi. Apps", desc: "The other mi. apps. Opens one if it's installed, or its website if not." },
+      { title: "Report a Bug", desc: "Tell us what isn't working, on GitHub. The form opens with your version filled in." },
+      { title: "Suggest a Feature", desc: "Share an idea for mi. Budget, on GitHub. Nothing is sent until you submit the form there." },
+      { title: "More mi. Apps", desc: "Tap to see the other mi. apps. Each opens if it's installed, or its website if not.", links: MI_APPS.map((a) => ({ label: a.name, href: a.site })) },
       { title: "Privacy Policy", desc: "mi. Budget collects no personal data." },
       { title: "Credits", desc: "Open-source projects, exchange rates and brand logos mi. Budget is built with." },
     ],

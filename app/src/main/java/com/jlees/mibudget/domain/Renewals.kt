@@ -77,22 +77,6 @@ object Renewals {
     }
 
     /**
-     * Every paid billing date from the start (anchor) date through [end], inclusive, oldest first.
-     * Used to backfill payment history when a subscription's start date is in the past.
-     */
-    fun billingDatesThrough(sub: SubscriptionEntity, end: LocalDate, max: Int = 3000, today: LocalDate = end): List<LocalDate> {
-        val start = paidFrom(sub, today) ?: return emptyList()
-        val out = ArrayList<LocalDate>()
-        var n = 0L
-        while (out.size < max && n < max * 2) {
-            val d = sub.cycle.nth(start, n++)
-            if (d.isAfter(end)) break
-            out += d
-        }
-        return out
-    }
-
-    /**
      * The stretches of a subscription's life that were billed: every saved history period plus the
      * current period (from anchorDate; open-ended while live, ending at endDate when paused/cancelled).
      * A paused/cancelled subscription without an endDate (older data) has no known current stretch.
@@ -132,18 +116,6 @@ object Renewals {
             }
         }
         return out
-    }
-
-    /** Past billing dates (before today) inside [range], across the subscription's whole history. */
-    fun pastIn(
-        sub: SubscriptionEntity,
-        periods: List<SubscriptionPeriodEntity>,
-        range: DateRange,
-        today: LocalDate,
-    ): List<LocalDate> {
-        val end = minOf(range.end, today.minusDays(1))
-        if (end.isBefore(range.start)) return emptyList()
-        return paidDates(sub, periods, end).keys.filter { it in range }
     }
 
     /** All upcoming renewals in [range] keyed by date. */

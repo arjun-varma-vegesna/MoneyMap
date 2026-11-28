@@ -1,0 +1,39 @@
+// Reading and writing what mi. Budget keeps: whole-file saves that can't be left half-written, and forgiving reads of
+// saved names and dates (an old or hand-edited file falls back instead of failing).
+package com.jlees.mibudget.data
+
+import java.io.File
+import java.io.FileOutputStream
+import java.time.LocalDate
+
+/**
+ * Replaces [file] with [text]: written to a temporary file, flushed to the disk, then renamed over the old one, so a
+ * crash or power loss leaves either the old file or the new one, never an empty or partial one.
+ */
+fun writeAtomically(file: File, text: String) {
+    file.parentFile?.mkdirs()
+    val tmp = File(file.path + ".tmp")
+    FileOutputStream(tmp).use { out ->
+        out.write(text.toByteArray())
+        out.fd.sync()
+    }
+    if (!tmp.renameTo(file)) {
+        file.delete()
+        if (!tmp.renameTo(file)) error("Couldn't save ${file.name}")
+    }
+}
+
+/** The enum value saved as [name], or [default] for a missing or unknown one. */
+inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+    name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
+
+/** An ISO date ("2026-11-26"), or null for a missing or unreadable one. */
+fun isoDate(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+/**
+ * What to tell the user about a failure: mi. Budget's own messages (raised with `error()`/`require()`), else [fallback],
+ * so raw library text ("Unexpected JSON token at offset 12", "ENOSPC") never reaches the screen.
+ */
+fun Throwable.readable(fallback: String): String =
+    if (this is kotlinx.serialization.SerializationException || this is NumberFormatException) fallback
+    else (this as? IllegalStateException ?: this as? IllegalArgumentException)?.message ?: fallback

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +95,7 @@ fun BoxScope.MainBar(
             leftEdge?.let { EdgeButton(it, Modifier.align(Alignment.CenterStart)) }
             rightEdge?.let { EdgeButton(it, Modifier.align(Alignment.CenterEnd)) }
             Surface(
+                // a capsule whatever the Corners setting (mi-brand §3 "The main bar"); the + inside follows Corners
                 shape = CircleShape, color = cs.surfaceContainerHigh, shadowElevation = 6.dp,
                 modifier = Modifier
                     .graphicsLayer { this.alpha = alpha() }
@@ -151,6 +153,7 @@ fun BoxScope.MainBar(
                     val press = remember { MutableInteractionSource() }
                     FilledIconButton(
                         onClick = plus.onClick, modifier = Modifier.size(56.dp).pressScale(press).onGloballyPositioned { onPlusBounds(it.boundsInWindow()) }, interactionSource = press,
+                        shape = RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalMi.current.radius.dp), // follows the Corners setting
                         // the accent at full strength, the same in every accent (MiUi.accent)
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = com.jlees.mibudget.ui.theme.LocalMi.current.accent, contentColor = com.jlees.mibudget.ui.theme.LocalMi.current.onAccent),
                     ) { Icon(plus.icon, plus.label, Modifier.size(30.dp)) }
@@ -168,7 +171,7 @@ fun MainBarPillLook(plus: ImageVector, left: ImageVector, right: ImageVector) {
     Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.padding(horizontal = 4.dp).size(52.dp), contentAlignment = Alignment.Center) { Icon(left, null, Modifier.size(24.dp), tint = cs.onSurface) }
         val mi = com.jlees.mibudget.ui.theme.LocalMi.current
-        Surface(Modifier.size(56.dp), shape = CircleShape, color = mi.accent) { Box(contentAlignment = Alignment.Center) { Icon(plus, null, Modifier.size(30.dp), tint = mi.onAccent) } }
+        Surface(Modifier.size(56.dp), shape = RoundedCornerShape(mi.radius.dp), color = mi.accent) { Box(contentAlignment = Alignment.Center) { Icon(plus, null, Modifier.size(30.dp), tint = mi.onAccent) } }
         Box(Modifier.padding(horizontal = 4.dp).size(52.dp), contentAlignment = Alignment.Center) { Icon(right, null, Modifier.size(24.dp), tint = cs.onSurface) }
     }
 }

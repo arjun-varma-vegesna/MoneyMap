@@ -79,6 +79,8 @@ export default function Privacy() {
             <p>
               If this policy changes, the new version will be posted on this page with a new date. Questions? Open an
               issue on <a className="text-primary hover:underline" href={`${GITHUB_URL}/issues`} target="_blank" rel="noopener noreferrer">GitHub</a>.
+              Settings › About › Report a Bug and Suggest a Feature open a form there in your browser, with the app&apos;s version
+              filled in; mi. Budget itself sends nothing, and the form goes only if you submit it.
             </p>
           </Section>
         </article>

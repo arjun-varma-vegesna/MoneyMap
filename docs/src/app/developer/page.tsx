@@ -20,6 +20,8 @@ const PROJECT_STRUCTURE = `
 │       │   ├── icons/               # Brand catalog + matcher
 │       │   ├── scan/                # OCR (ML Kit), receipt parser, Gemini Nano
 │       │   ├── reminders/           # Renewal reminders (JobScheduler) + notifications
+│       │   ├── launcher/            # App Icon (Dark or Light), its launch hand-off, the Add Purchase shortcut
+│       │   ├── logic/               # Feedback: the GitHub issue forms' addresses
 │       │   ├── update/              # Release checks, in-app updates, What's New
 │       │   ├── widget/              # This Month home-screen widget
 │       │   └── ui/                  # common/ (Pill, sheets, main bar, motion), components/ (charts, pickers),

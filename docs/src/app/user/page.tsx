@@ -10,7 +10,7 @@ import { motion } from "framer-motion";
 import {
   ArrowLeftRight, Bell, Bot, Calculator, CalendarDays, ChevronRight, CircleDollarSign, CreditCard, FileUp, Filter,
   FolderTree, Hand, History, Landmark, LayoutGrid, Lock, MousePointer2, Navigation, PieChart, Plus, Receipt,
-  RefreshCw, Repeat, RotateCcw, ScanLine, Search, Settings2, Share2, ShieldCheck, Smartphone, SplitSquareHorizontal,
+  RefreshCw, Repeat, RotateCcw, ScanLine, Search, Settings2, Share2, ShieldCheck, Smartphone, Sparkles, SplitSquareHorizontal,
   Tag, Timer, Trash2, Undo2, Wallet, Wrench,
 } from "lucide-react";
 
@@ -63,6 +63,7 @@ export default function UserDocs() {
                     <GuideItem icon={<ChevronRight size={18} className="-rotate-90" />} title="Swipe Up" desc="The Calendar rises from the bar." />
                     <GuideItem icon={<Hand size={18} />} title="Hold" desc="Search every purchase. Each page's own search Pill grows out of the bar's Pill, and swiping it back the way the page came returns you." />
                     <GuideItem icon={<ArrowLeftRight size={18} />} title="Change Month" desc="Swipe the month title or the chart sideways." />
+                    <GuideItem icon={<ChevronRight size={18} />} title="In Settings" desc="Inside a section, swipe the Pill right to go back to Settings' main page, following your finger. On the main page, the same swipe closes Settings." />
                   </div>
 
                   <div className="p-4 rounded-xl border border-outline-variant bg-surface-container-high text-[10px] sm:text-xs text-on-surface-variant text-left">
@@ -107,7 +108,7 @@ export default function UserDocs() {
               <div className="grid lg:grid-cols-2 gap-12 items-center text-center sm:text-left">
                 <div className="space-y-6">
                   <p className="text-base sm:text-lg text-on-surface-variant leading-relaxed font-medium">
-                    The chart at the top of the start screen shows where this month went. Under it: the total, the change from the same point last month, and how much of your budgets is left, with a safe amount to spend each day.
+                    The chart at the top of the start screen shows where this month went. Under it: the total, the change from the same point last month, and how much of your budgets is left, with a safe amount to spend each day. Prefer the total on top? Settings › Start Screen › Total.
                   </p>
                   <div className="space-y-4 inline-block text-left w-full">
                     <GuideItem icon={<PieChart size={18} />} title="Five Styles" desc="Donut, Pie, Rings, Bars or Trend. Tap the style button on the chart; your choice applies everywhere." />
@@ -239,8 +240,14 @@ export default function UserDocs() {
                   <div id="widget">
                     <GuideItem icon={<Smartphone size={18} />} title="This Month Widget" desc="On your home screen: spent so far, what's left of your monthly budgets and the next renewal." />
                   </div>
+                  <div id="app-icon">
+                    <GuideItem icon={<Plus size={18} />} title="On Your Home Screen" desc="Long-press the app icon for Add Purchase, or drag it out as an icon of its own. Choose a Dark or Light icon in Settings › Look & Feel › App Icon." />
+                  </div>
                   <div id="recently-deleted">
                     <GuideItem icon={<Trash2 size={18} />} title="Recently Deleted" desc="Deleted purchases and subscriptions wait here for 30 days (or the time you choose) before they're gone. Restore any of them." />
+                  </div>
+                  <div id="feedback">
+                    <GuideItem icon={<Sparkles size={18} />} title="Report a Bug or Suggest a Feature" desc="Settings › About opens a form on GitHub with your version filled in. Nothing is sent until you submit it there." />
                   </div>
                   <div id="backups" className="sm:col-span-2">
                     <GuideItem icon={<FileUp size={18} />} title="Backups" desc="Settings › Backup & Reset › Back Up saves everything, receipt photos included, to a .mibudgetdata file you keep wherever you like. Restore it on any phone. Coming from Budgey? Export in Budgey (Settings › Your Data › Export), then restore it here." />
@@ -267,7 +274,7 @@ export default function UserDocs() {
               <div className="grid gap-12">
                 {SETTINGS.map((group) => (
                   <SettingsSection key={group.title} title={group.title}>
-                    {group.settings.map((s) => <SettingItem key={s.title} title={s.title} desc={s.desc} />)}
+                    {group.settings.map((s) => <SettingItem key={s.title} title={s.title} desc={s.desc} links={s.links} />)}
                   </SettingsSection>
                 ))}
               </div>
@@ -349,11 +356,19 @@ function SettingsSection({ title, children }: { title: string; children: React.R
   );
 }
 
-function SettingItem({ title, desc }: { title: string; desc: string }) {
+function SettingItem({ title, desc, links }: { title: string; desc: string; links?: { label: string; href: string }[] }) {
   return (
     <div id={`setting-${slug(title)}`} className="p-6 rounded-2xl bg-surface-container-high border border-outline-variant shadow-sm hover:border-primary/40 transition-colors scroll-mt-28">
       <h4 className="font-bold text-sm mb-2">{title}</h4>
       <p className="text-xs text-on-surface-variant leading-relaxed font-medium">{desc}</p>
+      {links && (
+        <div className="flex flex-wrap gap-2 mt-3">
+          {links.map((l) => (
+            <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer"
+              className="px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold hover:bg-primary-container hover:text-on-primary-container transition-colors">{l.label}</a>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

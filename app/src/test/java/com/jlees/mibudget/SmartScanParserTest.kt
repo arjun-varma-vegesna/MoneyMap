@@ -8,7 +8,6 @@ import com.jlees.mibudget.scan.ScanResult
 import com.jlees.mibudget.scan.SmartScanParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 

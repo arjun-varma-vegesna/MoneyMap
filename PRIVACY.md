@@ -38,4 +38,5 @@ mi. Budget isn't made for children and collects nothing from anyone.
 ## Changes and contact
 
 Changes to this policy are made in this file, with the app's source, at https://github.com/mi-app-hub/mi-budget.
-Questions or problems: open an issue there.
+Questions or problems: open an issue there. Settings › About › Report a Bug and Suggest a Feature open a form there in
+your browser, with the app's version filled in; mi. Budget itself sends nothing, and the form goes only if you submit it.

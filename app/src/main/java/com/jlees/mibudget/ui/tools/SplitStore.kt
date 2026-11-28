@@ -59,8 +59,8 @@ data class SavedSplit(
         feesCents = feesCents,
         tip = TipSpec(percent = tipPercent, amountCents = tipAmount),
         people = people.map { SplitPerson(it.id, it.name, it.sharesTip, it.custom) }.ifEmpty { listOf(SplitPerson("p1", ""), SplitPerson("p2", "")) },
-        mode = SplitMode.entries.firstOrNull { it.name == mode } ?: SplitMode.EVEN,
-        customKind = CustomKind.entries.firstOrNull { it.name == customKind } ?: CustomKind.AMOUNT,
+        mode = com.jlees.mibudget.data.enumOr(mode, SplitMode.EVEN),
+        customKind = com.jlees.mibudget.data.enumOr(customKind, CustomKind.AMOUNT),
         tipByOrder = tipByOrder,
     )
 
@@ -111,12 +111,7 @@ class SplitStore(private val context: Context) {
                     file.delete()
                     return
                 }
-                val tmp = File(dir, "check_split.json.tmp")
-                tmp.writeText(json.encodeToString(SavedSplit.serializer(), split))
-                if (!tmp.renameTo(file)) {
-                    tmp.copyTo(file, overwrite = true)
-                    tmp.delete()
-                }
+                com.jlees.mibudget.data.writeAtomically(file, json.encodeToString(SavedSplit.serializer(), split))
             }
         }
     }

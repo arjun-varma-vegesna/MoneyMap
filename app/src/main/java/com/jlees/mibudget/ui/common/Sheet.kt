@@ -10,12 +10,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +32,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -74,11 +69,11 @@ val LocalSheetQuery = compositionLocalOf<String?> { null }
 
 /**
  * A sheet page's add buttons, where adding is the main thing (never on the start screen, where the main bar's + is):
- * at the bottom right, 20 from the edge, just above the sheet's Pill: [main] a FloatingActionButton in primaryContainer,
+ * at the bottom right, 20 from the edge, just above the sheet's Pill: [main] a FloatingActionButton in the accent,
  * [secondary] a small one in secondaryContainer 16 to its left. They hide while typing.
  */
-/** A page's add buttons. [vivid]: the main one wears the accent at full strength (only the Subscriptions page's). */
-class SheetFabs(val main: BarButton, val secondary: BarButton? = null, val vivid: Boolean = false)
+/** A page's add buttons: [main] wears the accent at full strength, as the main bar's + does. */
+class SheetFabs(val main: BarButton, val secondary: BarButton? = null)
 
 /** The connected chips under the title, when the page is one of a sheet's pages (the Library's). */
 val LocalSheetChips = compositionLocalOf<(@Composable () -> Unit)?> { null }
@@ -294,13 +289,11 @@ private fun BoxScope.FabColumn(f: SheetFabs) {
             }
             androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
         }
-        // the standard add button in primaryContainer; the Subscriptions page's wears the accent at full strength, as the
-        // main bar's + does (MiUi.accent)
+        // the accent at full strength and shaped by the Corners setting, like the main bar's + (MiUi.accent)
         val mi = com.jlees.mibudget.ui.theme.LocalMi.current
         androidx.compose.material3.FloatingActionButton(
-            onClick = f.main.onClick,
-            containerColor = if (f.vivid) mi.accent else cs.primaryContainer,
-            contentColor = if (f.vivid) mi.onAccent else cs.onPrimaryContainer,
+            onClick = f.main.onClick, shape = RoundedCornerShape(mi.radius.dp),
+            containerColor = mi.accent, contentColor = mi.onAccent,
         ) {
             Icon(f.main.icon, f.main.label, Modifier.size(28.dp))
         }

@@ -40,5 +40,7 @@ object TempFiles {
         runCatching { sweep(importDir(context)) }
         runCatching { sweep(scanDir(context)) }
         runCatching { pruneCamera(context) }
+        // an update's APK, once it's installed (or the install was cancelled): about 10 MB
+        runCatching { sweep(File(context.cacheDir, "updates")) }
     }
 }

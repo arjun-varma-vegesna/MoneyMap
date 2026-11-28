@@ -1,20 +1,28 @@
 # Changelog
 
-All notable changes to mi. Budget (called Budgey before 0.2.0). Versions follow [semantic versioning](https://semver.org); the 0.x series
-is early and may still change how things work. Full release notes for each version live in
+All notable changes to mi. Budget (called Budgey before 1.0.0). Versions follow [semantic versioning](https://semver.org). Full release notes for each version live in
 [docs/releases/](docs/releases/).
 
-## [0.2.0] — 2026-11-23
+## [1.0.0] — 2026-11-28
 
-Budgey becomes **mi. Budget** ([release notes](docs/releases/v0.2.0.md)).
+Budgey becomes **mi. Budget** ([release notes](docs/releases/v1.0.0.md)).
 
 - **mi. design**: one main bar at the bottom (+ asks Scan or Add Manually; swipe right for the Library, left for
   Settings, up for the Calendar, each following the finger; hold to search), full-page sheets, mi. theme, accents,
   icon and wording.
 - **Refunds**: full or partial; refunded purchases stay in history but don't count toward budgets.
 - **Recently Deleted** (30 days), swipe rows (refund / delete with Undo), This Month widget, Hide From
-  Screenshots, in-app updates and What's New, gesture walkthrough.
+  Screenshots, in-app updates and What's New, gesture walkthrough, Dark or Light app icon, an Add Purchase
+  launcher shortcut, More mi. Apps in About.
+- **A purchase's own buttons** (Delete, Refund, Edit) in the bar, swipe right to go back; editors, tools and cards
+  in the Settings-style form kit, following the Corners setting.
+- **Scanning**: Rescan (ML Kit) and Advanced Rescan (Gemini Nano); Vision AI's downloadable model removed.
+- **Start Screen › Total** (below the chart by default), **Rows at Once**, Report a Bug / Suggest a Feature (GitHub
+  issue forms).
 - **Charts**: minimum segment size on donut and pie, "Other" for the smallest, rings show share of all spending.
+- Android 8.0+ (minSdk 26), JobScheduler instead of WorkManager, English-only resources: the APK went from about
+  20 MB to under 10 MB. Crash-safe saves, a damaged settings file kept aside, backups size-checked and read
+  forward-compatibly; Robolectric tests for stores, backups and the app icon.
 - Settings to the mi. standard (sections, words and order), saved as JSON; new Look & Feel, Pill, Start Screen and
   Gestures settings; Material Symbols Rounded only; mi. dialogs, menus, fields and bottom panels.
 - New package (`com.jlees.mibudget`), database v7 (no older versions to migrate).

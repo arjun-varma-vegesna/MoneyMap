@@ -9,7 +9,6 @@ import androidx.navigation.toRoute
 import com.jlees.mibudget.AppContainer
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
-import com.jlees.mibudget.data.db.displayName
 import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.SubscriptionEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -18,15 +17,12 @@ import com.jlees.mibudget.data.db.cycle
 import com.jlees.mibudget.domain.BillingCycle
 import com.jlees.mibudget.domain.CategoryTree
 import com.jlees.mibudget.icons.Brand
-import com.jlees.mibudget.domain.CycleUnit
-import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.domain.PriceField
 import com.jlees.mibudget.domain.PriceInputs
 import com.jlees.mibudget.domain.PriceMath
 import com.jlees.mibudget.ui.navigation.SubscriptionEditRoute
 import com.jlees.mibudget.reminders.RenewalReminders
 import com.jlees.mibudget.data.HistorySync
-import com.jlees.mibudget.data.db.isLive
 import com.jlees.mibudget.domain.Renewals
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,54 +37,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
 import java.time.LocalDate
-import com.jlees.mibudget.scan.ScanResult
 import com.jlees.mibudget.scan.ScanKind
 import com.jlees.mibudget.scan.ScanDraft
 import com.jlees.mibudget.data.toScanResult
-
-data class SubscriptionForm(
-    val id: String? = null,
-    val name: String = "",
-    /** Base price + fees & taxes = total charged; editing any two fills in the third. */
-    val price: PriceInputs = PriceInputs(),
-    val cycleUnit: CycleUnit = CycleUnit.MONTH,
-    val cycleCount: Int = 1,
-    /** First (or any known) billing date; future dates are computed from it. */
-    val anchorDate: LocalDate = LocalDate.now(),
-    val nextDueDate: LocalDate = LocalDate.now(),
-    /**
-     * false (default) = next payment is calculated from the start date + billing cycle.
-     * true = the user turned auto-calculation off and picks the date by hand.
-     */
-    val nextDueOverridden: Boolean = false,
-    val categoryId: String? = null,
-    val categoryTouched: Boolean = false,
-    val suggestedCategoryId: String? = null,
-    val brandKey: String? = null,
-    val status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
-    val autoLog: Boolean = true,
-    val trialEndDate: LocalDate? = null,
-    val paymentMethod: String = "",
-    val paymentMethodId: String? = null,
-    val note: String = "",
-    val receiptFile: String? = null,
-    val createdAt: Long = System.currentTimeMillis(),
-    val fromScan: Boolean = false,
-    val scanText: String? = null,
-    /** null = app default, negative = off, else days before. */
-    val reminderDays: Int? = null,
-    /** Last billing day when paused/cancelled (null while live). */
-    val endDate: LocalDate? = null,
-    /** Earlier price / cycle periods (e.g. a student discount), oldest first. */
-    val periods: List<SubscriptionPeriodEntity> = emptyList(),
-) {
-    /** What gets logged each billing date: the total charged. */
-    val amountCents: Long? get() = price.totalCents
-    val cycle: BillingCycle get() = BillingCycle(cycleUnit, cycleCount.coerceAtLeast(1))
-    val canSave: Boolean get() = name.isNotBlank() && (amountCents ?: 0) > 0
-}
-
-data class PaymentHistory(val count: Int, val total: Long, val recent: List<PurchaseEntity>)
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
@@ -122,58 +73,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         PaymentHistory(mine.size, mine.sumOf { it.amountCents }, mine.take(6))
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, PaymentHistory(0, 0, emptyList()))
 
-    init {
-        viewModelScope.launch {
-            val id = route.id
-            if (id != null) {
-                loadExisting(id)
-            } else if (route.resume) {
-                c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.subscription?.let { _form.value = it.toForm() }
-                recompute()
-            } else {
-                // In-memory hand-off from the scan screen, or (if Android closed mi. Budget meanwhile) the
-                // scan saved for "resume".
-                if (route.fromScan) (c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.scan?.let {
-                    ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
-                })?.let { d ->
-                    draft = d
-                    val r = d.result
-                    val cycle = r.cycle ?: BillingCycle.MONTHLY
-                    val today = LocalDate.now()
-                    // Best anchor: the charge date on the receipt, else the next billing date.
-                    val anchor = r.date ?: r.nextBillingDate ?: today
-                    val next = r.nextBillingDate ?: cycle.nextOnOrAfter(anchor, today)
-                    _form.update {
-                        it.copy(
-                            name = r.merchant ?: "",
-                            // A scanned amount is what was actually charged → it goes in the total box.
-                            price = PriceInputs.from(null, null, r.amountCents),
-                            cycleUnit = cycle.unit, cycleCount = cycle.count,
-                            anchorDate = anchor,
-                            nextDueDate = next,
-                            nextDueOverridden = r.nextBillingDate != null,
-                            status = if (r.trialEndDate != null) SubscriptionStatus.TRIAL else SubscriptionStatus.ACTIVE,
-                            trialEndDate = r.trialEndDate,
-                            receiptFile = d.receiptFile,
-                            fromScan = r.rawText.isNotBlank(),
-                            scanText = r.rawText.ifBlank { null },
-                            categoryId = d.categoryId ?: it.categoryId,
-                            categoryTouched = d.categoryId != null,
-                            paymentMethodId = d.paymentMethodId,
-                            brandKey = d.brandKey,
-                            note = d.note,
-                        )
-                    }
-                    suggest()
-                }
-                recompute()
-            }
-            if (isNew) keepForResume()
-        }
-    }
-
     // ---------------------------------------------------------------- resume
-
 
     /**
      * While adding a new subscription, keep the form so leaving it can be undone with "Resume".
@@ -183,8 +83,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         startForm = _form.value
         _form.debounce(300).collect { f -> if (!finished) keepNow(f) }
     }
-
-
 
     /** Saves [f] as the unfinished subscription if it's worth resuming. Returns whether it did. */
     private fun keepNow(f: SubscriptionForm): Boolean {
@@ -201,13 +99,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         ownsPending = true
         return true
     }
-
-    /** The fields you fill in (the next payment date only when set by hand; it's calculated otherwise). */
-    private fun SubscriptionForm.userData() = listOf(
-        name.trim(), price.base.trim(), price.fees.trim(), price.total.trim(), cycleUnit, cycleCount, anchorDate,
-        nextDueOverridden, if (nextDueOverridden) nextDueDate else null, categoryId, brandKey, status, autoLog,
-        trialEndDate, paymentMethodId, paymentMethod.trim(), note.trim(), receiptFile, reminderDays, periods,
-    )
 
     /** Throw the unfinished subscription away (photo included). */
     fun discard(onDone: () -> Unit) {
@@ -227,40 +118,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
             // now, since the debounced save may not have run yet.
             else -> photos.abandon(keep = if (startForm != null && keepNow(f)) f.receiptFile else null)
         }
-    }
-
-    private fun SubscriptionForm.toPending() = com.jlees.mibudget.data.PendingSubscription(
-        name = name, base = price.base, fees = price.fees, total = price.total, lastEdited = price.lastEdited?.name,
-        cycleUnit = cycleUnit.name, cycleCount = cycleCount, anchorDate = anchorDate.toString(), nextDueDate = nextDueDate.toString(),
-        nextDueOverridden = nextDueOverridden, categoryId = categoryId, categoryTouched = categoryTouched, brandKey = brandKey,
-        status = status.name, autoLog = autoLog, trialEndDate = trialEndDate?.toString(), paymentMethod = paymentMethod,
-        paymentMethodId = paymentMethodId, note = note, receiptFile = receiptFile, fromScan = fromScan, scanText = scanText,
-        reminderDays = reminderDays,
-        periods = periods.map {
-            com.jlees.mibudget.data.PendingPeriod(it.startDate.toString(), it.endDate.toString(), it.amountCents, it.cycleUnit.name, it.cycleCount, it.label)
-        },
-    )
-
-    private fun com.jlees.mibudget.data.PendingSubscription.toForm(): SubscriptionForm {
-        fun date(s: String?) = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        fun unit(s: String) = CycleUnit.entries.firstOrNull { it.name == s } ?: CycleUnit.MONTH
-        val today = LocalDate.now()
-        return SubscriptionForm(
-            name = name,
-            price = PriceInputs(base, fees, total, com.jlees.mibudget.domain.PriceField.entries.firstOrNull { it.name == lastEdited }),
-            cycleUnit = unit(cycleUnit), cycleCount = cycleCount,
-            anchorDate = date(anchorDate) ?: today, nextDueDate = date(nextDueDate) ?: today, nextDueOverridden = nextDueOverridden,
-            categoryId = categoryId, categoryTouched = categoryTouched, brandKey = brandKey,
-            status = SubscriptionStatus.entries.firstOrNull { it.name == status } ?: SubscriptionStatus.ACTIVE,
-            autoLog = autoLog, trialEndDate = date(trialEndDate), paymentMethod = paymentMethod, paymentMethodId = paymentMethodId,
-            note = note, receiptFile = receiptFile, fromScan = fromScan, scanText = scanText, reminderDays = reminderDays,
-            periods = periods.map {
-                SubscriptionPeriodEntity(
-                    subscriptionId = "", startDate = date(it.startDate) ?: today, endDate = date(it.endDate) ?: today,
-                    amountCents = it.amountCents, cycleUnit = unit(it.cycleUnit), cycleCount = it.cycleCount, label = it.label,
-                )
-            },
-        )
     }
 
     /** Auto "Next payment": the next billing date, never inside a free trial (billing starts when it ends). */
@@ -307,21 +164,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         }
     }
     fun setStatus(s: SubscriptionStatus) {
-        _form.update {
-            val stopping = s == SubscriptionStatus.PAUSED || s == SubscriptionStatus.CANCELLED
-            val today = LocalDate.now()
-            it.copy(
-                status = s,
-                trialEndDate = when {
-                    s == SubscriptionStatus.TRIAL -> it.trialEndDate ?: it.nextDueDate
-                    // Switching a trial to Active before its end date means it isn't a trial after all.
-                    s == SubscriptionStatus.ACTIVE && it.trialEndDate?.isAfter(today) == true -> null
-                    else -> it.trialEndDate
-                },
-                // Stopping records when billing ended; nothing before that date changes.
-                endDate = if (stopping) (it.endDate ?: today) else null,
-            )
-        }
+        _form.update { SubscriptionEditRules.withStatus(it, s, LocalDate.now()) }
         recompute()
     }
 
@@ -338,28 +181,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
      * period restarts on [date] with the price in the form (change it in the dialog if it's different now).
      */
     fun resume(date: LocalDate, totalText: String?) {
-        _form.update { f ->
-            val end = minOf(f.endDate ?: date.minusDays(1), date.minusDays(1))
-            val closed = if (!f.anchorDate.isAfter(end)) {
-                SubscriptionPeriodEntity(
-                    subscriptionId = f.id ?: "",
-                    startDate = f.anchorDate,
-                    endDate = end,
-                    amountCents = original?.amountCents ?: (f.amountCents ?: 0),
-                    cycleUnit = f.cycleUnit,
-                    cycleCount = f.cycleCount,
-                    label = "",
-                )
-            } else null
-            f.copy(
-                periods = (f.periods + listOfNotNull(closed)).sortedBy { it.startDate },
-                anchorDate = date,
-                nextDueOverridden = false,
-                status = SubscriptionStatus.ACTIVE,
-                endDate = null,
-                price = if (!totalText.isNullOrBlank()) PriceMath.edit(f.price, PriceField.TOTAL, totalText) else f.price,
-            )
-        }
+        _form.update { SubscriptionEditRules.resumed(it, date, totalText, original?.amountCents) }
         recompute()
     }
 
@@ -395,22 +217,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     }
     fun receiptFile(name: String) = c.receipts.file(name)
 
-    private fun toEntity(f: SubscriptionForm): SubscriptionEntity {
-        val base = SubscriptionEntity(
-            name = f.name.trim(), amountCents = f.amountCents ?: 0, cycleUnit = f.cycleUnit, cycleCount = f.cycleCount,
-            anchorDate = f.anchorDate, nextDueDate = f.nextDueDate, categoryId = f.categoryId, brandKey = f.brandKey,
-            status = f.status, autoLog = f.autoLog, trialEndDate = f.trialEndDate,
-            paymentMethod = f.paymentMethodId?.let { id -> paymentMethods.value.firstOrNull { it.id == id }?.displayName } ?: f.paymentMethod.trim(),
-            paymentMethodId = f.paymentMethodId,
-            note = f.note.trim(), receiptFile = f.receiptFile, createdAt = f.createdAt, reminderDays = f.reminderDays,
-            endDate = if (f.status == SubscriptionStatus.PAUSED || f.status == SubscriptionStatus.CANCELLED) f.endDate else null,
-            listPriceCents = f.price.baseCents,
-            feesCents = f.price.feesCents,
-            taxRatePercent = null,
-        )
-        return if (f.id != null) base.copy(id = f.id) else base
-    }
-
     /** Shown when saving an edit would change already-logged payments; the user must confirm. */
     data class SyncPrompt(
         val entity: SubscriptionEntity,
@@ -433,7 +239,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     suspend fun pastPaymentCount(): Int {
         val f = _form.value
         if (!f.autoLog) return 0
-        val e = toEntity(f)
+        val e = f.toEntity(paymentMethods.value)
         return Renewals.paidDates(e, f.periods.map { it.copy(subscriptionId = e.id) }, LocalDate.now()).size
     }
 
@@ -486,7 +292,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         if (!f.canSave) return@launch
         // Deleted somewhere else while this was open: saving would bring it back.
         route.id?.let { id -> if (c.repository.subscription(id) == null) { notFound.value = true; return@launch } }
-        val entity = toEntity(f)
+        val entity = f.toEntity(paymentMethods.value)
         val periods = f.periods.map { it.copy(subscriptionId = entity.id) }
         val logEnabled = true
         val plan = c.repository.planHistorySync(entity, periods, logEnabled)
@@ -495,7 +301,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
             // New subscription: backfill its past payments straight away (that's what the start date means).
             persist(entity, periods, syncHistory = true)
         } else {
-            _syncPrompt.value = SyncPrompt(entity, periods, plan, describeChanges(before, entity, plan))
+            _syncPrompt.value = SyncPrompt(entity, periods, plan, SubscriptionEditRules.describeChanges(before, entity, plan, periodsChanged = _form.value.periods.map { it.copy(subscriptionId = "") } != originalPeriods.map { it.copy(subscriptionId = "") }))
         }
     }
 
@@ -508,7 +314,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         } else {
             // "Only Future": if the price or schedule changed, keep the old terms as a history period
             // up to the next unbilled date, and start the new terms from there. Past payments untouched.
-            val (entity, periods) = splitForFuture(p.entity, p.periods)
+            val (entity, periods) = SubscriptionEditRules.splitForFuture(original, p.entity, p.periods, _form.value.nextDueOverridden, LocalDate.now())
             persist(entity, periods, syncHistory = false)
         }
     }
@@ -516,29 +322,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     /** Dismissed the prompt — nothing is saved. */
     fun cancelSync() {
         _syncPrompt.value = null
-    }
-
-    private fun splitForFuture(
-        entity: SubscriptionEntity,
-        periods: List<SubscriptionPeriodEntity>,
-    ): Pair<SubscriptionEntity, List<SubscriptionPeriodEntity>> {
-        val before = original ?: return entity to periods
-        val termsChanged = before.amountCents != entity.amountCents || before.cycleUnit != entity.cycleUnit ||
-            before.cycleCount != entity.cycleCount
-        if (!termsChanged || !before.isLive) return entity to periods
-        // New terms start at the first payment that hasn't happened yet (or a later start date the user set).
-        val newStart = maxOf(before.nextDueDate, entity.anchorDate)
-        val oldEnd = newStart.minusDays(1)
-        if (before.anchorDate.isAfter(oldEnd)) return entity to periods
-        val history = SubscriptionPeriodEntity(
-            subscriptionId = entity.id, startDate = before.anchorDate, endDate = oldEnd,
-            amountCents = before.amountCents, cycleUnit = before.cycleUnit, cycleCount = before.cycleCount,
-        )
-        val moved = entity.copy(
-            anchorDate = newStart,
-            nextDueDate = if (_form.value.nextDueOverridden) entity.nextDueDate else entity.cycle.nextOnOrAfter(newStart, LocalDate.now()),
-        )
-        return moved to (periods + history).sortedBy { it.startDate }
     }
 
     private suspend fun persist(
@@ -560,27 +343,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         }
         _saved.trySend(Unit)
     }
-
-    private fun describeChanges(old: SubscriptionEntity, new: SubscriptionEntity, plan: HistorySync): List<String> {
-        val out = mutableListOf<String>()
-        if (old.amountCents != new.amountCents) out += "Price: ${Money.format(old.amountCents)} → ${Money.format(new.amountCents)}"
-        if (_form.value.periods.map { it.copy(subscriptionId = "") } != originalPeriods.map { it.copy(subscriptionId = "") }) {
-            out += "Price history changed"
-        }
-        if (old.name != new.name) out += "Name: ${old.name} → ${new.name}"
-        if (old.categoryId != new.categoryId) out += "Category changed"
-        if (old.paymentMethod != new.paymentMethod || old.paymentMethodId != new.paymentMethodId) out += "Payment method changed"
-        if (old.brandKey != new.brandKey) out += "Icon changed"
-        if (old.anchorDate != new.anchorDate || old.cycleUnit != new.cycleUnit || old.cycleCount != new.cycleCount) {
-            out += "Billing schedule changed"
-        }
-        if (old.autoLog != new.autoLog || old.status != new.status || old.trialEndDate != new.trialEndDate) out += "Status / logging changed"
-        if (plan.toUpdate.isNotEmpty()) out += "• ${com.jlees.mibudget.domain.plural(plan.toUpdate.size, "logged payment")} will be updated"
-        if (plan.toAdd.isNotEmpty()) out += "• ${com.jlees.mibudget.domain.plural(plan.toAdd.size, "past payment")} will be added"
-        if (plan.toRemove.isNotEmpty()) out += "• ${com.jlees.mibudget.domain.plural(plan.toRemove.size, "payment")} on dates that are no longer billing dates will be removed"
-        return out
-    }
-
 
     /** Manually record a payment today (e.g. auto-log is off, or a one-off extra charge). */
     fun logPaymentNow() = viewModelScope.launch {
@@ -607,5 +369,58 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         finished = true
         photos.deleted()
         onDone()
+    }
+
+    // Last in the class on purpose: the load below can finish before its first suspension (a quick database read),
+    // so everything it touches (notFound, the form, the originals) must already be set up. Kotlin runs property
+    // initialisers and init blocks top to bottom; above them, opening a saved item crashed on a null.
+    init {
+        viewModelScope.launch {
+            val id = route.id
+            if (id != null) {
+                loadExisting(id)
+            } else if (route.resume) {
+                c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.subscription?.let { _form.value = it.toForm() }
+                recompute()
+            } else {
+                // In-memory hand-off from the scan screen, or (if Android closed mi. Budget meanwhile) the
+                // scan saved for "resume".
+                if (route.fromScan) (c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.scan?.let {
+                    ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
+                })?.let { d ->
+                    draft = d
+                    val r = d.result
+                    val cycle = r.cycle ?: BillingCycle.MONTHLY
+                    val today = LocalDate.now()
+                    // Best anchor: the charge date on the receipt, else the next billing date.
+                    val anchor = r.date ?: r.nextBillingDate ?: today
+                    val next = r.nextBillingDate ?: cycle.nextOnOrAfter(anchor, today)
+                    _form.update {
+                        it.copy(
+                            name = r.merchant ?: "",
+                            // A scanned amount is what was actually charged → it goes in the total box.
+                            price = PriceInputs.from(null, null, r.amountCents),
+                            cycleUnit = cycle.unit, cycleCount = cycle.count,
+                            anchorDate = anchor,
+                            nextDueDate = next,
+                            nextDueOverridden = r.nextBillingDate != null,
+                            status = if (r.trialEndDate != null) SubscriptionStatus.TRIAL else SubscriptionStatus.ACTIVE,
+                            trialEndDate = r.trialEndDate,
+                            receiptFile = d.receiptFile,
+                            fromScan = r.rawText.isNotBlank(),
+                            scanText = r.rawText.ifBlank { null },
+                            categoryId = d.categoryId ?: it.categoryId,
+                            categoryTouched = d.categoryId != null,
+                            paymentMethodId = d.paymentMethodId,
+                            brandKey = d.brandKey,
+                            note = d.note,
+                        )
+                    }
+                    suggest()
+                }
+                recompute()
+            }
+            if (isNew) keepForResume()
+        }
     }
 }

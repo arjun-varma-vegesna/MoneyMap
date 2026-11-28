@@ -10,15 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import com.jlees.mibudget.data.db.isLive
 import com.jlees.mibudget.reminders.RenewalReminders
-import java.io.File
-import java.time.Instant
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import com.jlees.mibudget.data.backup.ImportPlan
 import com.jlees.mibudget.scan.NanoStatus
 import com.jlees.mibudget.scan.ScanEngine
 import kotlinx.coroutines.withContext
@@ -61,7 +57,9 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
         DataCounts(a.size, b.size, s.size)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DataCounts())
 
-    val brandStats: Pair<Int, Int> = c.brands.all.let { all -> all.size to all.count { c.brands.hasGlyph(it) } }
+    /** (brands, with logos) for About's credit, counted in the background: the catalog may not be read in yet. */
+    val brandStats: kotlinx.coroutines.flow.StateFlow<Pair<Int, Int>?> = kotlinx.coroutines.flow.flow { emit(c.brands.all.size to c.brands.withIcons.size) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Lazily, null)
 
     private val safetyFile = com.jlees.mibudget.data.SafetyCopy.file(app)
     private val _safety = MutableStateFlow<SafetyBackupInfo?>(null)

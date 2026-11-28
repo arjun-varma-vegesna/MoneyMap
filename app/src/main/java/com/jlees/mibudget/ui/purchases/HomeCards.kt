@@ -1,0 +1,282 @@
+// The start screen's cards: the big chart with this period's total, and the shortcut cards under it (renewals, budgets, last 7 days).
+package com.jlees.mibudget.ui.purchases
+
+import androidx.compose.foundation.layout.only
+
+
+import com.jlees.mibudget.ui.common.Sym
+
+import androidx.compose.foundation.layout.Box
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import com.jlees.mibudget.ui.components.ChartSlice
+import com.jlees.mibudget.ui.components.ChartTypeButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.jlees.mibudget.data.ChartType
+import com.jlees.mibudget.domain.DatePreset
+import com.jlees.mibudget.domain.Money
+import com.jlees.mibudget.ui.components.ItemIcon
+import com.jlees.mibudget.ui.components.SpendingChart
+import java.time.LocalDate
+
+/** Large, centered chart with the total spent right underneath it. */
+@Composable
+internal fun HeroChart(
+    state: PurchasesUiState,
+    onType: (ChartType) -> Unit,
+    onSlice: (ChartSlice) -> Unit,
+    onDrillUp: () -> Unit,
+) {
+    val o = state.overview
+    val f = state.filter
+    // Month-to-date comparisons only make sense for the plain "this month, everything" view.
+    val plainMonth = f.datePreset == DatePreset.THIS_MONTH && f.activeCount == 0 && state.chartParent == null
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // what this month comes to, and where it went (the chart and its tags), in the order Start Screen › Total sets
+        val summary: @Composable () -> Unit = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            Money.format(state.total),
+            style = MaterialTheme.typography.displayMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            "spent ${state.rangeLabel} · ${com.jlees.mibudget.domain.plural(state.count, "purchase")}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (plainMonth && !state.loading) {
+            o.deltaPercent?.let { d ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(
+                        if (d > 0) Sym.TrendingUp else Sym.TrendingDown, null, Modifier.size(18.dp),
+                        tint = if (d > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "${if (d > 0) "+" else ""}$d% vs. same point last month",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (o.monthlyBudget > 0) {
+                Spacer(Modifier.height(12.dp))
+                val fraction = (o.budgetedSpent.toFloat() / o.monthlyBudget).coerceIn(0f, 1f)
+                com.jlees.mibudget.ui.components.ProgressBar(
+                    fraction, if (o.budgetRemaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    Modifier.fillMaxWidth(0.8f),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (o.budgetRemaining >= 0)
+                        "${Money.format(o.budgetRemaining)} left of ${Money.format(o.monthlyBudget)} · about ${Money.format(o.perDayLeft)}/day"
+                    else "${Money.format(-o.budgetRemaining)} over your ${Money.format(o.monthlyBudget)} monthly budgets",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        } }
+        val chart: @Composable () -> Unit = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (state.chartParent != null) {
+                IconButton(onClick = onDrillUp) { Icon(Sym.ArrowUpward, "Up one level") }
+            } else Spacer(Modifier.size(48.dp))
+            Text(
+                state.chartParent?.let { state.tree.pathLabel(it) } ?: "",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            ChartTypeButton(state.settings.chartType, onType)
+        }
+        SpendingChart(
+            type = state.settings.chartType,
+            slices = state.slices,
+            daily = state.daily,
+            caption = "No spending ${state.rangeLabel}",
+            onSliceClick = onSlice,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        } }
+        if (state.settings.totalPlacement == com.jlees.mibudget.data.TotalPlacement.ABOVE) { summary(); Spacer(Modifier.height(20.dp)); chart() }
+        else { chart(); Spacer(Modifier.height(20.dp)); summary() }
+    }
+}
+
+private val ShortcutWidth = 220.dp
+private val ShortcutHeight = 168.dp
+
+/**
+ * Jump-off cards to the other tabs (what the Home tab used to hold). Fixed size, so they never
+ * squash while scrolling sideways.
+ */
+@Composable
+internal fun Shortcuts(state: PurchasesUiState, onOpenSubscription: (String) -> Unit, onLibrary: (com.jlees.mibudget.ui.navigation.LibraryPage) -> Unit) {
+    val o = state.overview
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "renewals") {
+            ShortcutCard("Upcoming Renewals", Sym.Autorenew, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) }) {
+                if (o.upcoming.isEmpty()) {
+                    ShortcutEmpty("Nothing in the next 2 weeks")
+                } else {
+                    Text(
+                        "${Money.format(o.upcomingTotal)} in 2 weeks",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    o.upcoming.take(3).forEach { u ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpenSubscription(u.subscription.id) }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ItemIcon(u.subscription.brandKey, u.subscription.name, u.subscription.categoryId?.let { state.tree.byId[it] }, size = 22.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(u.subscription.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(shortDue(u.date, state.today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "budgets") {
+            ShortcutCard("Budgets", Sym.Savings, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.BUDGETS) }) {
+                if (o.budgets.isEmpty()) {
+                    ShortcutEmpty("Give a category a budget to track it here")
+                } else {
+                    Text(
+                        "${com.jlees.mibudget.domain.plural(o.budgetCount, "budget")} · closest to the limit",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    o.budgets.take(3).forEach { b ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(b.category.name, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(6.dp))
+                            com.jlees.mibudget.ui.components.ProgressBar(
+                                b.fraction, if (b.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("${(b.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "week") {
+            ShortcutCard("Last 7 Days", Sym.CalendarMonth, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.CALENDAR) }) {
+                Text(
+                    Money.format(o.week.sumOf { it.second }),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                WeekBars(o.week, state.today, Modifier.fillMaxWidth().weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    com.jlees.mibudget.ui.common.MiCard(Modifier.width(ShortcutWidth).height(ShortcutHeight), onClick = onClick) {
+        Column(Modifier.fillMaxSize().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(6.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Sym.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(2.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ShortcutEmpty(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+}
+
+private fun shortDue(date: LocalDate, today: LocalDate): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+    return when (days) {
+        0L -> "today"
+        1L -> "tmrw"
+        else -> "${days}d"
+    }
+}
+
+@Composable
+private fun WeekBars(week: List<Pair<LocalDate, Long>>, today: LocalDate, modifier: Modifier) {
+    val max = (week.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        week.forEach { (day, cents) ->
+            val isToday = day == today
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                    val frac = (cents.toFloat() / max).coerceIn(0f, 1f)
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(if (cents > 0) maxOf(frac, 0.06f) else 0.04f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isToday) 1f else if (cents > 0) 0.45f else 0.15f))
+                    )
+                }
+                Text(
+                    day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

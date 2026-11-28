@@ -1,5 +1,13 @@
 package com.jlees.mibudget.ui.components
 
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.ui.unit.sp
+
+import androidx.compose.ui.semantics.selected
+
+import androidx.compose.ui.semantics.semantics
+
 import com.jlees.mibudget.ui.common.MiBottomPanel
 
 import com.jlees.mibudget.ui.common.Sym
@@ -25,11 +33,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -205,25 +210,25 @@ private fun initials(name: String): String =
 
 @Composable
 private fun OptionCard(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        modifier = modifier,
+    // a tile as mi.'s item menu's: surfaceContainerHighest, primaryContainer when it's the one chosen
+    val cs = MaterialTheme.colorScheme
+    val ink = if (selected) cs.onPrimaryContainer else cs.onSurface
+    com.jlees.mibudget.ui.common.MiCard(
+        modifier.semantics { this.selected = selected }, color = if (selected) cs.primaryContainer else cs.surfaceContainerHighest, onClick = onClick,
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null)
+            Icon(icon, null, Modifier.size(22.dp), tint = ink)
             Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun TextIconEditor(text: String, color: Long, onText: (String) -> Unit, onColor: (Long) -> Unit, onUse: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // its field sits on the card's colour, a step darker, as Settings' choices
+    com.jlees.mibudget.ui.common.MiCard { androidx.compose.runtime.CompositionLocalProvider(com.jlees.mibudget.ui.common.LocalFieldColor provides MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextBadge(text.ifBlank { "?" }, Color(color), size = 48.dp)
                 Spacer(Modifier.width(12.dp))
@@ -232,7 +237,7 @@ private fun TextIconEditor(text: String, color: Long, onText: (String) -> Unit, 
             ColorPicker(color.toInt(), { onColor(it.toLong() and 0xFFFFFFFFL) })
             Button(onClick = onUse, enabled = text.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Use This") }
         }
-    }
+    } }
 }
 
 @Composable

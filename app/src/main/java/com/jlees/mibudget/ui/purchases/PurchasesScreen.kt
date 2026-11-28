@@ -1,16 +1,8 @@
 package com.jlees.mibudget.ui.purchases
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
-import com.jlees.mibudget.ui.common.listReveal
 import androidx.compose.foundation.layout.navigationBars
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -26,89 +18,44 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.sp
 import com.jlees.mibudget.data.db.fullyRefunded
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.jlees.mibudget.ui.common.appear
-import com.jlees.mibudget.ui.common.disappear
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.style.TextAlign
-import com.jlees.mibudget.ui.components.ChartSlice
-import com.jlees.mibudget.ui.components.ChartTypeButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.jlees.mibudget.data.ChartType
-import com.jlees.mibudget.data.db.PurchaseEntity
-import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.domain.DatePreset
 import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.ui.AppViewModels
 import com.jlees.mibudget.ui.components.CategoryPickerSheet
-import com.jlees.mibudget.ui.components.ItemIcon
-import com.jlees.mibudget.ui.components.PaymentMethodIcon
 import com.jlees.mibudget.data.db.displayName
-import com.jlees.mibudget.ui.components.SpendingChart
-import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @Composable
 fun PurchasesScreen(
@@ -149,7 +96,6 @@ fun PurchasesScreen(
     androidx.compose.runtime.LaunchedEffect(query, searching) {
         if (searching && query.isNotBlank()) { kotlinx.coroutines.delay(1500); vm.rememberSearch(query) }
     }
-
 
     val title = when {
         f.categoryIds.size == 1 && vm.isScoped -> state.tree.byId[f.categoryIds.first()]?.name ?: "Purchases"
@@ -213,29 +159,18 @@ fun PurchasesScreen(
             }
             val o = state.overview
             if (!vm.isScoped && o.trialsEndingSoon.isNotEmpty()) item(key = "trials") {
-                Card(
-                    onClick = { onOpenSubscription(o.trialsEndingSoon.first().id) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Sym.HourglassBottom, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(12.dp))
-                        // Ended trials (now being charged) come first; see Subscriptions to keep or cancel.
-                        val ended = o.trialsEndingSoon.filter { com.jlees.mibudget.domain.Renewals.trialEnded(it, java.time.LocalDate.now()) }
-                        val soon = o.trialsEndingSoon - ended.toSet()
-                        Text(
-                            listOfNotNull(
-                                ended.takeIf { it.isNotEmpty() }?.let { l -> "Free trial ended: " + l.joinToString { it.name } },
-                                soon.takeIf { it.isNotEmpty() }?.let { l -> "Free trial ending soon: " + l.joinToString { it.name } },
-                            ).joinToString(" · "),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                // ended trials (now being charged) come first; the subscription's page has keep or cancel
+                val ended = o.trialsEndingSoon.filter { com.jlees.mibudget.domain.Renewals.trialEnded(it, java.time.LocalDate.now()) }
+                val soon = o.trialsEndingSoon - ended.toSet()
+                com.jlees.mibudget.ui.common.FormBanner(
+                    Sym.HourglassBottom, if (ended.isNotEmpty()) "Free Trial Ended" else "Free Trial Ending Soon",
+                    listOfNotNull(
+                        ended.takeIf { it.isNotEmpty() }?.let { l -> "Now charging: " + l.joinToString { it.name } },
+                        soon.takeIf { it.isNotEmpty() }?.let { l -> "Ending soon: " + l.joinToString { it.name } },
+                    ).joinToString(" · "),
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), action = "View", warning = true,
+                    onAction = { onOpenSubscription(o.trialsEndingSoon.first().id) },
+                )
             }
             if (!vm.isScoped && !searching) item(key = "shortcuts", contentType = "shortcuts") {
                 Shortcuts(state, onOpenSubscription, onLibrary)
@@ -425,470 +360,6 @@ fun PurchasesScreen(
             onDismiss = { showBulkCategory = false },
             onSelect = { vm.categorizeSelected(it); showBulkCategory = false },
         )
-    }
-}
-
-/**
- * The start screen's top: the month (or range) as a big title (tap it for other ranges; swipe the Pill for the next
- * month), filters, and Settings.
- */
-@Composable
-private fun HomeHeader(title: String, preset: DatePreset, onPreset: (DatePreset) -> Unit) {
-    var menu by rememberSaveable { mutableStateOf(false) }
-    ClockAndDate()
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.clip(CircleShape).clickable(onClickLabel = "Change dates") { menu = true }.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(title, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Sym.ArrowDropDown, null)
-            }
-            com.jlees.mibudget.ui.common.MiMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DatePreset.entries.forEach { p ->
-                    DropdownMenuItem(
-                        text = { Text(if (p == DatePreset.CUSTOM) "Custom Range…" else p.label.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }) },
-                        trailingIcon = { if (p == preset) Icon(Sym.Check, null) },
-                        onClick = { menu = false; onPreset(p) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * A row that can be swiped: right to refund it ([canRefund]), left to delete it. It only takes the gesture when it's
- * clearly sideways (SwipeRules.SIDEWAYS: scrolling the list past it, even a little diagonally, never moves it), and acts
- * only far enough (30% of the row) or on a hard flick already 12% of the way (SwipeRules.acts), with a haptic tick as it
- * arms. Its colour fades in from 40% and its icon grows (SwipeRules). Letting go there asks (refund or delete) and the
- * row springs back home, whatever's answered; short of it, it springs back.
- */
-@Composable
-private fun SwipeRow(
-    canRefund: Boolean, enabled: Boolean, onRefund: () -> Unit, onDelete: () -> Unit, tick: () -> Unit,
-    modifier: Modifier = Modifier, content: @Composable () -> Unit,
-) {
-    val rules = com.jlees.mibudget.ui.common.SwipeRules
-    val tx = remember { androidx.compose.animation.core.Animatable(0f) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var width by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    val refund by androidx.compose.runtime.rememberUpdatedState(onRefund)
-    val delete by androidx.compose.runtime.rememberUpdatedState(onDelete)
-    val canRight by androidx.compose.runtime.rememberUpdatedState(canRefund)
-    val progress = { tx.value / width }
-    Box(modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
-        // what's behind: only the side being uncovered, in its action's colour, taking the row's shape
-        val p = progress()
-        if (p != 0f) {
-            val refunding = p > 0
-            val cs = MaterialTheme.colorScheme
-            val bg = if (refunding) cs.primaryContainer else cs.errorContainer
-            val ink = if (refunding) cs.onPrimaryContainer else cs.onErrorContainer
-            Row(
-                Modifier.matchParentSize().listReveal().graphicsLayer { alpha = rules.colorAlpha(kotlin.math.abs(progress())) }.background(bg).padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (refunding) Arrangement.Start else Arrangement.End,
-            ) {
-                Icon(if (refunding) Sym.Undo else Sym.Delete, null,
-                    Modifier.graphicsLayer { val sc = rules.iconScale(kotlin.math.abs(progress())); scaleX = sc; scaleY = sc }, tint = ink)
-            }
-        }
-        Box(
-            Modifier.fillMaxWidth().graphicsLayer { translationX = tx.value }
-                // screen readers can't swipe: the same actions, on the row
-                .semantics {
-                    customActions = listOfNotNull(
-                        if (canRefund) androidx.compose.ui.semantics.CustomAccessibilityAction("Refund") { refund(); true } else null,
-                        androidx.compose.ui.semantics.CustomAccessibilityAction("Delete") { delete(); true },
-                    )
-                }
-                .then(if (!enabled) Modifier else Modifier.pointerInput(Unit) {
-                    val slop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        // wait until it's clearly one way: sideways (and SIDEWAYS times more than up or down) takes it;
-                        // up or down first leaves it to the list's scrolling
-                        var total = androidx.compose.ui.geometry.Offset.Zero
-                        var claimed = false
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            val c = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                            if (!c.pressed || c.isConsumed) return@awaitEachGesture
-                            total += c.positionChange()
-                            val ax = kotlin.math.abs(total.x); val ay = kotlin.math.abs(total.y)
-                            if (ay > slop && ay * rules.SIDEWAYS >= ax) return@awaitEachGesture
-                            if (ax > slop && ax >= ay * rules.SIDEWAYS && (total.x < 0 || canRight)) { claimed = true; c.consume(); break }
-                        }
-                        if (!claimed) return@awaitEachGesture
-                        scope.launch { tx.stop() }
-                        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-                        var armed = false
-                        // where the row is, kept here (the animatable updates a frame later)
-                        var pos = tx.value
-                        horizontalDrag(down.id) { c ->
-                            tracker.addPosition(c.uptimeMillis, c.position)
-                            pos = (pos + c.positionChange().x).let { if (canRight) it else it.coerceAtMost(0f) }
-                            val now = pos
-                            scope.launch { tx.snapTo(now) }
-                            c.consume()
-                            val armedNow = kotlin.math.abs(pos / width) >= rules.ARM_AT
-                            if (armedNow != armed) { armed = armedNow; tick() }
-                        }
-                        val speed = tracker.calculateVelocity().x / density // dp a second
-                        val at = pos / width
-                        if (rules.acts(at, speed)) { if (at > 0) refund() else delete() }
-                        // back home either way (an action asks first; the row isn't left out)
-                        scope.launch { tx.animateTo(0f, com.jlees.mibudget.ui.common.Motion.spatial(), initialVelocity = speed * density) }
-                    }
-                }),
-        ) { content() }
-    }
-}
-
-@Composable
-private fun QuickFilterRow(
-    state: PurchasesUiState,
-    /** The start screen picks dates with its title instead. */
-    showDate: Boolean = true,
-    onPreset: (DatePreset) -> Unit,
-    onPickCategory: () -> Unit,
-    onClearCategory: (String) -> Unit,
-    onClearUncategorized: () -> Unit,
-    onClearAll: () -> Unit,
-) {
-    val f = state.filter
-    var presetMenu by rememberSaveable { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showDate) Column {
-            FilterChip(
-                selected = true,
-                onClick = { presetMenu = true },
-                label = { Text(f.datePreset.label) },
-                leadingIcon = { Icon(Sym.DateRange, null, Modifier.size(18.dp)) },
-                trailingIcon = { Icon(Sym.ArrowDropDown, null, Modifier.size(18.dp)) },
-            )
-            com.jlees.mibudget.ui.common.MiMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
-                DatePreset.entries.forEach { p ->
-                    DropdownMenuItem(text = { Text(p.label) }, onClick = { presetMenu = false; onPreset(p) })
-                }
-            }
-        }
-        f.categoryIds.forEach { id ->
-            val c = state.tree.byId[id]
-            InputChip(
-                selected = true,
-                onClick = { onClearCategory(id) },
-                label = { Text(c?.name ?: "Deleted category") },
-                trailingIcon = { Icon(Sym.Close, "Remove", Modifier.size(18.dp)) },
-            )
-        }
-        if (f.uncategorizedOnly) InputChip(
-            selected = true,
-            onClick = onClearUncategorized,
-            label = { Text("Uncategorized") },
-            trailingIcon = { Icon(Sym.Close, "Remove", Modifier.size(18.dp)) },
-        )
-        FilterChip(
-            selected = false,
-            onClick = onPickCategory,
-            label = { Text(if (f.categoryIds.isEmpty()) "Category" else "Add category") },
-            leadingIcon = { Icon(Sym.Folder, null, Modifier.size(18.dp)) },
-        )
-        if (state.canClear) TextButton(onClick = onClearAll) { Text("Clear All") }
-    }
-}
-
-@Composable
-private fun UncategorizedNudge(count: Int, onReview: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Sym.Lightbulb, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                "$count purchase${if (count == 1) " needs" else "s need"} a category so budgets stay accurate.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onReview) { Text("Review") }
-        }
-    }
-}
-
-@Composable
-private fun DayHeader(date: LocalDate, total: Long, background: androidx.compose.ui.graphics.Color) {
-    val label = com.jlees.mibudget.ui.components.dayLabel(date)
-    Row(
-        // as mi. Browser's list headers: 20 in, 10 above and below, 14sp bold onSurfaceVariant
-        Modifier.fillMaxWidth().background(background).padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(Money.format(total), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-
-/** Large, centered chart with the total spent right underneath it. */
-@Composable
-private fun HeroChart(
-    state: PurchasesUiState,
-    onType: (ChartType) -> Unit,
-    onSlice: (ChartSlice) -> Unit,
-    onDrillUp: () -> Unit,
-) {
-    val o = state.overview
-    val f = state.filter
-    // Month-to-date comparisons only make sense for the plain "this month, everything" view.
-    val plainMonth = f.datePreset == DatePreset.THIS_MONTH && f.activeCount == 0 && state.chartParent == null
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // what this month comes to first, then where it went (the chart and its tags), then the purchases
-        Text(
-            Money.format(state.total),
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            "spent ${state.rangeLabel} · ${com.jlees.mibudget.domain.plural(state.count, "purchase")}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (plainMonth && !state.loading) {
-            o.deltaPercent?.let { d ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    Icon(
-                        if (d > 0) Sym.TrendingUp else Sym.TrendingDown, null, Modifier.size(18.dp),
-                        tint = if (d > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "${if (d > 0) "+" else ""}$d% vs. same point last month",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (o.monthlyBudget > 0) {
-                Spacer(Modifier.height(12.dp))
-                val fraction = (o.budgetedSpent.toFloat() / o.monthlyBudget).coerceIn(0f, 1f)
-                com.jlees.mibudget.ui.components.ProgressBar(
-                    fraction, if (o.budgetRemaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    Modifier.fillMaxWidth(0.8f),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (o.budgetRemaining >= 0)
-                        "${Money.format(o.budgetRemaining)} left of ${Money.format(o.monthlyBudget)} · about ${Money.format(o.perDayLeft)}/day"
-                    else "${Money.format(-o.budgetRemaining)} over your ${Money.format(o.monthlyBudget)} monthly budgets",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (state.chartParent != null) {
-                IconButton(onClick = onDrillUp) { Icon(Sym.ArrowUpward, "Up one level") }
-            } else Spacer(Modifier.size(48.dp))
-            Text(
-                state.chartParent?.let { state.tree.pathLabel(it) } ?: "",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            ChartTypeButton(state.settings.chartType, onType)
-        }
-        SpendingChart(
-            type = state.settings.chartType,
-            slices = state.slices,
-            daily = state.daily,
-            caption = "No spending ${state.rangeLabel}",
-            onSliceClick = onSlice,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-private val ShortcutWidth = 220.dp
-private val ShortcutHeight = 168.dp
-
-/**
- * Jump-off cards to the other tabs (what the Home tab used to hold). Fixed size, so they never
- * squash while scrolling sideways.
- */
-@Composable
-private fun Shortcuts(state: PurchasesUiState, onOpenSubscription: (String) -> Unit, onLibrary: (com.jlees.mibudget.ui.navigation.LibraryPage) -> Unit) {
-    val o = state.overview
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "renewals") {
-            ShortcutCard("Upcoming Renewals", Sym.Autorenew, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) }) {
-                if (o.upcoming.isEmpty()) {
-                    ShortcutEmpty("Nothing in the next 2 weeks")
-                } else {
-                    Text(
-                        "${Money.format(o.upcomingTotal)} in 2 weeks",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    o.upcoming.take(3).forEach { u ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpenSubscription(u.subscription.id) }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ItemIcon(u.subscription.brandKey, u.subscription.name, u.subscription.categoryId?.let { state.tree.byId[it] }, size = 22.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(u.subscription.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(shortDue(u.date, state.today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-        item(key = "budgets") {
-            ShortcutCard("Budgets", Sym.Savings, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.BUDGETS) }) {
-                if (o.budgets.isEmpty()) {
-                    ShortcutEmpty("Give a category a budget to track it here")
-                } else {
-                    Text(
-                        "${com.jlees.mibudget.domain.plural(o.budgetCount, "budget")} · closest to the limit",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    o.budgets.take(3).forEach { b ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(b.category.name, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.width(6.dp))
-                            com.jlees.mibudget.ui.components.ProgressBar(
-                                b.fraction, if (b.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("${(b.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
-        item(key = "week") {
-            ShortcutCard("Last 7 Days", Sym.CalendarMonth, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.CALENDAR) }) {
-                Text(
-                    Money.format(o.week.sumOf { it.second }),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                WeekBars(o.week, state.today, Modifier.fillMaxWidth().weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShortcutCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.width(ShortcutWidth).height(ShortcutHeight),
-    ) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(6.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Sym.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(2.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ShortcutEmpty(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-}
-
-private fun shortDue(date: LocalDate, today: LocalDate): String {
-    val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
-    return when (days) {
-        0L -> "today"
-        1L -> "tmrw"
-        else -> "${days}d"
-    }
-}
-
-@Composable
-private fun WeekBars(week: List<Pair<LocalDate, Long>>, today: LocalDate, modifier: Modifier) {
-    val max = (week.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        week.forEach { (day, cents) ->
-            val isToday = day == today
-            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    val frac = (cents.toFloat() / max).coerceIn(0f, 1f)
-                    androidx.compose.foundation.layout.Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(if (cents > 0) maxOf(frac, 0.06f) else 0.04f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isToday) 1f else if (cents > 0) 0.45f else 0.15f))
-                    )
-                }
-                Text(
-                    day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-/** Start Screen › Clock and Date: the date (16sp semibold) and the clock (72sp bold), 15 apart, starting near the top. */
-@Composable
-private fun ClockAndDate() {
-    val s = com.jlees.mibudget.ui.common.LocalSettings.current
-    if (s.clock == com.jlees.mibudget.data.ClockStyle.NONE && s.date == com.jlees.mibudget.data.DatePlacement.NONE) return
-    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L); now = java.time.LocalDateTime.now() } }
-    val date: @Composable () -> Unit = {
-        Text(now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        if (s.date == com.jlees.mibudget.data.DatePlacement.ABOVE) date()
-        if (s.clock != com.jlees.mibudget.data.ClockStyle.NONE) Text(
-            now.format(java.time.format.DateTimeFormatter.ofPattern(if (s.clock == com.jlees.mibudget.data.ClockStyle.H24) "HH:mm" else "h:mm")),
-            color = MaterialTheme.colorScheme.onSurface, fontSize = 72.sp, fontWeight = FontWeight.Bold,
-        )
-        if (s.date == com.jlees.mibudget.data.DatePlacement.BELOW) date()
     }
 }
 

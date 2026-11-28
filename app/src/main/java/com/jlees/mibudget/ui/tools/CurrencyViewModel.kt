@@ -1,5 +1,6 @@
 package com.jlees.mibudget.ui.tools
 
+import com.jlees.mibudget.data.readable
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -54,7 +55,7 @@ class CurrencyViewModel(private val c: AppContainer) : ViewModel() {
         _state.update { it.copy(loading = true, error = null) }
         runCatching { c.fx.downloadPack() }
             .onSuccess { r -> _state.update { it.copy(table = r.table, fetchedAt = r.fetchedAt, hasPack = true, loading = false) } }
-            .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Couldn't update rates") } }
+            .onFailure { e -> _state.update { it.copy(loading = false, error = e.readable("Couldn't update rates")) } }
     }
 
     fun setAmount(text: String) {

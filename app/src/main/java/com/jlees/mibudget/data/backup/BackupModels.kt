@@ -24,6 +24,10 @@ const val BACKUP_EXTENSION = "mibudgetdata"
 val LEGACY_BACKUP_FORMATS = setOf("budget-tracker-backup", "budgey-backup")
 const val BACKUP_SCHEMA_VERSION = 1
 
+/** The most one file inside a backup may hold (the data, or one photo), and the space a restore always leaves free. */
+const val MAX_ENTRY = 50L * 1024 * 1024
+const val MIN_FREE = 200L * 1024 * 1024
+
 @Serializable
 data class BackupFile(
     val format: String = BACKUP_FORMAT,
@@ -142,8 +146,6 @@ data class SettingsDto(
     val amoled: Boolean = false,
     val chartType: String = "DONUT",
     val firstDayOfWeek: String = "SUNDAY",
-    /** Legacy (auto-log is per subscription now); kept so old backups still parse. */
-    val autoLogSubscriptions: Boolean = true,
     val nudgeUncategorized: Boolean = true,
     val renewalReminders: Boolean = true,
     val reminderDaysBefore: Int = 1,
@@ -151,9 +153,7 @@ data class SettingsDto(
     val roundedFont: Boolean = false,
     val textSize: String = "DEFAULT",
     val scanEngine: String = "STANDARD",
-    val modelsWifiOnly: Boolean = true,
     val cornerRadius: Int = 28,
     val haptics: Boolean = true,
     val hideFromScreenshots: Boolean = false,
-    val updateChecks: Boolean = true,
 )

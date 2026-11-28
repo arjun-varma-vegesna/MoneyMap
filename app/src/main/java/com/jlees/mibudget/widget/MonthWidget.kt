@@ -56,7 +56,7 @@ class MonthWidget : AppWidgetProvider() {
             val ids2 = top.flatMap { tree.subtreeIds(it.category.id) }.toSet()
             val budgeted = purchases.filter { it.date in month && it.categoryId in ids2 }.sumOf { it.spentCents }
             val next = Renewals.byDate(db.subscriptionDao().getAll(), DateRange(today, today.plusDays(31)), today)
-                .entries.sortedBy { it.key }.firstOrNull()?.let { (d, subs) -> d to subs.first() }
+                .entries.minByOrNull { it.key }?.let { (d, subs) -> d to subs.first() }
 
             val views = RemoteViews(context.packageName, R.layout.widget_month).apply {
                 setTextViewText(R.id.widget_spent, Money.format(spent))

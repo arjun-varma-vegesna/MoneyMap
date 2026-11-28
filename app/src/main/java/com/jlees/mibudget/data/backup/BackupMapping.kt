@@ -1,0 +1,116 @@
+// Converting between what's saved on the phone and what goes in a backup (and a Budgey backup's settings onto these).
+package com.jlees.mibudget.data.backup
+
+import com.jlees.mibudget.data.CORNER_CHOICES
+import com.jlees.mibudget.data.DYNAMIC_ACCENT
+import com.jlees.mibudget.data.WeekStart
+import com.jlees.mibudget.data.enumOr
+import com.jlees.mibudget.data.isoDate
+
+import com.jlees.mibudget.data.AppSettings
+import com.jlees.mibudget.data.AppFont
+import com.jlees.mibudget.data.ChartType
+import com.jlees.mibudget.data.ThemeMode
+import com.jlees.mibudget.data.db.CategoryEntity
+import com.jlees.mibudget.data.db.PurchaseEntity
+import com.jlees.mibudget.data.db.PaymentMethodEntity
+import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
+import com.jlees.mibudget.data.db.PurchaseSource
+import com.jlees.mibudget.data.db.SubscriptionEntity
+import com.jlees.mibudget.data.db.SubscriptionStatus
+import com.jlees.mibudget.domain.BudgetPeriod
+import com.jlees.mibudget.domain.CycleUnit
+import com.jlees.mibudget.scan.ScanEngine
+
+private fun colorToHex(c: Int) = "#%08X".format(c)
+
+private fun hexToColor(s: String, fallback: Int): Int =
+    runCatching { s.removePrefix("#").toLong(16).let { if (s.length <= 7) it or 0xFF000000 else it }.toInt() }
+        .getOrDefault(fallback)
+
+fun CategoryEntity.toDto(path: List<String>) = CategoryDto(
+    id, name, parentId, path, icon, colorToHex(color), budgetCents, budgetPeriod.name, sortOrder, templateKey, createdAt, updatedAt,
+)
+
+fun CategoryDto.toEntity() = CategoryEntity(
+    id = id, name = name, parentId = parentId, icon = icon, color = hexToColor(color, 0xFF6750A4.toInt()),
+    budgetCents = budgetCents, budgetPeriod = enumOr(budgetPeriod, BudgetPeriod.MONTHLY), sortOrder = sortOrder,
+    templateKey = templateKey, createdAt = createdAt, updatedAt = updatedAt,
+)
+
+fun PurchaseEntity.toDto() = PurchaseDto(
+    id, merchant, amountCents, date.toString(), categoryId, note, paymentMethod, brandKey, receiptFile,
+    source.name, subscriptionId, createdAt, updatedAt, paymentMethodId, refundedCents, refundedOn?.toString(),
+)
+
+fun PaymentMethodEntity.toDto() = PaymentMethodDto(id, name, icon, last4, sortOrder, archived, createdAt)
+
+fun PaymentMethodDto.toEntity() = PaymentMethodEntity(
+    id = id, name = name, icon = icon, last4 = last4, sortOrder = sortOrder, archived = archived, createdAt = createdAt,
+)
+
+/** Null when the backup's date can't be read (damaged or hand-edited file). */
+fun PurchaseDto.toEntity(): PurchaseEntity? {
+    val day = isoDate(date) ?: return null
+    return PurchaseEntity(
+        id = id, merchant = merchant, amountCents = amountCents, date = day,
+        categoryId = categoryId, note = note, paymentMethod = paymentMethod, brandKey = brandKey, receiptFile = receiptFile,
+        source = enumOr(source, PurchaseSource.IMPORT), subscriptionId = subscriptionId, createdAt = createdAt, updatedAt = updatedAt,
+        // a refund can't be more than what was paid (a hand-edited or damaged file)
+        refundedCents = if (kotlin.math.abs(refundedCents) <= kotlin.math.abs(amountCents)) refundedCents else 0,
+        refundedOn = isoDate(refundedOn),
+    )
+}
+
+fun SubscriptionEntity.toDto() = SubscriptionDto(
+    id, name, amountCents, cycleUnit.name, cycleCount, anchorDate.toString(), nextDueDate.toString(), categoryId, brandKey,
+    status.name, autoLog, trialEndDate?.toString(), paymentMethod, note, receiptFile, createdAt, updatedAt,
+    reminderDays, listPriceCents, taxRatePercent, feesCents, paymentMethodId, endDate?.toString(),
+)
+
+fun SubscriptionPeriodEntity.toDto() = SubscriptionPeriodDto(
+    id, subscriptionId, startDate.toString(), endDate.toString(), amountCents, cycleUnit.name, cycleCount, label, createdAt,
+)
+
+fun SubscriptionPeriodDto.toEntity(): SubscriptionPeriodEntity? {
+    val s = isoDate(startDate) ?: return null
+    val e = isoDate(endDate) ?: return null
+    return SubscriptionPeriodEntity(
+        id = id, subscriptionId = subscriptionId, startDate = s, endDate = e, amountCents = amountCents,
+        cycleUnit = enumOr(cycleUnit, CycleUnit.MONTH), cycleCount = cycleCount.coerceAtLeast(1), label = label, createdAt = createdAt,
+    )
+}
+
+/** Null when the backup's start date can't be read (damaged or hand-edited file). */
+fun SubscriptionDto.toEntity(): SubscriptionEntity? {
+    val anchor = isoDate(anchorDate) ?: return null
+    return SubscriptionEntity(
+        id = id, name = name, amountCents = amountCents, cycleUnit = enumOr(cycleUnit, CycleUnit.MONTH),
+        cycleCount = cycleCount.coerceAtLeast(1), anchorDate = anchor, nextDueDate = isoDate(nextDueDate) ?: anchor,
+        categoryId = categoryId, brandKey = brandKey, status = enumOr(status, SubscriptionStatus.ACTIVE), autoLog = autoLog,
+        trialEndDate = isoDate(trialEndDate), paymentMethod = paymentMethod, note = note, receiptFile = receiptFile,
+        createdAt = createdAt, updatedAt = updatedAt, reminderDays = reminderDays,
+        listPriceCents = listPriceCents, taxRatePercent = taxRatePercent, endDate = isoDate(endDate),
+        feesCents = feesCents ?: listPriceCents?.let { amountCents - it },
+    )
+}
+
+/** The settings a Budgey backup had, onto these (the rest keep their values). */
+fun AppSettings.applyDto(d: SettingsDto) = copy(
+    themeMode = enumOr(d.themeMode, ThemeMode.SYSTEM),
+    // Budgey's swatches (budgie colours) aren't mi. accents: those backups keep the current accent
+    accentColor = if (d.dynamicColor) DYNAMIC_ACCENT else d.seedColor.takeLast(6).let { "#$it".uppercase() }.takeIf { it in AppSettings.ACCENTS } ?: accentColor,
+    pureBlack = d.amoled,
+    chartType = when (d.chartType) { "PIE" -> ChartType.PIE; "BARS" -> ChartType.BARS; "TREND" -> ChartType.TREND; "RADIAL" -> ChartType.RADIAL; else -> ChartType.DONUT },
+    weekStart = if (d.firstDayOfWeek == "MONDAY") WeekStart.MONDAY else WeekStart.SUNDAY,
+    nudgeUncategorized = d.nudgeUncategorized,
+    renewalReminders = d.renewalReminders,
+    reminderDaysBefore = d.reminderDaysBefore.coerceIn(0, 14),
+    font = when { d.font == "SYSTEM" -> AppFont.SYSTEM; d.roundedFont -> AppFont.ROUNDED; else -> AppFont.STANDARD },
+    fontScale = when (d.textSize) { "SMALL" -> 0.9f; "LARGE" -> 1.1f; "EXTRA_LARGE" -> 1.2f; else -> 1f },
+    // an old Budgey choice of a downloadable model has no match here: Standard (enumOr's fallback)
+    scanEngine = enumOr(d.scanEngine, ScanEngine.STANDARD),
+    cornerRadius = d.cornerRadius.takeIf { it in CORNER_CHOICES } ?: cornerRadius,
+    hapticFeedback = d.haptics,
+    hideFromScreenshots = d.hideFromScreenshots,
+)

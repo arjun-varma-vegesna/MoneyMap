@@ -1,5 +1,6 @@
 package com.jlees.mibudget.ui.scan
 
+import com.jlees.mibudget.data.readable
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -10,7 +11,6 @@ import com.jlees.mibudget.scan.ScanDraft
 import com.jlees.mibudget.data.toScanResult
 import com.jlees.mibudget.scan.ScanKind
 import com.jlees.mibudget.scan.ScanResult
-import com.jlees.mibudget.scan.ReceiptParser
 import com.jlees.mibudget.scan.SmartScanParser
 import com.jlees.mibudget.scan.ScanEngine
 import com.jlees.mibudget.scan.NanoStatus
@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import com.jlees.mibudget.data.PendingAdd
 import com.jlees.mibudget.data.PendingScan
@@ -96,7 +95,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
             } catch (e: Exception) {
                 _state.value = ScanState.Failed(
                     "Couldn't read that picture. A sharper, closer, well-lit photo usually works.",
-                    detail = e.message,
+                    detail = e.readable("").ifEmpty { null }, // only our own messages, never raw library text
                 )
             }
         }
@@ -189,8 +188,11 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     val rescan: StateFlow<RescanInfo> = _rescan.asStateFlow()
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    suspend fun refreshRescan() {
-        _rescan.value = RescanInfo(nanoReady = c.nanoScanner.status() == NanoStatus.READY)
+    /** True once Gemini Nano's answer can't change any more (ready, or not on this phone), so checking can stop. */
+    suspend fun refreshRescan(): Boolean {
+        val status = c.nanoScanner.status()
+        _rescan.value = RescanInfo(nanoReady = status == NanoStatus.READY)
+        return status.settled
     }
 
     /** Rescan: reads the same photo again with Google's text reader (ML Kit). */
@@ -271,9 +273,6 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         if (!committed) c.pendingAdds.put(s.kind, PendingAdd(scan = s.toPending()))
     }
 
-    /** Throw this scan away (photo included). */
-    fun discard() = reset()
-
     private fun ScanState.Done.toPending() = PendingScan(
         kind = kind.name,
         merchant = result.merchant,
@@ -295,7 +294,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     )
 
     private fun PendingScan.toDone(): ScanState.Done {
-        fun engine(n: String) = ScanEngine.entries.firstOrNull { it.name == n } ?: ScanEngine.STANDARD
+        fun engine(n: String) = com.jlees.mibudget.data.enumOr(n, ScanEngine.STANDARD)
         val r = toScanResult(c.brands::byId)
         return ScanState.Done(
             result = r,
@@ -309,6 +308,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
 
     fun receiptFile(name: String) = c.receipts.file(name)
 
+    /** Throw this scan away (photo included) and wait for a new picture. */
     fun reset() {
         status.value = "Reading text on your device…"
         dropDone()

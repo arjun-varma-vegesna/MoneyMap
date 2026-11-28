@@ -15,6 +15,11 @@ interface Choice { val label: String }
     @SerialName("light") LIGHT("Light"), @SerialName("dark") DARK("Dark"), @SerialName("system") SYSTEM("System")
 }
 
+/** How the app's icon looks on the home screen: the green wallet on near-black, or on a light background. */
+@Serializable enum class AppIconStyle(override val label: String) : Choice {
+    @SerialName("dark") DARK("Dark"), @SerialName("light") LIGHT("Light")
+}
+
 @Serializable enum class AppFont(override val label: String) : Choice {
     @SerialName("standard") STANDARD("Standard"), @SerialName("rounded") ROUNDED("Rounded"), @SerialName("system") SYSTEM("System")
 }
@@ -45,6 +50,11 @@ interface Choice { val label: String }
     @SerialName("none") NONE("None"), @SerialName("12h") H12("12h"), @SerialName("24h") H24("24h")
 }
 
+/** Start Screen › Total: where the amount spent sits, over the chart or under it. */
+@Serializable enum class TotalPlacement(override val label: String) : Choice {
+    @SerialName("above") ABOVE("Above"), @SerialName("below") BELOW("Below")
+}
+
 @Serializable enum class DatePlacement(override val label: String) : Choice {
     @SerialName("none") NONE("None"), @SerialName("above") ABOVE("Above"), @SerialName("below") BELOW("Below")
 }
@@ -62,12 +72,13 @@ interface Choice { val label: String }
 const val DYNAMIC_ACCENT = "dynamic"
 /** mi. Budget's own colour, the default accent. */
 const val APP_ACCENT = "#34C759"
-const val SETTINGS_VERSION = 1
+const val SETTINGS_VERSION = 2
 
 @Serializable
 data class AppSettings(
     // ---- Look & Feel
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val appIcon: AppIconStyle = AppIconStyle.DARK,
     val pureBlack: Boolean = false,
     val accentColor: String = APP_ACCENT,
     val fontScale: Float = 1f,
@@ -86,6 +97,7 @@ data class AppSettings(
     val recentSearches: Boolean = true,
     // ---- Start screen
     val chartType: ChartType = ChartType.DONUT,
+    val totalPlacement: TotalPlacement = TotalPlacement.BELOW,
     val clock: ClockStyle = ClockStyle.NONE,
     val date: DatePlacement = DatePlacement.NONE,
     // ---- Gestures
@@ -128,10 +140,12 @@ data class AppSettings(
         sentReminders = sentReminders.toList().takeLast(300).toSet(),
     )
 
-    /** Upgrades settings saved by an older version (each step bumps [settingsVersion]). None yet. */
+    /** Upgrades settings saved by an older version (each step bumps [settingsVersion]). */
     fun migrated(): AppSettings {
         var s = this
-        // when a default or a stored value changes: if (s.settingsVersion < 2) s = s.copy(…, settingsVersion = 2)
+        // when a default or a stored value changes: if (s.settingsVersion < N) s = s.copy(…, settingsVersion = N)
+        // 2: Start Screen › Total's default moved to Below (the chart first); it was Above only in builds before any release
+        if (s.settingsVersion < 2) s = s.copy(totalPlacement = TotalPlacement.BELOW, settingsVersion = 2)
         if (s.settingsVersion < SETTINGS_VERSION) s = s.copy(settingsVersion = SETTINGS_VERSION)
         return s
     }
@@ -173,5 +187,5 @@ fun hexColor(hex: String?): Long {
     return h.toLongOrNull(16)?.takeIf { h.length == 6 }?.let { 0xFF000000 or it } ?: 0xFF34C759
 }
 
-/** The choices for Settings › Rows Loaded at Once. */
+/** The choices for Settings › Rows at Once. */
 val LIST_CHUNKS = listOf(10, 25, 50, 100)

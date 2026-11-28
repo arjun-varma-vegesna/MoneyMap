@@ -13,19 +13,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,55 +53,25 @@ fun ReceiptSection(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onAttach(uri)
     }
-    // a field-like box under its label, as the other fields: "Attach…" with a + photo symbol, or the picture and ✕
     val cs = MaterialTheme.colorScheme
-    // in a group: Settings' row (its symbol or the picture, "Receipt" over what's there, › or ✕)
-    if (com.jlees.mibudget.ui.common.LocalInGroup.current) {
-        Row(
-            modifier.fillMaxWidth().heightIn(min = 64.dp).clip(com.jlees.mibudget.ui.common.fieldShape()).background(cs.surfaceContainerHighest)
-                .clickable(onClickLabel = if (file == null) "Attach a picture" else "View the receipt") {
-                    if (file == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else viewing = true
-                }
-                .padding(start = 16.dp, end = if (file == null) 16.dp else 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (file == null) com.jlees.mibudget.ui.common.RowIcon(Sym.AddPhotoAlternate)
-            else AsyncImage(model = file, contentDescription = "Receipt", contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Text("Receipt (optional)", color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
-                Text(if (file == null) "Attach a receipt or screenshot" else "Receipt attached", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    // a row of its group (both editors put it in one): Settings' row, its symbol or the picture, "Receipt" over
+    // what's there, › or ✕
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(com.jlees.mibudget.ui.common.fieldShape()).background(cs.surfaceContainerHighest)
+            .clickable(onClickLabel = if (file == null) "Attach a picture" else "View the receipt") {
+                if (file == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else viewing = true
             }
-            if (file == null) Icon(Sym.ChevronRight, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
-            else IconButton(onClick = onRemove) { Icon(Sym.Cancel, "Remove receipt", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }
+            .padding(start = 16.dp, end = if (file == null) 16.dp else 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (file == null) com.jlees.mibudget.ui.common.RowIcon(Sym.AddPhotoAlternate)
+        else AsyncImage(model = file, contentDescription = "Receipt", contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text("Receipt (optional)", color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(if (file == null) "Attach a receipt or screenshot" else "Receipt attached", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
-        if (viewing && file != null) ReceiptViewer(file) { viewing = false }
-        return
-    }
-    Column(modifier.fillMaxWidth()) {
-        Text("Receipt (optional)", Modifier.padding(bottom = 5.dp), color = cs.onSurfaceVariant, fontSize = 14.sp)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(com.jlees.mibudget.ui.common.fieldShape()).background(cs.surfaceContainerHighest)
-                .clickable(onClickLabel = if (file == null) "Attach a picture" else "View the receipt") {
-                    if (file == null) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else viewing = true
-                }
-                .padding(start = if (file == null) 16.dp else 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (file == null) {
-                Icon(Sym.AddPhotoAlternate, null, Modifier.size(24.dp), tint = cs.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text("Attach a receipt or screenshot", Modifier.weight(1f), color = cs.onSurfaceVariant, fontSize = 16.sp)
-                Icon(Sym.ChevronRight, null, Modifier.padding(end = 12.dp).size(20.dp), tint = cs.onSurfaceVariant)
-            } else {
-                AsyncImage(
-                    model = file, contentDescription = "Receipt", contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text("Receipt attached", Modifier.weight(1f), color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = onRemove) { Icon(Sym.Cancel, "Remove receipt", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }
-            }
-        }
+        if (file == null) Icon(Sym.ChevronRight, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
+        else IconButton(onClick = onRemove) { Icon(Sym.Cancel, "Remove receipt", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }
     }
     if (viewing && file != null) ReceiptViewer(file) { viewing = false }
 }

@@ -38,6 +38,14 @@ class SettingsRulesTest {
         assertEquals(DYNAMIC_ACCENT, AppSettings(accentColor = DYNAMIC_ACCENT).sanitized().accentColor)
     }
 
+    @Test fun totalMovesBelowTheChartOnce() {
+        // saved before version 2 with the old default: moved to the new one
+        assertEquals(com.jlees.mibudget.data.TotalPlacement.BELOW, AppSettings(settingsVersion = 1, totalPlacement = com.jlees.mibudget.data.TotalPlacement.ABOVE).migrated().totalPlacement)
+        // picked Above since: kept
+        assertEquals(com.jlees.mibudget.data.TotalPlacement.ABOVE, AppSettings(totalPlacement = com.jlees.mibudget.data.TotalPlacement.ABOVE).migrated().totalPlacement)
+        assertEquals(com.jlees.mibudget.data.TotalPlacement.BELOW, AppSettings().totalPlacement)
+    }
+
     @Test fun migratedBringsOldSettingsUpToDate() {
         assertEquals(SETTINGS_VERSION, AppSettings(settingsVersion = 0).migrated().settingsVersion)
         // a migration never changes what the user picked

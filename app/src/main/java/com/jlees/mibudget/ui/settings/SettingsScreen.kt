@@ -10,6 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,7 +56,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jlees.mibudget.BuildConfig
 import com.jlees.mibudget.MiApp
 import com.jlees.mibudget.data.PanArea
-import com.jlees.mibudget.scan.ScanEngine
 import com.jlees.mibudget.ui.AppViewModels
 import com.jlees.mibudget.ui.common.ConfirmDialog
 import com.jlees.mibudget.ui.common.MiScaffold
@@ -103,6 +108,29 @@ fun SettingsScreen(
         if (openId == "scanner") lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.watchEngines() } else vm.refreshEnginesNow()
     }
     val closePage: () -> Unit = { openId = null }
+    // A swipe right on the sheet's Pill inside a section goes up to the main page under the finger (mi. Browser's):
+    // [levelSlide] is how far the section has slid off (0..1). Finishing switches the page with no transition of its own:
+    // the page container is replaced while the finger drags, so it comes back fresh, already on the main page.
+    val levelSlide = remember { Animatable(0f) }
+    var backing by remember { mutableStateOf(false) }
+    val pageLists = remember { mutableMapOf<String, LazyListState>() }
+    val levelScope = rememberCoroutineScope()
+    val morph = com.jlees.mibudget.ui.common.LocalSheetMorph.current
+    DisposableEffect(openId, morph) {
+        morph?.inner = if (openId == null) null else com.jlees.mibudget.ui.common.LevelBack(
+            drag = { p -> backing = true; levelScope.launch { levelSlide.snapTo(p) } },
+            release = { up, speed ->
+                levelScope.launch {
+                    if (up) {
+                        levelSlide.animateTo(1f, com.jlees.mibudget.ui.common.Motion.switcher, initialVelocity = speed) // at the finger's speed
+                        openId = null
+                    } else levelSlide.animateTo(0f, tween(200))
+                    backing = false; levelSlide.snapTo(0f)
+                }
+            },
+        )
+        onDispose { morph?.inner = null }
+    }
     BackHandler(enabled = openId != null) { closePage() }
     BackHandler(enabled = openId == null && query.isNotEmpty()) { query = "" }
 
@@ -143,14 +171,8 @@ fun SettingsScreen(
             pill = PillSpec("Search", onTap = {}, query = query, onQuery = { query = it; if (it.isNotEmpty()) openId = null }),
         ) { padding ->
             val bottom = padding.calculateBottomPadding()
-            AnimatedContent(
-                openId, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), label = "settings page",
-                transitionSpec = {
-                    val forward = targetState != null
-                    (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(160))) togetherWith
-                        (slideOutHorizontally(tween(220)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(120)))
-                },
-            ) { shown ->
+            // one page: the main list (null) or a section
+            val page: @Composable (String?) -> Unit = { shown ->
                 val section = shown?.let { byId[it] }
                 if (section == null) LazyColumn(Modifier.fillMaxSize(), state = mainList, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottom)) {
                     if (query.isBlank()) {
@@ -184,7 +206,8 @@ fun SettingsScreen(
                     }
                 } else TopBarOver(bar = { SectionBar(section.icon, section.title, closePage) }) { top ->
                     val placed = placeRows(section.rows)
-                    val pageList = rememberLazyListState()
+                    // kept outside the page, so a back swipe (which draws the page somewhere else) keeps its scroll
+                    val pageList = remember(section.id) { pageLists.getOrPut(section.id) { LazyListState() } }
                     // opened from a search result: scroll to the setting and light it up for a moment
                     val flash = remember { Animatable(0f) }
                     val target = found?.let { (heading, label) -> placed.indexOfFirst { !it.row.header && it.heading == heading && it.row.label == label } }?.takeIf { it >= 0 }
@@ -205,16 +228,34 @@ fun SettingsScreen(
                     }
                 }
             }
+            Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                // swiping the Pill right in a section: the section follows the finger off to the right, over the main
+                // page sliding back in (mi. Browser's Settings); otherwise pages slide in and out on their own
+                if (backing) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { translationX = -size.width * 0.25f * (1f - levelSlide.value) }) { page(null) }
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer { translationX = size.width * levelSlide.value; shadowElevation = 8.dp.toPx() }
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) { page(openId) }
+                } else AnimatedContent(
+                    openId, Modifier.fillMaxSize(), label = "settings page",
+                    transitionSpec = {
+                        val forward = targetState != null
+                        (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(160))) togetherWith
+                            (slideOutHorizontally(tween(220)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(120)))
+                    },
+                ) { page(it) }
+            }
         }
     }
 
     if (confirmReset) ConfirmDialog(
-        "Are You Sure?", "All settings go back to their defaults. Your purchases, subscriptions and budgets are kept.",
+        "Reset All Settings?", "All settings go back to their defaults. Your purchases, subscriptions and budgets are kept.",
         "Reset", onConfirm = vm::resetSettings, onDismiss = { confirmReset = false }, destructive = true,
     )
     if (confirmWipe) ConfirmDialog(
-        "Are You Sure?",
-        "This deletes ${counts.purchases} purchases, ${counts.subscriptions} subscriptions, ${counts.categories} categories and budgets, every receipt picture and your settings. A copy stays on this phone for 7 days.",
+        "Wipe All Data?",
+        "This deletes ${com.jlees.mibudget.domain.plural(counts.purchases, "purchase")}, ${com.jlees.mibudget.domain.plural(counts.subscriptions, "subscription")}, ${com.jlees.mibudget.domain.plural(counts.categories, "category", "categories")} and budgets, every receipt picture and your settings. A copy stays on this phone for 7 days.",
         "Wipe App", onConfirm = vm::eraseAll, onDismiss = { confirmWipe = false }, destructive = true,
     )
     if (confirmEmptyTrash) ConfirmDialog(

@@ -42,7 +42,8 @@ sealed interface IconRef {
 
         fun brand(id: String) = "brand:$id"
 
-        private fun parseColor(hex: String): Long? =
+        /** "#RRGGBB" as an opaque colour, or null. */
+        fun parseColor(hex: String): Long? =
             hex.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { 0xFF000000 or it }
     }
 }

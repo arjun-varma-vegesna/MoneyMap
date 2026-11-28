@@ -13,7 +13,7 @@
             <!-- where the sharpened wood meets the lead -->
             <path android:strokeColor="#FF0D0D0F" android:strokeWidth="3.5" android:pathData="M-9,-9 V9" />
         </group>
-        <!-- mi.'s dot: the full stop the pencil just wrote (r 12 at 78,78 on every mi. icon) -->
-        <path android:fillColor="#FFFFCC00" android:pathData="M66,78 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" />
+        <!-- mi.'s dot: the full stop the pencil just wrote at 78,78 like every mi. icon, drawn 12% larger than the family's r 12 (r 13.44) so it reads beside the big pencil -->
+        <path android:fillColor="#FFFFCC00" android:pathData="M64.56,78 a13.44,13.44 0 1,0 26.88,0 a13.44,13.44 0 1,0 -26.88,0 Z" />
     </group>
 </vector>

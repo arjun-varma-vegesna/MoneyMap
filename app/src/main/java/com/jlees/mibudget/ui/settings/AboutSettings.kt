@@ -3,19 +3,15 @@ package com.jlees.mibudget.ui.settings
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.jlees.mibudget.BuildConfig
 import com.jlees.mibudget.R
@@ -23,7 +19,6 @@ import com.jlees.mibudget.ui.common.Sym
 
 fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
     val version = BuildConfig.VERSION_NAME
-    val (brands, withLogos) = c.vm.brandStats
     return SettingsSection("about", "About", Sym.Info, "Updates, help, feedback, credits", listOf(
         SettingsHeading("mi. Budget"),
         SettingsRow("Check for Updates", "update github new version") {
@@ -36,25 +31,34 @@ fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
         SettingsRow("User Guide", "help manual how to") {
             Item(Sym.Help, "User Guide", "Every gesture, tool and setting", onClick = { c.openUrl("$DOCS_URL/user/") })
         },
-        SettingsRow("Report a Bug or Suggest a Feature", "issue feedback github problem idea") {
-            Item(Sym.BugReport, "Report a Bug or Suggest a Feature", "Open a new issue on GitHub", onClick = { c.openUrl("$REPO_URL/issues/new") })
+        // GitHub issue forms (.github/ISSUE_TEMPLATE) with the version filled in; nothing is sent until it's submitted there
+        SettingsRow("Report a Bug", "feedback issue bug report problem crash broken github") {
+            Item(Sym.BugReport, "Report a Bug", "Tell us what isn't working, on GitHub", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.bugReport(BuildConfig.VERSION_NAME)) }, trailing = { OpenInNew() })
         },
-        SettingsHeading("More mi. Apps"),
-        *MI_APPS.map { app ->
-            SettingsRow(app.name, "more mi apps other family ${app.keywords}") { AppItem(app) }
-        }.toTypedArray(),
+        SettingsRow("Suggest a Feature", "feedback feature request idea suggestion github") {
+            Item(Sym.Star, "Suggest a Feature", "Share an idea for mi. Budget, on GitHub", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.featureRequest(BuildConfig.VERSION_NAME)) }, trailing = { OpenInNew() })
+        },
+        // the other mi. apps, folded into one row that opens to show them
+        SettingsRow("More mi. Apps", "other apps family " + MI_APPS.joinToString(" ") { "${it.name} ${it.keywords}" }) {
+            val names = MI_APPS.map { it.name.removePrefix("mi. ") }
+            ExpandItem(Sym.Apps, "More mi. Apps", names.dropLast(1).joinToString(", ") + " and " + names.last(), null) {
+                MI_APPS.forEach { AppItem(it) }
+            }
+        },
         SettingsHeading("Legal & Credits"),
         SettingsRow("Privacy Policy", "data personal tracking") {
             Item(Sym.Shield, "Privacy Policy", "mi. Budget collects no personal data", onClick = { c.openUrl("$DOCS_URL/privacy/") })
         },
         SettingsRow("Source Code", "github open source license mit") {
-            Item(Sym.Code, "Source Code", "github.com/mi-app-hub/mi-budget", onClick = { c.openUrl(REPO_URL) })
+            Item(Sym.Code, "Source Code", "github.com/mi-app-hub/mi-budget", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.REPO) })
         },
         SettingsRow("Exchange Rates", "currency frankfurter ecb data") {
             Item(Sym.CurrencyExchange, "Exchange Rates", "Frankfurter: the European Central Bank and other central banks")
         },
         SettingsRow("Brand Logos", "logos icons merchants simple icons iconify") {
-            Item(Sym.Storefront, "Brand Logos", "$brands brands, $withLogos with logos: Simple Icons (CC0) and Iconify open icon sets. Trademarks belong to their owners.")
+            val stats by c.vm.brandStats.collectAsState()
+            val counts = stats?.let { (brands, withLogos) -> "$brands brands, $withLogos with logos: " } ?: ""
+            Item(Sym.Storefront, "Brand Logos", "${counts}Simple Icons (CC0) and Iconify open icon sets. Trademarks belong to their owners.")
         },
         SettingsRow("Credits", "licenses open source font icons") {
             ExpandItem(Sym.Info, "Credits", "Open-source projects mi. Budget is built with", null) {
@@ -88,17 +92,14 @@ private val MI_APPS = listOf(
 @Composable
 private fun AppItem(app: FamilyApp) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    Item(Sym.OpenInNew, app.name, app.line,
-        onClick = {
-            val intent = ctx.packageManager.getLaunchIntentForPackage(app.pkg)
-                ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://mi-app-hub.github.io/${app.slug}/"))
-            runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        },
-        leading = {
-            // the launcher icon's glyph on its near-black, filling the circle as on the home screen
-            Image(painterResource(app.icon), null, Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF0D0D0F)).scale(1.5f))
-        },
-        trailing = { Icon(Sym.OpenInNew, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant) },
-    )
+    // its own launcher icon, as the home screen shows it
+    OptionRow(app.name, leading = { com.jlees.mibudget.launcher.AppIconPreview(app.icon, Color(0xFF0D0D0F), 36.dp) }, detail = app.line) {
+        val intent = ctx.packageManager.getLaunchIntentForPackage(app.pkg)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://mi-app-hub.github.io/${app.slug}/"))
+        runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
+
+/** The mark at the end of a row that opens something outside the app (a GitHub form, a website). */
+@Composable
+private fun OpenInNew() = Icon(Sym.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

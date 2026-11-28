@@ -43,7 +43,7 @@ private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableFloatSt
 @Composable
 fun Skeleton(content: @Composable () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "skeleton").animateFloat(
-        0.55f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse",
+        0.35f, 0.7f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse",
     )
     CompositionLocalProvider(LocalPulse provides pulse, content = content)
 }

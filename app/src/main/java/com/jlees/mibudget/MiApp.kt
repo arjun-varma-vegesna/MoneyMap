@@ -6,7 +6,9 @@ import android.app.Application
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.jlees.mibudget.reminders.RenewalReminders
 
@@ -37,6 +39,13 @@ class MiApp : Application() {
             kotlinx.coroutines.flow.combine(container.repository.purchases, container.repository.subscriptions, container.repository.categoryTree) { _, _, _ -> }
                 .debounce(1_000)
                 .collect { runCatching { com.jlees.mibudget.widget.MonthWidget.update(this@MiApp) } }
+        }
+        // The home-screen icon follows Settings › Look & Feel › App Icon, however it changes (the row, a restore, Reset
+        // All Settings), with its Add Purchase shortcut
+        appScope.launch {
+            container.settings.settings.map { it.appIcon }.distinctUntilChanged().collect { icon ->
+                runCatching { com.jlees.mibudget.launcher.applyAppIcon(this@MiApp, icon) }
+            }
         }
         appScope.launch {
             // Read the ~1 MB brand catalog in the background before a screen needs it.
@@ -78,7 +87,7 @@ class MiApp : Application() {
      * with; this catches what a crash, a force-stop or a dead battery left behind.
      */
     private suspend fun cleanupStorage() = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        // Vision AI (a downloadable scanner, removed in 0.2.0) kept its model (about 2.6 GB) and cache here: free them
+        // Vision AI (a downloadable scanner, removed in 1.0.0) kept its model (about 2.6 GB) and cache here: free them
         runCatching {
             listOfNotNull(getExternalFilesDir("models"), java.io.File(filesDir, "models"), java.io.File(cacheDir, "litertlm"))
                 .forEach { it.deleteRecursively() }

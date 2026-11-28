@@ -117,7 +117,9 @@ object Updates {
         val file = withContext(Dispatchers.IO) {
             val dir = File(ctx.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
             File(dir, "mi-budget-${release.version}.apk").also { f ->
-                URL(release.apkUrl).openStream().use { input -> f.outputStream().use { input.copyTo(it) } }
+                // timed out like every other request, so a stalled download fails instead of hanging Check for Updates
+                val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 30_000 }
+                conn.inputStream.use { input -> f.outputStream().use { input.copyTo(it) } }
             }
         }
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)

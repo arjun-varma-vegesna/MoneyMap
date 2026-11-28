@@ -5,7 +5,6 @@ import com.jlees.mibudget.ui.common.MiBottomPanel
 import com.jlees.mibudget.ui.common.Sym
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,25 +18,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +40,6 @@ import com.jlees.mibudget.ui.components.AmountField
 import com.jlees.mibudget.ui.components.CategoryBadge
 import com.jlees.mibudget.ui.components.CategoryPickerSheet
 import com.jlees.mibudget.ui.components.ColorPicker
-import com.jlees.mibudget.ui.common.ConfirmDialog
 import com.jlees.mibudget.ui.components.IconPicker
 import com.jlees.mibudget.ui.components.UncategorizedBadge
 
@@ -90,8 +78,8 @@ fun CategoryEditSheet(
                 Text(
                     when {
                         budgetOnly -> "Budget for ${initial.name}"
-                        isNew -> "New category"
-                        else -> "Edit category"
+                        isNew -> "New Category"
+                        else -> "Edit Category"
                     },
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
@@ -99,44 +87,35 @@ fun CategoryEditSheet(
                 if (onDelete != null && !budgetOnly) IconButton(onClick = onDelete) { Icon(Sym.Delete, "Delete") }
             }
 
-            if (!budgetOnly) {
-                com.jlees.mibudget.ui.common.LabeledField(label = "Name", value = name, onChange = { name = it }, placeholder = "", modifier = Modifier.fillMaxWidth(), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words), singleLine = true)
+            // laid out as mi.'s other pages: headed blocks of Settings-style rows
+            if (!budgetOnly) com.jlees.mibudget.ui.common.FormGroup {
+                com.jlees.mibudget.ui.common.LabeledField(label = "Name", value = name, onChange = { name = it }, placeholder = "", modifier = Modifier.fillMaxWidth(), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words), singleLine = true, icon = com.jlees.mibudget.ui.common.Sym.TextFields)
                 val parent = parentId?.let { tree.byId[it] }
-                ListItem(
-                    overlineContent = { Text("Parent category") },
-                    headlineContent = { Text(parent?.let { tree.pathLabel(it.id) } ?: "None") },
-                    leadingContent = { if (parent != null) CategoryBadge(parent, size = 36.dp) else UncategorizedBadge(size = 36.dp) },
-                    modifier = Modifier.clickable { pickParent = true },
+                com.jlees.mibudget.ui.common.PickerField(
+                    "Parent Category", parent?.let { tree.pathLabel(it.id) } ?: "None", onClick = { pickParent = true },
+                    leading = { if (parent != null) CategoryBadge(parent, size = 40.dp) else UncategorizedBadge(size = 40.dp) },
                 )
             }
 
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Budget", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Spending in this category and all its sub-categories counts toward it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = hasBudget, onCheckedChange = { hasBudget = it })
-            }
-            if (hasBudget) {
-                AmountField(budgetText, { budgetText = it }, Modifier.fillMaxWidth(), label = "Budget amount")
-                // Chips (not a segmented row) so "Quarterly" never gets squeezed on narrow screens.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BudgetPeriod.entries.forEach { p ->
-                        FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.label) })
+            com.jlees.mibudget.ui.common.FormHeading("Budget")
+            com.jlees.mibudget.ui.common.FormGroup {
+                com.jlees.mibudget.ui.common.SwitchField(
+                    "Budget", hasBudget, { hasBudget = it },
+                    subtitle = "Spending in this category and all its sub-categories counts toward it.", icon = com.jlees.mibudget.ui.common.Sym.Savings,
+                )
+                if (hasBudget) {
+                    AmountField(budgetText, { budgetText = it }, Modifier.fillMaxWidth(), label = "Amount", large = false, icon = com.jlees.mibudget.ui.common.Sym.Payments)
+                    // chips (not a segmented row) so "Quarterly" never gets squeezed on narrow screens
+                    com.jlees.mibudget.ui.common.FormRow(com.jlees.mibudget.ui.common.Sym.CalendarMonth, "Period") {
+                        com.jlees.mibudget.ui.common.ChipChoice(BudgetPeriod.entries.map { it to it.label }, period, onPick = { period = it })
                     }
                 }
             }
 
             if (!budgetOnly) {
-                HorizontalDivider()
-                Text("Color", style = MaterialTheme.typography.titleMedium)
+                com.jlees.mibudget.ui.common.FormHeading("Color")
                 ColorPicker(color, { color = it })
-                Text("Icon", style = MaterialTheme.typography.titleMedium)
+                com.jlees.mibudget.ui.common.FormHeading("Icon")
                 IconPicker(icon, color, { icon = it })
             }
 

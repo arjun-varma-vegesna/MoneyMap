@@ -27,10 +27,21 @@ class SettingsRepository(context: Context) {
 
     init {
         io.launch {
-            val loaded = runCatching { json.decodeFromString<AppSettings>(file.readText()) }.getOrNull()
+            val loaded = if (!file.exists()) null else runCatching { json.decodeFromString<AppSettings>(file.readText()) }
+                // a damaged file is kept aside (the next save would overwrite it), so it can still be recovered, and the
+                // app says so once
+                .onFailure {
+                    runCatching { file.copyTo(File(file.parentFile, "settings.json.broken-${System.currentTimeMillis()}")) }
+                    keptAside = true
+                }
+                .getOrNull()
             state.compareAndSet(null, (loaded ?: AppSettings()).sanitized().migrated())
         }
     }
+
+    /** True when the saved settings couldn't be read this launch and were kept aside (the defaults apply). */
+    @Volatile var keptAside = false
+        private set
 
     /** The settings, once loaded. */
     val settings = state.filterNotNull()
@@ -40,11 +51,7 @@ class SettingsRepository(context: Context) {
     suspend fun update(transform: (AppSettings) -> AppSettings) = lock.withLock {
         val next = transform(current())
         state.value = next
-        withContext(Dispatchers.IO) {
-            val tmp = File(file.parentFile, "settings.json.tmp")
-            tmp.writeText(json.encodeToString(AppSettings.serializer(), next))
-            tmp.renameTo(file)
-        }
+        withContext(Dispatchers.IO) { writeAtomically(file, json.encodeToString(AppSettings.serializer(), next)) }
     }
 
     suspend fun sentReminders(): Set<String> = current().sentReminders

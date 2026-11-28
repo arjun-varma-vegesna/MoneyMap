@@ -3,7 +3,6 @@ package com.jlees.mibudget.ui.categories
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.jlees.mibudget.ui.common.listRow
 import com.jlees.mibudget.ui.common.bleed
 import com.jlees.mibudget.ui.common.MiDialog
 
@@ -11,10 +10,7 @@ import com.jlees.mibudget.ui.common.Sym
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,30 +28,17 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,14 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jlees.mibudget.data.db.CategoryEntity
-import com.jlees.mibudget.data.db.cycle
-import com.jlees.mibudget.domain.BudgetStatus
-import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.ui.AppViewModels
-import com.jlees.mibudget.ui.components.BudgetProgress
-import com.jlees.mibudget.ui.components.CategoryBadge
 import com.jlees.mibudget.ui.components.CategoryPickerSheet
-import com.jlees.mibudget.ui.components.UncategorizedBadge
 
 @Composable
 fun CategoriesScreen(
@@ -271,164 +248,6 @@ private fun Breadcrumbs(path: List<CategoryEntity>, onJump: (String?) -> Unit) {
 }
 
 @Composable
-private fun FolderHeader(state: CategoriesUiState, onEditBudget: () -> Unit, onViewAll: () -> Unit) {
-    val folder = state.folder ?: return
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CategoryBadge(folder, size = 56.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(Money.format(state.folderSpentThisMonth), style = MaterialTheme.typography.headlineMedium)
-                    Text("spent this month", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            val status = state.folderStatus
-            if (status != null) {
-                Text("${folder.budgetPeriod.label} budget", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(6.dp))
-                BudgetProgress(status)
-            }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = onEditBudget,
-                    label = { Text(if (status == null) "Set Budget" else "Edit Budget") },
-                    leadingIcon = { Icon(Sym.Savings, null, Modifier.size(18.dp)) },
-                )
-                AssistChip(
-                    onClick = onViewAll,
-                    label = { Text("${state.folderPurchaseCount} purchases") },
-                    leadingIcon = { Icon(Sym.ReceiptLong, null, Modifier.size(18.dp)) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderCard(item: FolderItem, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val c = item.category
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clipClickable(onClick, onLongClick),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                CategoryBadge(c, size = 48.dp)
-                Spacer(Modifier.weight(1f))
-                if (item.childCount > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Sym.Folder, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(2.dp))
-                        Text("${item.childCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                Money.format(item.spent) + if (item.status == null) " this month" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            item.status?.let { s ->
-                Spacer(Modifier.height(8.dp))
-                BudgetProgress(s, showLabels = false)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    com.jlees.mibudget.ui.components.budgetStatusWords(s),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = com.jlees.mibudget.ui.components.budgetTextColor(s),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UncategorizedCard(count: Int, onClick: () -> Unit) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-        modifier = Modifier.fillMaxWidth().clipClickable(onClick, onClick),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            UncategorizedBadge(size = 48.dp)
-            Spacer(Modifier.height(12.dp))
-            Text("Uncategorized", style = MaterialTheme.typography.titleMedium)
-            Text("$count to sort", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-        }
-    }
-}
-
-@Composable
-private fun BudgetSummary(state: CategoriesUiState) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text("This month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(
-                "${Money.format(state.monthlySpentTotal)} of ${Money.format(state.monthlyBudgetTotal)}",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            val over = state.budgets.count { it.over }
-            val ahead = state.budgets.count { it.aheadOfPace }
-            Text(
-                buildString {
-                    append("${state.budgets.size} budgets")
-                    if (over > 0) append(" · $over over")
-                    if (ahead > 0) append(" · $ahead ahead of pace")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BudgetRow(s: BudgetStatus, parentPath: String, onClick: () -> Unit) {
-    // a mi. list row (Cards or Table, List Spacing's gap) with its progress under it
-    val cs = MaterialTheme.colorScheme
-    Column(
-        Modifier.bleed().fillMaxWidth().padding(bottom = com.jlees.mibudget.ui.common.listGap())
-            .listRow().clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryBadge(s.category, size = 44.dp)
-            Spacer(Modifier.width(15.dp))
-            Column(Modifier.weight(1f)) {
-                com.jlees.mibudget.ui.common.OneLine(s.category.name, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                // as every list row's details: the lead in primary, 6, then the rest
-                Row {
-                    Text(s.category.budgetPeriod.label, Modifier.padding(end = 6.dp), color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    if (parentPath.isNotEmpty()) Text(parentPath, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("${(s.fraction * 100).toInt()}%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = com.jlees.mibudget.ui.components.budgetTextColor(s))
-        }
-        Spacer(Modifier.height(10.dp))
-        BudgetProgress(s)
-    }
-}
-
-@Composable
 private fun TemplatePicker(state: CategoriesUiState, onDismiss: () -> Unit, onAdd: (Set<String>) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(state.missingTemplates.map { it.key }.toSet()) }
     MiDialog(
@@ -460,10 +279,3 @@ private fun TemplatePicker(state: CategoriesUiState, onDismiss: () -> Unit, onAd
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** Rounded by the Corners setting, tap to open, hold to edit. */
-@Composable
-private fun Modifier.clipClickable(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
-    this.clip(MaterialTheme.shapes.large).combinedClickable(
-        onClick = onClick, onClickLabel = "Open", onLongClick = onLongClick, onLongClickLabel = "Edit category",
-    )

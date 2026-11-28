@@ -1,89 +1,50 @@
 package com.jlees.mibudget.ui.subscriptions
 
 import com.jlees.mibudget.ui.common.scrollingPage
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.withStyle
 import com.jlees.mibudget.ui.common.MiDialog
-import com.jlees.mibudget.ui.common.MiBottomPanel
 
 import com.jlees.mibudget.ui.common.Sym
-import com.jlees.mibudget.ui.common.FormGap
 import com.jlees.mibudget.ui.common.FormHeading
 import com.jlees.mibudget.ui.common.FormNote
 import com.jlees.mibudget.ui.common.bleed
 
-import androidx.compose.ui.draw.clip
-
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.FilledTonalButton
-import com.jlees.mibudget.data.db.displayName
-import com.jlees.mibudget.ui.components.DetailRow
-import com.jlees.mibudget.ui.components.PreviewHeader
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.text.style.TextOverflow
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
 import com.jlees.mibudget.data.db.cycle
 import java.time.LocalDate
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jlees.mibudget.data.db.SubscriptionStatus
 import com.jlees.mibudget.domain.BillingCycle
-import com.jlees.mibudget.domain.CycleUnit
 import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.domain.PriceField
 import com.jlees.mibudget.ui.AppViewModels
@@ -406,54 +367,6 @@ private fun PriceSection(form: SubscriptionForm, vm: SubscriptionEditViewModel) 
     }
 }
 
-/** Current period + earlier periods (e.g. student pricing), with "Add Earlier Period". */
-@Composable
-private fun PriceHistorySection(form: SubscriptionForm, onEdit: (SubscriptionPeriodEntity) -> Unit, onAdd: () -> Unit) {
-    FormHeading("Price History")
-    FormNote("Earlier stretches with a different price or cycle. Past payments are logged at those prices.")
-    val stopped = form.status == SubscriptionStatus.PAUSED || form.status == SubscriptionStatus.CANCELLED
-    PeriodRow(
-        title = "${form.amountCents?.let(Money::format) ?: "—"}${form.cycle.shortSuffix}",
-        subtitle = "Current · from ${form.anchorDate.format(MediumDate)}" +
-            (if (stopped && form.endDate != null) " to ${form.endDate.format(MediumDate)}" else " on"),
-        highlight = true,
-        onClick = null,
-    )
-    form.periods.sortedByDescending { it.startDate }.forEach { p ->
-        PeriodRow(
-            title = "${Money.format(p.amountCents)}${p.cycle.shortSuffix}" + if (p.label.isNotBlank()) " · ${p.label}" else "",
-            subtitle = "${p.startDate.format(MediumDate)} – ${p.endDate.format(MediumDate)}",
-            highlight = false,
-            onClick = { onEdit(p) },
-        )
-    }
-    FilledTonalButton(onClick = onAdd) {
-        Icon(Sym.History, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Add Earlier Period")
-    }
-}
-
-@Composable
-private fun PeriodRow(title: String, subtitle: String, highlight: Boolean, onClick: (() -> Unit)?) {
-    // a mi. list row: the price, "Current · from …" (the current one in primary), ✎ on the ones that can change
-    val cs = MaterialTheme.colorScheme
-    com.jlees.mibudget.ui.common.MiListRow(
-        title = title,
-        // the current stretch leads with "Current" in primary; earlier ones are just their dates
-        lead = if (highlight) androidx.compose.ui.text.AnnotatedString("Current") else null,
-        details = androidx.compose.ui.text.AnnotatedString(if (highlight) subtitle.removePrefix("Current · ") else subtitle),
-        leading = {
-            Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (highlight) cs.primaryContainer else cs.surfaceContainerLow), contentAlignment = Alignment.Center) {
-                Icon(if (highlight) Sym.Autorenew else Sym.History, null, Modifier.size(22.dp), tint = if (highlight) cs.onPrimaryContainer else cs.onSurfaceVariant)
-            }
-        },
-        modifier = Modifier.bleed(),
-        onClick = onClick,
-        trailing = if (onClick != null) { { Icon(Sym.Edit, "Edit", Modifier.size(20.dp), tint = cs.onSurfaceVariant) } } else null,
-    )
-}
-
 /** Resume a paused/cancelled subscription on a date, optionally at a new price. */
 @Composable
 private fun ResumeDialog(currentTotal: String, onDismiss: () -> Unit, onResume: (LocalDate, String?) -> Unit) {
@@ -477,230 +390,4 @@ private fun ResumeDialog(currentTotal: String, onDismiss: () -> Unit, onResume: 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-/** Add / edit an earlier period of the subscription (its own dates, price and cycle). */
-@Composable
-private fun PeriodSheet(
-    initial: SubscriptionPeriodEntity,
-    isNew: Boolean,
-    currentStart: LocalDate,
-    onSave: (SubscriptionPeriodEntity) -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var label by rememberSaveable { mutableStateOf(initial.label) }
-    var start by rememberSaveable { mutableStateOf(initial.startDate) }
-    var end by rememberSaveable { mutableStateOf(initial.endDate) }
-    var total by rememberSaveable { mutableStateOf(Money.toInput(initial.amountCents)) }
-    var cycle by rememberSaveable { mutableStateOf(initial.cycle) }
-    var customPeriodCycle by rememberSaveable { mutableStateOf(initial.cycle !in BillingCycle.presets) }
-    val cents = Money.parse(total)
-    val valid = !end.isBefore(start) && (cents ?: 0) > 0
-    MiBottomPanel(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "Add Earlier Period" else "Edit Period", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = onDelete) { Icon(Sym.Delete, "Delete Period") }
-            }
-            com.jlees.mibudget.ui.common.LabeledField(label = "Label (optional)", value = label, onChange = { label = it }, placeholder = "e.g. Student plan", modifier = Modifier.fillMaxWidth(), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Next), singleLine = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DateField("From", start, { it?.let { d -> start = d } }, Modifier.weight(1f))
-                DateField("To", end, { it?.let { d -> end = d } }, Modifier.weight(1f))
-            }
-            if (end.isBefore(start)) Text("\"To\" must be on or after \"From\".", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (!end.isBefore(currentStart)) Text(
-                "This overlaps the current period (from ${currentStart.format(MediumDate)}); the current price wins on overlapping dates.",
-                color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall,
-            )
-            AmountField(total, { total = it }, Modifier.fillMaxWidth(), label = "Total charged per billing", large = false)
-            Text("Billing cycle", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BillingCycle.presets.forEach { p ->
-                    FilterChip(selected = cycle == p && !customPeriodCycle, onClick = { customPeriodCycle = false; cycle = p }, label = { Text(p.label) })
-                }
-                FilterChip(
-                    selected = customPeriodCycle || cycle !in BillingCycle.presets,
-                    onClick = { customPeriodCycle = true },
-                    label = { Text("Custom") },
-                )
-            }
-            if (customPeriodCycle || cycle !in BillingCycle.presets) CustomCycleRow(cycle) { cycle = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                Button(
-                    enabled = valid,
-                    onClick = {
-                        onSave(
-                            initial.copy(
-                                label = label.trim(), startDate = start, endDate = end, amountCents = cents ?: 0,
-                                cycleUnit = cycle.unit, cycleCount = cycle.count,
-                            )
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Save") }
-            }
-            Text(
-                "Changes are applied when you save the subscription.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-fun daysLabel(days: Int): String = when {
-    days < 0 -> "off"
-    days == 0 -> "on the day"
-    days == 1 -> "1 day before"
-    days == 7 -> "1 week before"
-    else -> "$days days before"
-}
-
-/**
- * "Every [N] [months]". The number is edited as text, so it can be cleared while you type a new one;
- * the cycle only changes once it's a valid count (1 up to the unit's maximum).
- */
-@Composable
-private fun CustomCycleRow(cycle: BillingCycle, onChange: (BillingCycle) -> Unit) {
-    var text by rememberSaveable(cycle.unit) { mutableStateOf(cycle.count.toString()) }
-    // Follow outside changes (e.g. a scan filled it in), but not while the box is mid-edit.
-    LaunchedEffect(cycle.count) { if (text.toIntOrNull() != cycle.count && text.isNotEmpty()) text = cycle.count.toString() }
-    val n = text.toIntOrNull()
-    val tooBig = n != null && n > cycle.unit.maxCount
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Every", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        com.jlees.mibudget.ui.common.ClearableField(value = text, onChange = { v ->
-                text = v.filter(Char::isDigit).take(3)
-                text.toIntOrNull()?.takeIf { it in 1..cycle.unit.maxCount }?.let { onChange(BillingCycle(cycle.unit, it)) }
-            }, placeholder = "", modifier = Modifier.width(80.dp).semantics { contentDescription = "Number of ${cycle.unit.plural}" }, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done), singleLine = true, isError = text.isEmpty() || n == 0 || tooBig)
-        Spacer(Modifier.width(8.dp))
-        UnitMenu(cycle.unit, cycle.count) { u -> onChange(BillingCycle(u, u.clamp(cycle.count))) }
-    }
-    if (tooBig) Text(
-        "Up to ${cycle.unit.maxCount} ${cycle.unit.plural}",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-    )
-}
-
-@Composable
-private fun UnitMenu(unit: CycleUnit, count: Int, onSelect: (CycleUnit) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    Column {
-        OutlinedButton(onClick = { open = true }) { Text(if (count == 1) unit.singular else unit.plural) }
-        com.jlees.mibudget.ui.common.MiMenu(expanded = open, onDismissRequest = { open = false }) {
-            CycleUnit.entries.forEach { u ->
-                DropdownMenuItem(text = { Text(u.plural) }, onClick = { onSelect(u); open = false })
-            }
-        }
-    }
-}
-
-private val FullDate: java.time.format.DateTimeFormatter =
-    java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG)
-
-/** Read-only view of a saved subscription. */
-@Composable
-private fun SubscriptionPreview(
-    form: SubscriptionForm,
-    tree: com.jlees.mibudget.domain.CategoryTree,
-    history: PaymentHistory,
-    methods: List<com.jlees.mibudget.data.db.PaymentMethodEntity>,
-    receipt: java.io.File?,
-    onOpenPurchase: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    /** Room at the end for the navigation bar (the page scrolls on behind it). */
-    bottom: androidx.compose.ui.unit.Dp = 0.dp,
-) {
-    if (form.id == null) { androidx.compose.foundation.layout.Box(modifier) { com.jlees.mibudget.ui.common.DetailSkeleton() }; return } // still loading
-    val live = form.status == SubscriptionStatus.ACTIVE || form.status == SubscriptionStatus.TRIAL
-    val method = form.paymentMethodId?.let { id -> methods.firstOrNull { it.id == id } }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        PreviewHeader(
-            avatar = { ItemIcon(form.brandKey, form.name.ifBlank { "?" }, form.categoryId?.let { tree.byId[it] }, size = 72.dp) },
-            title = form.name,
-            amount = Money.format(form.amountCents ?: 0) + form.cycle.shortSuffix,
-            caption = if (live) "Next payment ${form.nextDueDate.format(FullDate)}" else form.endDate?.let { "Ended ${it.format(FullDate)}" },
-            chip = form.status.label,
-            chipColor = when (form.status) {
-                SubscriptionStatus.ACTIVE -> MaterialTheme.colorScheme.primary
-                SubscriptionStatus.TRIAL -> MaterialTheme.colorScheme.tertiary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        // its sections as the editor's, each one block under its heading, as Settings
-        com.jlees.mibudget.ui.common.FormGroup {
-            DetailRow(
-                Sym.Category, "Category",
-                form.categoryId?.let { tree.pathLabel(it) }?.ifBlank { null } ?: "Uncategorized",
-            )
-        }
-        FormHeading("Billing")
-        com.jlees.mibudget.ui.common.FormGroup {
-            DetailRow(Sym.Autorenew, "Billing cycle", form.cycle.label)
-            if (form.price.base.isNotBlank() && form.price.fees.isNotBlank()) {
-                DetailRow(Sym.Payments, "Price", "${form.price.base} + ${form.price.fees} fees & taxes")
-            }
-            DetailRow(Sym.Event, "Started", form.anchorDate.format(FullDate))
-            // Only while it's actually on a free trial (a trial date is kept after switching to Active,
-            // so past trial payments stay free, but it's no longer the current status).
-            if (form.status == SubscriptionStatus.TRIAL) {
-                form.trialEndDate?.let { DetailRow(Sym.HourglassBottom, "Free trial ends", it.format(FullDate)) }
-            }
-        }
-        FormHeading("Payments")
-        com.jlees.mibudget.ui.common.FormGroup {
-            DetailRow(Sym.Payments, "Log payments automatically", if (form.autoLog) "On" else "Off")
-            DetailRow(
-                Sym.Notifications, "Renewal reminder",
-                form.reminderDays.let { d ->
-                    when {
-                        d == null -> "App default"
-                        d < 0 -> "Off"
-                        d == 0 -> "On the day"
-                        d == 1 -> "1 day before"
-                        else -> "$d days before"
-                    }
-                },
-            )
-            val methodName = method?.displayName ?: form.paymentMethod.ifBlank { null }
-            if (methodName != null) DetailRow(
-                Sym.CreditCard, "Paid with", methodName,
-                leading = if (method != null) { { com.jlees.mibudget.ui.components.PaymentMethodIcon(method, size = 24.dp) } } else null,
-            )
-            if (form.note.isNotBlank()) DetailRow(Sym.Notes, "Notes", form.note)
-        }
-        receipt?.let { com.jlees.mibudget.ui.components.ReceiptPreview(it) }
-        if (form.periods.isNotEmpty()) {
-            FormHeading("Earlier Prices")
-            com.jlees.mibudget.ui.common.FormGroup {
-                form.periods.sortedByDescending { it.startDate }.forEach { p ->
-                    DetailRow(
-                        Sym.History,
-                        "${p.startDate.format(MediumDate)} – ${p.endDate.format(MediumDate)}",
-                        "${Money.format(p.amountCents)}${p.cycle.shortSuffix}" + if (p.label.isNotBlank()) " · ${p.label}" else "",
-                    )
-                }
-            }
-        }
-        FormHeading("Payment History")
-        FormNote("${com.jlees.mibudget.domain.plural(history.count, "payment")} · ${Money.format(history.total)} total")
-        // the same rows as every purchase list
-        history.recent.forEach { p ->
-            com.jlees.mibudget.ui.purchases.PurchaseListItem(
-                p, p.categoryId?.let { tree.byId[it] }, method = null, onClick = { onOpenPurchase(p.id) }, modifier = Modifier.bleed(),
-            )
-        }
-        // room for the split Pill (Delete | Edit) and the navigation bar at the bottom
-        Spacer(Modifier.height(com.jlees.mibudget.ui.common.PillSpace + bottom))
-    }
 }

@@ -73,19 +73,16 @@ class RenewalsTest {
     @Test fun backfillEveryPastBillingDate() {
         // Started Feb 20 2026, monthly; today Oct 1 -> Feb 20 … Sep 20 = 8 payments.
         val s = sub(LocalDate.of(2026, 2, 20), LocalDate.of(2026, 10, 20))
-        val past = Renewals.billingDatesThrough(s, today)
+        val past = Renewals.paidDates(s, emptyList(), today).keys.sorted()
         assertEquals(8, past.size)
         assertEquals(LocalDate.of(2026, 2, 20), past.first())
         assertEquals(LocalDate.of(2026, 9, 20), past.last())
-        // Calendar: September shows the 20th as a past billing date.
-        val sep = DateRange(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))
-        assertEquals(listOf(LocalDate.of(2026, 9, 20)), Renewals.pastIn(s, emptyList(), sep, today))
     }
 
     @Test fun freeTrialDatesAreNotBackfilled() {
         // 1-month free trial ending Mar 20: Feb 20 is free, Mar 20 onward is paid.
         val s = sub(LocalDate.of(2026, 2, 20), LocalDate.of(2026, 10, 20), trialEnd = LocalDate.of(2026, 3, 20))
-        val past = Renewals.billingDatesThrough(s, today)
+        val past = Renewals.paidDates(s, emptyList(), today).keys.sorted()
         assertEquals(LocalDate.of(2026, 3, 20), past.first())
         assertEquals(7, past.size)
     }

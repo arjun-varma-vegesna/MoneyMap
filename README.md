@@ -34,7 +34,7 @@
 - **Refunds**, in full or in part: only what you kept counts. Swipe a purchase right to refund it or left to delete it, with Undo for both.
 - **Nothing is lost**: deleting shows Undo, and deleted purchases and subscriptions wait in Recently Deleted for 30 days.
 - **Tools**: check splitter, tip calculator, an offline currency converter, and a This Month widget.
-- **Material 3 Expressive**: dark, light or Pure Black, seven accents or your wallpaper's colours, font, corners and spacing your way. Hide it from screenshots if you like.
+- **Material 3 Expressive**: dark, light or Pure Black, seven accents or your wallpaper's colours, font, corners and spacing your way, and a dark or light app icon. Hide it from screenshots if you like.
 - **Backups are files you keep**: back up everything (receipt photos included) to a `.mibudgetdata` file and restore it on any phone.
 
 See everything mi. Budget does in the **[User Guide](https://mi-app-hub.github.io/mi-budget/user)**.

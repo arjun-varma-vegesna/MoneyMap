@@ -1,10 +1,10 @@
 package com.jlees.mibudget.ui.categories
 
+import com.jlees.mibudget.data.readable
 import com.jlees.mibudget.data.db.spentCents
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.jlees.mibudget.AppContainer
 import com.jlees.mibudget.data.CategoryTemplate
 import com.jlees.mibudget.data.DefaultCategories
@@ -16,7 +16,6 @@ import com.jlees.mibudget.domain.BudgetPeriod
 import com.jlees.mibudget.domain.BudgetStatus
 import com.jlees.mibudget.domain.Budgets
 import com.jlees.mibudget.domain.CategoryTree
-import com.jlees.mibudget.ui.navigation.CategoriesRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -114,7 +113,7 @@ class CategoriesViewModel(private val c: AppContainer, handle: SavedStateHandle)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoriesUiState())
 
     fun save(category: CategoryEntity, onError: (String) -> Unit = {}) = viewModelScope.launch {
-        runCatching { c.repository.saveCategory(category) }.onFailure { onError(it.message ?: "Couldn't save") }
+        runCatching { c.repository.saveCategory(category) }.onFailure { onError(it.readable("Couldn't save")) }
     }
 
     fun delete(cat: CategoryEntity) = viewModelScope.launch {

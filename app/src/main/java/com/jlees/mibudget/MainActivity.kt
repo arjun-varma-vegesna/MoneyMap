@@ -8,15 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MonotonicFrameClock
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.AndroidUiDispatcher
-import androidx.compose.ui.platform.compositionContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,10 +22,13 @@ class MainActivity : ComponentActivity() {
     private var sharedImage by mutableStateOf<String?>(null)
     private var openSubscriptionId by mutableStateOf<String?>(null)
     private var openLibrary by mutableStateOf(false)
+    private var addPurchase by mutableStateOf(false)
 
     companion object {
         /** The widget's heading: open the Library. */
         const val EXTRA_OPEN_LIBRARY = "open_library"
+        /** The app icon's "Add Purchase" shortcut. */
+        const val ACTION_ADD_PURCHASE = "com.jlees.mibudget.ADD_PURCHASE"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +37,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as MiApp).container
         if (savedInstanceState == null) handleIntent(intent)
         // Read the settings before the first frame, so a Dark-theme user doesn't see a white flash
-        // (DataStore is small and usually already loaded by start-up; never wait more than 300 ms).
+        // (settings.json is small and usually already loaded by start-up; never wait more than 300 ms).
         val firstSettings = kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(300) { container.settings.current() }
         } ?: AppSettings()
@@ -85,6 +79,8 @@ class MainActivity : ComponentActivity() {
                         onOpenSubscriptionConsumed = { openSubscriptionId = null },
                         openLibrary = openLibrary,
                         onOpenLibraryConsumed = { openLibrary = false },
+                        addPurchase = addPurchase,
+                        onAddPurchaseConsumed = { addPurchase = false },
                     )
                     com.jlees.mibudget.update.UpdateDialogs(container.updates)
                 }
@@ -104,6 +100,7 @@ class MainActivity : ComponentActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // Anything malformed in an intent from another app is ignored rather than crashing start-up.
         runCatching {
+            if (intent.action == ACTION_ADD_PURCHASE) { addPurchase = true; intent.action = null; return }
             if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) { openLibrary = true; intent.removeExtra(EXTRA_OPEN_LIBRARY); return }
             intent.getStringExtra(RenewalReminders.EXTRA_SUBSCRIPTION_ID)?.let {
                 openSubscriptionId = it

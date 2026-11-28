@@ -1,37 +1,32 @@
 package com.jlees.mibudget.ui.purchases
 
+import androidx.compose.ui.semantics.Role
+import com.jlees.mibudget.ui.common.ConnectedChoice
+import com.jlees.mibudget.ui.common.FormGroup
+import com.jlees.mibudget.ui.common.FormHeading
+import com.jlees.mibudget.ui.common.MiChip
+import com.jlees.mibudget.ui.common.SwitchField
+
 import com.jlees.mibudget.ui.common.MiBottomPanel
 
 import com.jlees.mibudget.ui.common.Sym
 
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -39,7 +34,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.displayName
-import com.jlees.mibudget.ui.components.PaymentMethodIcon
 import com.jlees.mibudget.domain.AmountKind
 import com.jlees.mibudget.domain.CategoryTree
 import com.jlees.mibudget.domain.DatePreset
@@ -95,41 +88,30 @@ fun FilterSheet(
             Section("Date") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePreset.entries.forEach { p ->
-                        FilterChip(
-                            selected = f.datePreset == p,
-                            onClick = { if (p == DatePreset.CUSTOM) pickRange = true else f = f.copy(datePreset = p) },
-                            label = {
-                                Text(
-                                    if (p == DatePreset.CUSTOM && f.customRange != null && f.datePreset == p)
-                                        "${f.customRange!!.start.format(MediumDate)} – ${f.customRange!!.end.format(MediumDate)}"
-                                    else p.label
-                                )
-                            },
-                        )
+                        MiChip(
+                            if (p == DatePreset.CUSTOM && f.customRange != null && f.datePreset == p)
+                                "${f.customRange!!.start.format(MediumDate)} – ${f.customRange!!.end.format(MediumDate)}"
+                            else p.label,
+                            f.datePreset == p,
+                        ) { if (p == DatePreset.CUSTOM) pickRange = true else f = f.copy(datePreset = p) }
                     }
                 }
             }
 
             Section("Categories") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // a chosen category: tap to take it off (the ✕ says so)
                     f.categoryIds.forEach { id ->
-                        InputChip(
-                            selected = true,
-                            onClick = { f = f.copy(categoryIds = f.categoryIds - id) },
-                            label = { Text(tree.pathLabel(id).ifEmpty { "Deleted" }) },
-                            trailingIcon = { Icon(Sym.Close, "Remove", Modifier.size(18.dp)) },
-                        )
+                        MiChip(tree.pathLabel(id).ifEmpty { "Deleted" }, false, leading = Sym.Close, role = Role.Button, onClickLabel = "Remove") { f = f.copy(categoryIds = f.categoryIds - id) }
                     }
-                    FilterChip(
-                        selected = false,
-                        onClick = { pickCategory = true },
-                        label = { Text("Add") },
-                        leadingIcon = { Icon(Sym.Add, null, Modifier.size(18.dp)) },
-                    )
+                    MiChip("Add", false, leading = Sym.Add, role = Role.Button) { pickCategory = true }
                 }
-                SwitchRow("Include sub-categories", f.includeSubcategories) { f = f.copy(includeSubcategories = it) }
-                SwitchRow("Only uncategorized", f.uncategorizedOnly) {
-                    f = f.copy(uncategorizedOnly = it, categoryIds = if (it) emptySet() else f.categoryIds)
+                Spacer(Modifier.height(8.dp))
+                FormGroup {
+                    SwitchField("Include Sub-Categories", f.includeSubcategories, { f = f.copy(includeSubcategories = it) }, icon = Sym.Folder)
+                    SwitchField("Only Uncategorized", f.uncategorizedOnly, {
+                        f = f.copy(uncategorizedOnly = it, categoryIds = if (it) emptySet() else f.categoryIds)
+                    }, icon = Sym.Category)
                 }
             }
 
@@ -139,60 +121,35 @@ fun FilterSheet(
                     AmountField(maxText, { maxText = it }, Modifier.weight(1f), label = "Max", large = false)
                 }
                 Spacer(Modifier.height(8.dp))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    AmountKind.entries.forEachIndexed { i, k ->
-                        SegmentedButton(
-                            selected = f.amountKind == k,
-                            onClick = { f = f.copy(amountKind = k) },
-                            shape = SegmentedButtonDefaults.itemShape(i, AmountKind.entries.size),
-                        ) { Text(k.label) }
-                    }
-                }
+                ConnectedChoice(AmountKind.entries.map { it to it.label }, f.amountKind) { f = f.copy(amountKind = it) }
             }
 
             Section("Source") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PurchaseSource.entries.forEach { s ->
-                        FilterChip(
-                            selected = s in f.sources,
-                            onClick = { f = f.copy(sources = if (s in f.sources) f.sources - s else f.sources + s) },
-                            label = { Text(sourceLabel(s)) },
-                        )
+                        MiChip(sourceLabel(s), s in f.sources, role = Role.Checkbox) { f = f.copy(sources = if (s in f.sources) f.sources - s else f.sources + s) }
                     }
                 }
             }
 
-            if (paymentMethods.isNotEmpty()) Section("Payment method") {
+            if (paymentMethods.isNotEmpty()) Section("Payment Method") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     paymentMethods.forEach { m ->
                         val on = m.id in f.paymentMethodIds
-                        FilterChip(
-                            selected = on,
-                            onClick = { f = f.copy(paymentMethodIds = if (on) f.paymentMethodIds - m.id else f.paymentMethodIds + m.id) },
-                            label = { Text(m.displayName) },
-                            leadingIcon = { PaymentMethodIcon(m, size = 20.dp) },
-                        )
+                        MiChip(m.displayName, on, role = Role.Checkbox) { f = f.copy(paymentMethodIds = if (on) f.paymentMethodIds - m.id else f.paymentMethodIds + m.id) }
                     }
                 }
             }
 
             Section("Receipt") {
                 val opts = listOf<Pair<Boolean?, String>>(null to "Any", true to "Attached", false to "None")
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    opts.forEachIndexed { i, (v, label) ->
-                        SegmentedButton(
-                            selected = f.hasReceipt == v,
-                            onClick = { f = f.copy(hasReceipt = v) },
-                            shape = SegmentedButtonDefaults.itemShape(i, opts.size),
-                        ) { Text(label) }
-                    }
-                }
+                ConnectedChoice(opts, f.hasReceipt) { f = f.copy(hasReceipt = it) }
             }
 
             Section("Sort") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SortOrder.entries.forEach { s ->
-                        FilterChip(selected = f.sort == s, onClick = { f = f.copy(sort = s) }, label = { Text(s.label) })
+                        MiChip(s.label, f.sort == s) { f = f.copy(sort = s) }
                     }
                 }
             }
@@ -205,7 +162,7 @@ fun FilterSheet(
                         onApply(f.copy(minCents = Money.parse(minText), maxCents = Money.parse(maxText)))
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text("Show results") }
+                ) { Text("Show Results") }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -257,24 +214,9 @@ fun sourceLabel(s: PurchaseSource) = when (s) {
     PurchaseSource.IMPORT -> "Imported"
 }
 
+/** A heading (as every mi. form's) over its choices. */
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.height(8.dp))
+    FormHeading(title, Modifier.padding(top = 6.dp, bottom = 10.dp))
     content()
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = null)
-    }
 }

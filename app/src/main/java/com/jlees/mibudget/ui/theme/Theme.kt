@@ -38,8 +38,8 @@ data class MiUi(
     val listStyle: com.jlees.mibudget.data.ListStyle = com.jlees.mibudget.data.ListStyle.TABLE,
     val fontScale: Float = 1f,
     /**
-     * The accent itself, at full strength (the seed: #FF3B30 for Red, #34C759 for Green): only the app's two big +
-     * buttons wear it (the main bar's, and the Subscriptions page's), so they're equally vivid in every accent. The
+     * The accent itself, at full strength (the seed: #FF3B30 for Red, #34C759 for Green): only the + buttons wear it
+     * (the main bar's, and each sheet's add button), so they're equally vivid in every accent. The
      * scheme's primary isn't: the Vibrant palette makes green's very bright and red's a muted pink. Adaptive uses primary.
      */
     val accent: Color = Color(0xFF34C759),

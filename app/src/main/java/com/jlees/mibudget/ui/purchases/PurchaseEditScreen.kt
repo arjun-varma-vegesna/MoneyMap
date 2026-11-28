@@ -5,10 +5,7 @@ import com.jlees.mibudget.ui.common.MiDialog
 
 import com.jlees.mibudget.ui.common.Sym
 
-import androidx.compose.material3.OutlinedButton
 
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.FilledTonalButton
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.displayName
@@ -27,39 +24,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -335,8 +316,8 @@ private fun RefundDialog(total: Long, current: Long, onRefund: (Long) -> Unit, o
                 Text("It stays in your history, but only what wasn't refunded counts toward budgets.")
                 AmountField(text, { text = it }, Modifier.fillMaxWidth(), isError = text.isNotEmpty() && !ok)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = cents == total, onClick = { text = Money.toInput(total) }, label = { Text("All of it") })
-                    FilterChip(selected = cents == total / 2, onClick = { text = Money.toInput(total / 2) }, label = { Text("Half") })
+                    com.jlees.mibudget.ui.common.MiChip("All of It", cents == total) { text = Money.toInput(total) }
+                    com.jlees.mibudget.ui.common.MiChip("Half", cents == total / 2) { text = Money.toInput(total / 2) }
                 }
             }
         },

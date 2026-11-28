@@ -2,7 +2,6 @@ package com.jlees.mibudget.ui.settings
 
 import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.FxRepository
-import com.jlees.mibudget.scan.ScanEngine
 import com.jlees.mibudget.ui.components.NotificationPermissionState
 
 /**
@@ -39,7 +38,5 @@ class SettingsCtx(
     fun set(f: (AppSettings) -> AppSettings) { vm.update(f) }
 }
 
-/** The app's GitHub repository (updates, issues, source, user guide and privacy policy). */
-const val REPO_URL = "https://github.com/mi-app-hub/mi-budget"
 /** The docs site (docs/ in the repo, on GitHub Pages): the User Guide and the Privacy Policy open here. */
 const val DOCS_URL = "https://mi-app-hub.github.io/mi-budget"

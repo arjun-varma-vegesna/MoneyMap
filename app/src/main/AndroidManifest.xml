@@ -32,21 +32,17 @@
         android:theme="@style/Theme.Mi"
         tools:targetApi="36">
 
-        <!-- Now that the app has internet access, switch off ML Kit's / Firebase's background usage
-             reporting so nothing else is ever sent: without a backend, its events are dropped. -->
-        <service
-            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
-            tools:node="remove" />
+        <!-- ML Kit (reading receipts) reports how it's used to Google through these; without them nothing is sent, so
+             the app's own connections stay the only ones (PRIVACY.md). The text reader itself works on the phone. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />
+        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove" />
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Share a screenshot/receipt image into the app to scan it -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -54,6 +50,44 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- Where the home-screen entries lead: straight on to MainActivity in mi. Budget's own task (launcher/AppIcon.kt).
+             Android removes the task an entry opened when that entry is turned off, so with the entries on MainActivity
+             the app would close the moment its icon is changed. Theme.NoDisplay: a visible theme here would draw this
+             hand-off's own task first, and the app would seem to open twice. The splash is MainActivity's -->
+        <activity
+            android:name=".launcher.LaunchActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- mi. Budget on the home screen: one entry per app icon look, the one picked turned on (Look & Feel › App Icon,
+             launcher/AppIcon.kt); both open LaunchActivity -->
+        <activity-alias
+            android:name=".AppIconDark"
+            android:targetActivity=".launcher.LaunchActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconLight"
+            android:targetActivity=".launcher.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_light"
+            android:roundIcon="@mipmap/ic_launcher_light"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Home-screen widget: This Month -->
         <!-- the daily 9 AM renewal reminders check (and "check now" after an edit) -->

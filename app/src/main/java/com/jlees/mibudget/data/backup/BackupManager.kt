@@ -1,89 +1,29 @@
 package com.jlees.mibudget.data.backup
 
-import com.jlees.mibudget.data.CORNER_CHOICES
-import com.jlees.mibudget.data.DYNAMIC_ACCENT
-import com.jlees.mibudget.data.WeekStart
-
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import androidx.room.withTransaction
 import com.jlees.mibudget.BuildConfig
-import com.jlees.mibudget.data.AppSettings
-import com.jlees.mibudget.data.AppFont
 import com.jlees.mibudget.data.BudgetRepository
-import com.jlees.mibudget.data.ChartType
 import com.jlees.mibudget.data.SettingsRepository
-import com.jlees.mibudget.data.ThemeMode
 import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
 import com.jlees.mibudget.data.db.displayName
-import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.SubscriptionEntity
-import com.jlees.mibudget.data.db.SubscriptionStatus
 import com.jlees.mibudget.data.db.newId
-import com.jlees.mibudget.domain.BudgetPeriod
 import com.jlees.mibudget.domain.CategoryTree
-import com.jlees.mibudget.domain.CycleUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.time.DayOfWeek
 import java.time.Instant
-import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import com.jlees.mibudget.scan.ScanEngine
 import com.jlees.mibudget.domain.Money
-
-/** What to do when an imported record already exists (same id). */
-enum class DuplicateStrategy(val label: String, val description: String) {
-    SKIP("Keep Mine", "Existing items are left untouched"),
-    REPLACE("Replace", "Imported items overwrite existing ones"),
-    KEEP_BOTH("Keep Both", "Imported items are added as copies"),
-}
-
-/** The user's choices on the import screen. */
-data class ImportPlan(
-    /** Backup category ids to import. Purchases/subscriptions in these categories come along. */
-    val categoryIds: Set<String>,
-    val includeUncategorizedPurchases: Boolean,
-    val includeUncategorizedSubscriptions: Boolean,
-    val includeSettings: Boolean,
-    val duplicates: DuplicateStrategy = DuplicateStrategy.SKIP,
-    /** Reuse an existing category with the same name at the same place instead of creating a twin. */
-    val mergeCategoriesByName: Boolean = true,
-    /** Skip purchases with identical date + merchant + amount to one already here. */
-    val skipLookalikePurchases: Boolean = true,
-    /** Where selected top-level categories land (null = top level). */
-    val destinationParentId: String? = null,
-)
-
-data class ImportResult(
-    val categoriesAdded: Int = 0,
-    val categoriesMerged: Int = 0,
-    val purchasesAdded: Int = 0,
-    val purchasesSkipped: Int = 0,
-    val subscriptionsAdded: Int = 0,
-    val subscriptionsSkipped: Int = 0,
-    val settingsApplied: Boolean = false,
-    /** Rows left out because the backup had them damaged (e.g. a date that can't be read). */
-    val damagedSkipped: Int = 0,
-)
-
-/** A parsed backup waiting for the user to pick what to import. */
-class LoadedBackup(val file: BackupFile, val receiptsDir: File, val iconsDir: File) {
-    val categoryTree = CategoryTree(file.categories.map { it.toEntity() })
-
-    /** Deletes the unpacked photos (call once the import is done or cancelled). */
-    fun release() {
-        runCatching { receiptsDir.parentFile?.deleteRecursively() }
-    }
-}
 
 class BackupManager(
     private val context: Context,
@@ -93,6 +33,8 @@ class BackupManager(
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+        // a backup from a newer mi. Budget may hold a setting value this one doesn't know: it gets the default
+        coerceInputValues = true
         encodeDefaults = true
         explicitNulls = false
     }
@@ -186,33 +128,57 @@ class BackupManager(
                 var entry = zip.nextEntry
                 while (entry != null) {
                     val name = entry.name
+                    val safe = File(name).name // guards against ../ paths
                     when {
-                        name == "data.json" -> dataJson = zip.readBytes().decodeToString()
-                        name.startsWith("receipts/") && !entry.isDirectory -> {
-                            val safe = File(name).name // guards against ../ paths
-                            File(receiptsDir, safe).outputStream().use { zip.copyTo(it) }
-                        }
-                        name.startsWith("icons/") && !entry.isDirectory -> {
-                            File(iconsDir, File(name).name).outputStream().use { zip.copyTo(it) }
-                        }
+                        name == "data.json" -> dataJson = readCapped(zip).decodeToString()
+                        entry.isDirectory || safe.isEmpty() || safe == "." || safe == ".." -> Unit
+                        name.startsWith("receipts/") -> unpack(zip, File(receiptsDir, safe))
+                        name.startsWith("icons/") -> unpack(zip, File(iconsDir, safe))
                     }
                     entry = zip.nextEntry
                 }
             }
         } else {
-            dataJson = stream.readBytes().decodeToString()
+            dataJson = readCapped(stream).decodeToString()
         }
         }
-        val text = dataJson ?: error("This file doesn't contain budget data (data.json missing)")
+        val text = dataJson ?: error("This file isn't a mi. Budget backup")
         val file = json.decodeFromString(BackupFile.serializer(), text)
         require(file.format == BACKUP_FORMAT || file.format in LEGACY_BACKUP_FORMATS) { "Not a mi. Budget backup" }
         require(file.schemaVersion <= BACKUP_SCHEMA_VERSION) {
-            "This backup was made by a newer version of the app (schema ${file.schemaVersion}). Update the app first."
+            "This backup was made by a newer mi. Budget. Update the app first."
         }
         LoadedBackup(file, receiptsDir, iconsDir)
         } catch (t: Throwable) {
             tmp.deleteRecursively() // a broken or cancelled load leaves nothing behind
             throw t
+        }
+    }
+
+    /**
+     * A backup is a file from anywhere, so nothing in it is trusted to be a sane size: the data is read up to
+     * [MAX_ENTRY] (years of purchases are a few MB), and photos are unpacked only while the phone keeps [MIN_FREE] free.
+     */
+    private fun readCapped(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        copyCapped(input, out)
+        return out.toByteArray()
+    }
+
+    private fun unpack(input: java.io.InputStream, to: File) {
+        to.outputStream().use { copyCapped(input, it) }
+        if (to.parentFile!!.usableSpace < MIN_FREE) error("This backup is too big for the space on this phone")
+    }
+
+    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream) {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return
+            total += n
+            if (total > MAX_ENTRY) error("This backup has a file too big to be from mi. Budget")
+            out.write(buf, 0, n)
         }
     }
 
@@ -439,100 +405,3 @@ class BackupManager(
 }
 
 // ---------------- Mapping ----------------
-
-private fun colorToHex(c: Int) = "#%08X".format(c)
-private fun hexToColor(s: String, fallback: Int): Int =
-    runCatching { s.removePrefix("#").toLong(16).let { if (s.length <= 7) it or 0xFF000000 else it }.toInt() }
-        .getOrDefault(fallback)
-
-private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
-    name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
-
-private fun date(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-
-fun CategoryEntity.toDto(path: List<String>) = CategoryDto(
-    id, name, parentId, path, icon, colorToHex(color), budgetCents, budgetPeriod.name, sortOrder, templateKey, createdAt, updatedAt,
-)
-
-fun CategoryDto.toEntity() = CategoryEntity(
-    id = id, name = name, parentId = parentId, icon = icon, color = hexToColor(color, 0xFF6750A4.toInt()),
-    budgetCents = budgetCents, budgetPeriod = enumOr(budgetPeriod, BudgetPeriod.MONTHLY), sortOrder = sortOrder,
-    templateKey = templateKey, createdAt = createdAt, updatedAt = updatedAt,
-)
-
-fun PurchaseEntity.toDto() = PurchaseDto(
-    id, merchant, amountCents, date.toString(), categoryId, note, paymentMethod, brandKey, receiptFile,
-    source.name, subscriptionId, createdAt, updatedAt, paymentMethodId, refundedCents, refundedOn?.toString(),
-)
-
-fun PaymentMethodEntity.toDto() = PaymentMethodDto(id, name, icon, last4, sortOrder, archived, createdAt)
-
-fun PaymentMethodDto.toEntity() = PaymentMethodEntity(
-    id = id, name = name, icon = icon, last4 = last4, sortOrder = sortOrder, archived = archived, createdAt = createdAt,
-)
-
-/** Null when the backup's date can't be read (damaged or hand-edited file). */
-fun PurchaseDto.toEntity(): PurchaseEntity? {
-    val day = date(date) ?: return null
-    return PurchaseEntity(
-        id = id, merchant = merchant, amountCents = amountCents, date = day,
-        categoryId = categoryId, note = note, paymentMethod = paymentMethod, brandKey = brandKey, receiptFile = receiptFile,
-        source = enumOr(source, PurchaseSource.IMPORT), subscriptionId = subscriptionId, createdAt = createdAt, updatedAt = updatedAt,
-        // a refund can't be more than what was paid (a hand-edited or damaged file)
-        refundedCents = if (kotlin.math.abs(refundedCents) <= kotlin.math.abs(amountCents)) refundedCents else 0,
-        refundedOn = refundedOn?.let(::date),
-    )
-}
-
-fun SubscriptionEntity.toDto() = SubscriptionDto(
-    id, name, amountCents, cycleUnit.name, cycleCount, anchorDate.toString(), nextDueDate.toString(), categoryId, brandKey,
-    status.name, autoLog, trialEndDate?.toString(), paymentMethod, note, receiptFile, createdAt, updatedAt,
-    reminderDays, listPriceCents, taxRatePercent, feesCents, paymentMethodId, endDate?.toString(),
-)
-
-fun SubscriptionPeriodEntity.toDto() = SubscriptionPeriodDto(
-    id, subscriptionId, startDate.toString(), endDate.toString(), amountCents, cycleUnit.name, cycleCount, label, createdAt,
-)
-
-fun SubscriptionPeriodDto.toEntity(): SubscriptionPeriodEntity? {
-    val s = date(startDate) ?: return null
-    val e = date(endDate) ?: return null
-    return SubscriptionPeriodEntity(
-        id = id, subscriptionId = subscriptionId, startDate = s, endDate = e, amountCents = amountCents,
-        cycleUnit = enumOr(cycleUnit, CycleUnit.MONTH), cycleCount = cycleCount.coerceAtLeast(1), label = label, createdAt = createdAt,
-    )
-}
-
-/** Null when the backup's start date can't be read (damaged or hand-edited file). */
-fun SubscriptionDto.toEntity(): SubscriptionEntity? {
-    val anchor = date(anchorDate) ?: return null
-    return SubscriptionEntity(
-        id = id, name = name, amountCents = amountCents, cycleUnit = enumOr(cycleUnit, CycleUnit.MONTH),
-        cycleCount = cycleCount.coerceAtLeast(1), anchorDate = anchor, nextDueDate = date(nextDueDate) ?: anchor,
-        categoryId = categoryId, brandKey = brandKey, status = enumOr(status, SubscriptionStatus.ACTIVE), autoLog = autoLog,
-        trialEndDate = date(trialEndDate), paymentMethod = paymentMethod, note = note, receiptFile = receiptFile,
-        createdAt = createdAt, updatedAt = updatedAt, reminderDays = reminderDays,
-        listPriceCents = listPriceCents, taxRatePercent = taxRatePercent, endDate = date(endDate),
-        feesCents = feesCents ?: listPriceCents?.let { amountCents - it },
-    )
-}
-
-/** The settings a Budgey backup had, onto these (the rest keep their values). */
-fun AppSettings.applyDto(d: SettingsDto) = copy(
-    themeMode = enumOr(d.themeMode, ThemeMode.SYSTEM),
-    // Budgey's swatches (budgie colours) aren't mi. accents: those backups keep the current accent
-    accentColor = if (d.dynamicColor) DYNAMIC_ACCENT else d.seedColor.takeLast(6).let { "#$it".uppercase() }.takeIf { it in AppSettings.ACCENTS } ?: accentColor,
-    pureBlack = d.amoled,
-    chartType = when (d.chartType) { "PIE" -> ChartType.PIE; "BARS" -> ChartType.BARS; "TREND" -> ChartType.TREND; "RADIAL" -> ChartType.RADIAL; else -> ChartType.DONUT },
-    weekStart = if (d.firstDayOfWeek == "MONDAY") WeekStart.MONDAY else WeekStart.SUNDAY,
-    nudgeUncategorized = d.nudgeUncategorized,
-    renewalReminders = d.renewalReminders,
-    reminderDaysBefore = d.reminderDaysBefore.coerceIn(0, 14),
-    font = when { d.font == "SYSTEM" -> AppFont.SYSTEM; d.roundedFont -> AppFont.ROUNDED; else -> AppFont.STANDARD },
-    fontScale = when (d.textSize) { "SMALL" -> 0.9f; "LARGE" -> 1.1f; "EXTRA_LARGE" -> 1.2f; else -> 1f },
-    // an old Budgey choice of a downloadable model has no match here: Standard (enumOr's fallback)
-    scanEngine = enumOr(d.scanEngine, ScanEngine.STANDARD),
-    cornerRadius = d.cornerRadius.takeIf { it in CORNER_CHOICES } ?: cornerRadius,
-    hapticFeedback = d.haptics,
-    hideFromScreenshots = d.hideFromScreenshots,
-)

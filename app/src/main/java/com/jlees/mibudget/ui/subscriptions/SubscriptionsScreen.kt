@@ -1,14 +1,15 @@
 package com.jlees.mibudget.ui.subscriptions
 
+
+
+
+
 import androidx.compose.ui.text.font.FontWeight
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
-import com.jlees.mibudget.ui.common.OneLine
 import com.jlees.mibudget.ui.common.MiListRow
 
 import com.jlees.mibudget.ui.common.Sym
@@ -16,14 +17,12 @@ import com.jlees.mibudget.ui.common.Sym
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,20 +32,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TextButton
 import com.jlees.mibudget.ui.components.rememberNotificationPermission
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
@@ -57,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,7 +113,7 @@ fun SubscriptionsScreen(
             trailing = listOfNotNull(onResume?.let { com.jlees.mibudget.ui.common.PillAction(Sym.History, "Resume", onClick = it) }),
         ),
         // one +, asking first: scan a receipt or type it in
-        fabs = com.jlees.mibudget.ui.common.SheetFabs(com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Subscription") { addOpen = true }, vivid = true),
+        fabs = com.jlees.mibudget.ui.common.SheetFabs(com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Subscription") { addOpen = true }),
     ) { padding ->
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         val shown = if (q.isEmpty()) state.list else state.list.filter { it.name.contains(q, ignoreCase = true) }
@@ -140,88 +129,49 @@ fun SubscriptionsScreen(
             item(key = "summary") { SummaryCard(state) }
 
             if (state.remindersOn && !permission.granted && state.liveCount > 0) item(key = "notif") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Sym.NotificationsActive, null)
-                        Spacer(Modifier.width(12.dp))
-                        Text("Allow notifications to get renewal reminders.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = permission::request) { Text("Allow") }
-                    }
-                }
+                com.jlees.mibudget.ui.common.FormBanner(
+                    Sym.NotificationsActive, "Renewal Reminders", "Allow notifications to get them before each renewal.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), action = "Allow", onAction = permission::request,
+                )
             }
 
             // Free trials that are over: they're being charged now. One card each, until you decide.
             items(state.trialsEnded, key = { "trial-ended-" + it.id }) { s ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Sym.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                val ended = s.trialEndDate
-                                Text(
-                                    if (ended == LocalDate.now()) "${s.name}'s free trial ends today" else "${s.name}'s free trial has ended",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    (if (ended != null && ended != LocalDate.now()) "Ended ${ended.format(MediumDate)}. " else "") +
-                                        "You're now being charged ${Money.format(s.amountCents)}${s.cycle.shortSuffix}.",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            // Cancelling needs a stop date and maybe a refund note: the editor handles that.
-                            TextButton(onClick = { onOpen(s.id) }) { Text("Cancel It…", color = MaterialTheme.colorScheme.onErrorContainer) }
-                            TextButton(onClick = { vm.keepAfterTrial(s.id) }) { Text("Keep It", color = MaterialTheme.colorScheme.onErrorContainer) }
-                        }
-                    }
-                }
+                val ended = s.trialEndDate
+                com.jlees.mibudget.ui.common.FormBanner(
+                    Sym.Warning,
+                    if (ended == LocalDate.now()) "${s.name}'s Free Trial Ends Today" else "${s.name}'s Free Trial Has Ended",
+                    (if (ended != null && ended != LocalDate.now()) "Ended ${ended.format(MediumDate)}. " else "") +
+                        "You're now being charged ${Money.format(s.amountCents)}${s.cycle.shortSuffix}.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), warning = true,
+                    action = "Keep It", onAction = { vm.keepAfterTrial(s.id) },
+                    // cancelling needs a stop date and maybe a refund note: the editor handles that
+                    secondary = "Cancel It…" to { onOpen(s.id) },
+                )
             }
 
             if (state.trialsEndingSoon.isNotEmpty()) item(key = "trials") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Sym.HourglassBottom, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "Free trial ending soon: " + state.trialsEndingSoon.joinToString { it.name + " (" + (it.trialEndDate?.format(MediumDate) ?: "") + ")" },
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
+                com.jlees.mibudget.ui.common.FormBanner(
+                    Sym.HourglassBottom, "Free Trial Ending Soon",
+                    state.trialsEndingSoon.joinToString { it.name + " (" + (it.trialEndDate?.format(MediumDate) ?: "") + ")" },
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), warning = true,
+                )
             }
 
             if (state.upcoming.isNotEmpty()) {
                 item(key = "upcoming-title") {
-                    Text("Coming up", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
+                    com.jlees.mibudget.ui.common.FormHeading("Coming Up", Modifier.padding(start = 12.dp, bottom = 10.dp))
                 }
                 item(key = "upcoming") { UpcomingRow(state.upcoming, state, onOpen) }
             }
 
             item(key = "tabs") {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SubTab.entries.forEach { t ->
-                        FilterChip(
-                            selected = state.tab == t,
-                            onClick = { vm.tab.value = t },
-                            label = { Text("${t.label} ${state.counts[t] ?: 0}") },
-                        )
+                        com.jlees.mibudget.ui.common.MiChip("${t.label} ${state.counts[t] ?: 0}", state.tab == t) { vm.tab.value = t }
                     }
                 }
             }
@@ -238,24 +188,13 @@ fun SubscriptionsScreen(
     }
 }
 
+/** What subscriptions come to, at the top of the page, as the one number a page is about. */
 @Composable
 private fun SummaryCard(state: SubscriptionsUiState) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Column(Modifier.padding(24.dp)) {
-            Text("Per month", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(Money.format(state.monthlyTotal), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${Money.format(state.yearlyTotal)} per year · ${state.liveCount} active",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-    }
+    com.jlees.mibudget.ui.common.FormHero(
+        Sym.Subscriptions, "Per Month", Money.format(state.monthlyTotal),
+        "${Money.format(state.yearlyTotal)} per year · ${state.liveCount} active", Modifier.padding(horizontal = 20.dp),
+    )
 }
 
 /**
@@ -271,24 +210,16 @@ private fun UpcomingRow(items: List<SubscriptionEntity>, state: SubscriptionsUiS
     ) {
         items(items, key = { it.id }) { s ->
             val cat = s.categoryId?.let { state.tree.byId[it] }
-            Card(
-                onClick = { onOpen(s.id) },
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.width(176.dp).height(184.dp),
-            ) {
+            com.jlees.mibudget.ui.common.MiCard(Modifier.width(176.dp).height(184.dp), onClick = { onOpen(s.id) }) {
                 Column(Modifier.fillMaxSize().padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ItemIcon(s.brandKey, s.name, cat, size = 40.dp)
                         Spacer(Modifier.weight(1f))
                         if (s.status == SubscriptionStatus.TRIAL) {
+                            // a status badge: its colour at 16% behind bold text in the colour
                             Text(
-                                "Trial",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier
-                                    .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                "Trial", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                     }

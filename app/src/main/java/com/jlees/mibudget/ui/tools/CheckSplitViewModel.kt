@@ -28,10 +28,8 @@ import java.io.File
 import com.jlees.mibudget.ui.components.ScanTextSection
 import com.jlees.mibudget.scan.NanoStatus
 import com.jlees.mibudget.scan.ScanEngine
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.withContext
 
 /** The text boxes for the bill's summary lines, kept as typed. */
 data class BillInputs(
@@ -143,8 +141,11 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
     val rescanState = MutableStateFlow(RescanState())
 
     /** Re-checked whenever the screen is in view (Gemini Nano can become ready later). */
-    suspend fun refreshRescan() {
-        rescanState.value = RescanState(nanoReady = c.nanoScanner.status() == NanoStatus.READY)
+    /** True once Gemini Nano's answer can't change any more (ready, or not on this phone), so checking can stop. */
+    suspend fun refreshRescan(): Boolean {
+        val status = c.nanoScanner.status()
+        rescanState.value = RescanState(nanoReady = status == NanoStatus.READY)
+        return status.settled
     }
 
     // ---------------------------------------------------------------- saving progress
@@ -185,9 +186,12 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     override fun onCleared() {
-        // Last save on the way out (the debounced one may not have run yet).
-        if (saving) store.saveNow(SavedSplit.of(_check.value, _inputs.value, image.value, scanSummary.value, scanText.value))
-        store.cleanupPhotos()
+        // Last save on the way out (the debounced one may not have run yet), off the main thread: the save flushes to disk
+        val last = if (saving) SavedSplit.of(_check.value, _inputs.value, image.value, scanSummary.value, scanText.value) else null
+        c.appScope.launch {
+            last?.let(store::saveNow)
+            store.cleanupPhotos()
+        }
     }
 
     // ---------------------------------------------------------------- people

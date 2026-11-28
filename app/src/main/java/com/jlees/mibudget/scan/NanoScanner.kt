@@ -15,7 +15,12 @@ import java.time.LocalDate
 
 /** Gemini Nano availability on this phone. */
 /** [UNKNOWN]: the phone's AI service didn't answer this time (busy, updating) — not the same as unsupported. */
-enum class NanoStatus { UNSUPPORTED, NEEDS_DOWNLOAD, DOWNLOADING, READY, UNKNOWN }
+enum class NanoStatus {
+    UNSUPPORTED, NEEDS_DOWNLOAD, DOWNLOADING, READY, UNKNOWN;
+
+    /** Won't change while the app runs: no need to keep checking. */
+    val settled get() = this == READY || this == UNSUPPORTED
+}
 
 /**
  * Gemini Nano through ML Kit's GenAI Prompt API. The model belongs to the phone (Android's

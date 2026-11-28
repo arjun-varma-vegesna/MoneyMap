@@ -284,3 +284,22 @@ fun TopBarOver(bar: @Composable () -> Unit, content: @Composable (top: androidx.
         }
     }
 }
+
+/**
+ * One option under an opened row ([ExpandItem]): lined up under the row's title (72 in), at least 48 tall, the label
+ * (15sp semibold) over an optional [detail] (12sp, 2 lines), and an optional [leading] picture.
+ */
+@Composable
+fun OptionRow(label: String, leading: (@Composable () -> Unit)? = null, detail: String? = null, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = 72.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) Box(Modifier.padding(end = 12.dp)) { leading() }
+        Column(Modifier.weight(1f).padding(vertical = if (detail != null) 6.dp else 0.dp)) {
+            Text(label, color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (detail != null) Text(detail, color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 2)
+        }
+    }
+}

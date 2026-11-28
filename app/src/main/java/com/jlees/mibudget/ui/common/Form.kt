@@ -6,6 +6,7 @@ package com.jlees.mibudget.ui.common
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,6 +116,27 @@ fun FormRow(icon: ImageVector, title: String, subtitle: String? = null, content:
 }
 
 /**
+ * A row of a [FormGroup] that does something when tapped (Scan, Add Item): Settings' row, its symbol in the 40dp tonal
+ * circle, the title (16sp) and an optional line under it.
+ */
+@Composable
+fun FormAction(icon: ImageVector, title: String, subtitle: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(fieldShape()).background(cs.surfaceContainerHighest).clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp)
+            .then(if (enabled) Modifier else Modifier.alpha(0.38f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(icon)
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Text(subtitle, Modifier.padding(top = 2.dp), color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+/**
  * A section's title, the same on every editor and summary page: 19sp regular in the text's own colour (not the
  * accent), larger than everything under it so it stands out without being bold, with room above.
  */
@@ -143,15 +166,19 @@ fun <T> ChipChoice(options: List<Pair<T, String>>, selected: T?, onPick: (T) -> 
     }
 }
 
-/** A capsule choice: 40 tall (48 to touch), 14sp semibold. */
+/** A capsule choice: 40 tall (48 to touch), 14sp semibold. [onClickLabel]: what a tap does, for TalkBack ("Remove"). */
 @Composable
-fun MiChip(text: String, selected: Boolean, leading: ImageVector? = null, role: Role = Role.RadioButton, onClick: () -> Unit) {
+fun MiChip(text: String, selected: Boolean, leading: ImageVector? = null, role: Role = Role.RadioButton, onClickLabel: String? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (selected) cs.secondaryContainer else LocalFieldColor.current ?: cs.surfaceContainerHighest, Motion.enter(200), label = "chip")
     val ink = if (selected) cs.onSecondaryContainer else cs.onSurface
     Row(
         Modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(bg)
-            .clickable(role = role, onClick = onClick).then(if (role == Role.RadioButton) Modifier.semantics { this.selected = selected } else Modifier)
+            // one choice among several reads "selected"; an on/off chip (Role.Checkbox) reads checked or not
+            .then(
+                if (role == Role.Checkbox) Modifier.toggleable(selected, role = role, onValueChange = { onClick() })
+                else Modifier.clickable(role = role, onClickLabel = onClickLabel, onClick = onClick).then(if (role == Role.RadioButton) Modifier.semantics { this.selected = selected } else Modifier),
+            )
             .padding(start = if (selected || leading != null) 12.dp else 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -186,23 +213,71 @@ fun SwitchField(
 }
 
 /**
- * A card at the top of a form for something to know first (filled in from a scan), as Settings' setup card:
- * primaryContainer, the Corners radius (at least 12), a 28dp symbol, the title over one line, a tonal button at the end.
+ * A card at the top of a page for something to know first (filled in from a scan, a reminder to allow), as Settings'
+ * setup card: primaryContainer (errorContainer for a [warning]), the Corners radius (at least 12), a 28dp symbol, the
+ * title over a line, and a tonal button at the end; with a [secondary] action too, both buttons sit under the text.
  */
 @Composable
-fun FormBanner(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+fun FormBanner(
+    icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {},
+    /** Something that needs a tap soon (a free trial charging): errorContainer instead of primaryContainer. */
+    warning: Boolean = false,
+    /** A second choice (Cancel It beside Keep It), as a text button before the main one. */
+    secondary: Pair<String, () -> Unit>? = null,
+) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(maxOf(LocalMi.current.radius, 12).dp)).background(cs.primaryContainer).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(28.dp), tint = cs.onPrimaryContainer)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = cs.onPrimaryContainer, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(text, Modifier.padding(top = 2.dp), color = cs.onPrimaryContainer, fontSize = 13.sp, lineHeight = 18.sp)
+    val (bg, ink) = if (warning) cs.errorContainer to cs.onErrorContainer else cs.primaryContainer to cs.onPrimaryContainer
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(maxOf(LocalMi.current.radius, 12).dp)).background(bg).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(28.dp), tint = ink)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(text, Modifier.padding(top = 2.dp), color = ink, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (action != null && secondary == null) { Spacer(Modifier.width(8.dp)); FilledTonalButton(onClick = onAction) { Text(action) } }
         }
-        if (action != null) { Spacer(Modifier.width(8.dp)); FilledTonalButton(onClick = onAction) { Text(action) } }
+        if (secondary != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            androidx.compose.material3.TextButton(onClick = secondary.second) { Text(secondary.first, color = ink) }
+            if (action != null) FilledTonalButton(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
+/**
+ * A card, as mi.'s roles say: surfaceContainerHighest (or [color]), shaped by the Corners setting; tappable with
+ * [onClick], and held with [onLongClick].
+ */
+@Composable
+fun MiCard(
+    modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, onClickLabel: String? = null, onLongClickLabel: String? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(LocalMi.current.radius.dp)).background(color).then(
+            if (onClick != null) Modifier.combinedClickable(onClick = onClick, onClickLabel = onClickLabel, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
+            else Modifier,
+        ),
+        content = content,
+    )
+}
+
+/**
+ * The one number a page is about, at its top, as the top of one thing's page: its symbol in a 56dp tonal circle, what
+ * it is (13sp semibold), the number (30sp extrabold) and a line under it (the tip; subscriptions per month).
+ */
+@Composable
+fun FormHero(icon: ImageVector, label: String, value: String, caption: String? = null, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(28.dp), tint = cs.onSecondaryContainer)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(label, color = cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = cs.onSurface, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        if (caption != null) Text(caption, color = cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

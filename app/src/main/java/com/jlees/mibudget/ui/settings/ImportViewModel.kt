@@ -1,5 +1,6 @@
 package com.jlees.mibudget.ui.settings
 
+import com.jlees.mibudget.data.readable
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -69,7 +70,7 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
                     ),
                 )
             }
-            .onFailure { _state.value = ImportUiState(error = it.message ?: "Couldn't read that file") }
+            .onFailure { _state.value = ImportUiState(error = it.readable("Couldn't read that file")) }
     }
 
     /** Checking a folder checks everything inside it; unchecking unchecks the whole subtree. */
@@ -108,7 +109,7 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(importing = false, error = e.message ?: "Couldn't restore the backup") }
+                _state.update { it.copy(importing = false, error = e.readable("Couldn't restore the backup")) }
             } finally {
                 // The photos are copied in (or the import failed): the unpacked backup can go, unless
                 // you're still on the screen and might try again.

@@ -25,7 +25,11 @@ Nothing goes to a bank or a server. The only network use is update checks and th
    Without it, the app uses the system font.
 3. Run on your phone (minSdk 26 / Android 8.0+; Adaptive colours and the widget's wallpaper colours need 12+, and fall back below it).
 4. Unit tests: `./gradlew :app:testDebugUnitTest`. They cover the receipt parser, brand matching,
-   filters, budget roll-ups and billing math.
+   filters, budget roll-ups, billing math and the subscription editor's rules (`SubscriptionEditRules`), plus
+   Robolectric tests against an in-memory database and the app's files: the stores and Undo restores
+   (`StoresTest`), backups end to end, including old Budgey backups, newer ones and oversized files (`BackupTest`),
+   and the App Icon switch (`LauncherTest`). Robolectric runs SDK 35 (`src/test/resources/robolectric.properties`),
+   since SDK 36 needs Java 21.
 
 5. *(Optional)* **Gemini Nano** — Settings → Scanner. Standard (Google's ML Kit, built in) is the default.
    Gemini Nano is Google's on-device AI, built into Android on supported phones: mi. Budget detects support
@@ -117,11 +121,14 @@ Nothing goes to a bank or a server. The only network use is update checks and th
 
 ```
 app/src/main/java/com/jlees/mibudget/
-  data/        Room entities & DAOs, repository, settings (DataStore), receipts, defaults, backup/
+  data/        Room entities & DAOs, repository, settings (JSON), receipts, defaults, backup/, Storage.kt (crash-safe saves)
   domain/      Money, periods & billing cycles, category tree, filters, budget math (pure Kotlin)
   icons/       Brand catalog + matcher
   scan/        OCR engine (ML Kit), receipt parser, scan draft hand-off
   reminders/   Renewal reminder job (JobScheduler) + notifications
+  launcher/    The home-screen entry: the App Icon look (an activity-alias each, both opening LaunchActivity, a hand-off
+               so switching the icon never closes the app) and the Add Purchase shortcut
+  logic/       Feedback.kt: the addresses of the GitHub issue forms in .github/ISSUE_TEMPLATE (Report a Bug, Suggest a Feature)
   ui/          theme/, components/ (charts, avatars, pickers…), navigation/, and one package per section (home, calendar, …)
 app/src/main/assets/brands.json   ← add merchants here
 ```

@@ -17,6 +17,8 @@ interface SearchResult {
 const GUIDE: SearchResult[] = [
   // User Guide
   { title: "The Main Bar", type: "User Guide", href: "/user#the-bar", excerpt: "The + button, calendar, menu, Library and Settings, all in one bar at the bottom." },
+  { title: "On Your Home Screen", type: "User Guide", href: "/user#app-icon", excerpt: "Long-press the app icon for Add Purchase; choose a Dark or Light icon in Look & Feel." },
+  { title: "Report a Bug or Suggest a Feature", type: "User Guide", href: "/user#feedback", excerpt: "Settings › About opens a GitHub form with your version filled in." },
   { title: "Gestures", type: "User Guide", href: "/user#gestures", excerpt: "Swipe the Pill right for the Library, left for Settings, up for the Calendar; hold it to search." },
   { title: "Change Month", type: "User Guide", href: "/user#gestures", excerpt: "Swipe the month title or the chart sideways." },
   { title: "Gesture Walkthrough", type: "User Guide", href: "/user#gestures", excerpt: "Try every swipe, step by step, from Settings › About." },

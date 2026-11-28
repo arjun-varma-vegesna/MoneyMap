@@ -97,6 +97,9 @@ class BarSheets(private val scope: CoroutineScope) {
  * to grow from, the sheet's current offset (cancelled, so the Pill holds still while the sheet slides), and the swipe
  * that sends the sheet back, following the finger.
  */
+/** A view with levels of its own (Settings' sections) going up one level under the finger: [drag] 0..1 of the width. */
+class LevelBack(val drag: (Float) -> Unit, val release: (finish: Boolean, speed: Float) -> Unit)
+
 class SheetMorph(
     val page: BarPage,
     val slide: () -> Float,
@@ -113,7 +116,11 @@ class SheetMorph(
     val release: (finish: Boolean, speed: Float) -> Unit,
     /** The bar Pill's buttons, faded in as the sheet's Pill becomes it. */
     val morphContent: @Composable () -> Unit,
-)
+) {
+    /** Set while a level inside the sheet is open (a Settings section): a swipe right on the Pill goes up that level,
+     *  as mi. Browser's does, instead of closing the sheet. */
+    var inner: LevelBack? = null
+}
 
 val LocalSheetMorph = staticCompositionLocalOf<SheetMorph?> { null }
 

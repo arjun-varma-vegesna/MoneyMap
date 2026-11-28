@@ -3,44 +3,30 @@ package com.jlees.mibudget.ui.tools
 import com.jlees.mibudget.ui.common.scrollingPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.domain.TipMath
+import com.jlees.mibudget.ui.common.ChipChoice
+import com.jlees.mibudget.ui.common.FormGroup
+import com.jlees.mibudget.ui.common.FormHeading
+import com.jlees.mibudget.ui.common.FormNote
+import com.jlees.mibudget.ui.common.FormRow
+import com.jlees.mibudget.ui.common.LabeledField
+import com.jlees.mibudget.ui.common.SwitchField
+import com.jlees.mibudget.ui.common.Sym
 import com.jlees.mibudget.ui.components.AmountField
 import kotlin.math.roundToInt
 
@@ -89,87 +75,66 @@ fun TipCalculatorScreen(onBack: () -> Unit) {
         title = "Tip Calculator",
         onBack = onBack,
     ) { padding ->
+        // laid out as mi.'s other pages: the answer on top, then headed blocks of Settings-style rows
         Column(
-            Modifier.fillMaxSize().scrollingPage(padding, rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().scrollingPage(padding, rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Result first: it updates as you type.
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(28.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Tip", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        Money.format(tipCents),
-                        style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${TipMath.formatPercent(if (percentIsSource) percentValue() else TipMath.percentFromTip(base, tipCents))}% · " +
-                            "Total ${if (afterTax) "with tax" else "before tax"} ${Money.format(total)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            AmountField(
-                bill, { bill = it; sync(TipMath.base(Money.parse(it) ?: 0L, taxCents, afterTax)) }, Modifier.fillMaxWidth(),
-                label = "Bill total (without tax)",
+            // the answer first: it updates as you type
+            com.jlees.mibudget.ui.common.FormHero(
+                Sym.Percent, "Tip", Money.format(tipCents),
+                "${TipMath.formatPercent(if (percentIsSource) percentValue() else TipMath.percentFromTip(base, tipCents))}% · " +
+                    "Total ${if (afterTax) "with tax" else "before tax"} ${Money.format(total)}",
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Tip after tax", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        if (afterTax) "The tip is worked out on the bill plus tax" else "The tip is worked out on the bill before tax",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(afterTax, { on ->
-                    afterTax = on
-                    sync(TipMath.base(billCents, if (on) Money.parse(tax) ?: 0L else 0L, on))
-                })
-            }
-            if (afterTax) AmountField(
-                tax, { tax = it; sync(TipMath.base(billCents, Money.parse(it) ?: 0L, true)) }, Modifier.fillMaxWidth(),
-                label = "Tax", large = false,
-            )
-
-            HorizontalDivider()
-            Text("Tip", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.jlees.mibudget.ui.common.LabeledField(label = "Percent", value = percentText, onChange = { v -> setPercent(v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)) }, placeholder = "", modifier = Modifier.weight(1f), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, suffix = "%")
+            FormHeading("Bill")
+            FormGroup {
                 AmountField(
-                    tipText,
-                    { v -> tipText = v; percentIsSource = false; sync() },
-                    Modifier.weight(1f),
-                    label = "Amount",
-                    large = false,
+                    bill, { bill = it; sync(TipMath.base(Money.parse(it) ?: 0L, taxCents, afterTax)) }, Modifier.fillMaxWidth(),
+                    label = "Bill Total", large = false, icon = Sym.Receipt,
+                )
+                SwitchField(
+                    "Tip After Tax", afterTax, { on ->
+                        afterTax = on
+                        sync(TipMath.base(billCents, if (on) Money.parse(tax) ?: 0L else 0L, on))
+                    },
+                    subtitle = if (afterTax) "The tip is worked out on the bill plus tax" else "The tip is worked out on the bill before tax",
+                    icon = Sym.ReceiptLong,
+                )
+                if (afterTax) AmountField(
+                    tax, { tax = it; sync(TipMath.base(billCents, Money.parse(it) ?: 0L, true)) }, Modifier.fillMaxWidth(),
+                    label = "Tax", large = false, icon = Sym.AccountBalance,
                 )
             }
-            Slider(
-                value = percentValue().toFloat().coerceIn(1f, 50f),
-                onValueChange = { setPercent(it.roundToInt().toString()) },
-                valueRange = 1f..50f,
-                steps = 48,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Shortcuts.forEach { p ->
-                    FilterChip(
-                        selected = percentIsSource && percentValue() == p.toDouble(),
-                        onClick = { setPercent(p.toString()) },
-                        label = { Text("$p%") },
-                    )
+
+            FormHeading("Tip")
+            FormGroup {
+                LabeledField(
+                    label = "Percent", value = percentText, onChange = { v -> setPercent(v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)) },
+                    modifier = Modifier.fillMaxWidth(), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, suffix = "%",
+                    icon = Sym.Percent,
+                )
+                AmountField(
+                    tipText, { v -> tipText = v; percentIsSource = false; sync() }, Modifier.fillMaxWidth(),
+                    label = "Amount", large = false, icon = Sym.Payments,
+                )
+                FormRow(Sym.Tune, "Quick Picks", "Slide, or tap a common tip") {
+                    Column {
+                        Slider(
+                            value = percentValue().toFloat().coerceIn(1f, 50f),
+                            onValueChange = { setPercent(it.roundToInt().toString()) },
+                            valueRange = 1f..50f,
+                            steps = 48,
+                        )
+                        ChipChoice(
+                            Shortcuts.map { it to "$it%" },
+                            selected = Shortcuts.firstOrNull { percentIsSource && percentValue() == it.toDouble() },
+                            onPick = { setPercent(it.toString()) },
+                        )
+                    }
                 }
             }
-            Text(
-                "The tip is rounded up to the cent. Splitting with friends? Use the check splitter.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
+            FormNote("The tip is rounded up to the cent. Splitting with friends? Use the check splitter.")
         }
     }
 }

@@ -44,7 +44,7 @@ class BrandCatalog(context: Context) {
             Brand(
                 id = o.getString("id"),
                 name = o.getString("name"),
-                color = parseColor(o.optString("color", "#757575")),
+                color = IconRef.parseColor(o.optString("color")) ?: 0xFF757575,
                 category = o.optString("category").ifBlank { null },
                 subscription = o.optBoolean("subscription", false),
                 aliases = if (aliases == null) emptyList() else (0 until aliases.length()).map { aliases.getString(it) },
@@ -148,9 +148,6 @@ class BrandCatalog(context: Context) {
 
     fun hasIcon(brand: Brand): Boolean = iconEntries.containsKey(brand.id)
 
-    /** Kept for the Settings "about" count. */
-    fun hasGlyph(brand: Brand): Boolean = hasIcon(brand)
-
     fun icon(brand: Brand): BrandIcon? = icons.getOrPut(brand.id) {
         val entry = iconEntries[brand.id]
         val icon: BrandIcon? = when {
@@ -206,7 +203,4 @@ class BrandCatalog(context: Context) {
         bitmaps.put(key, bmp)
         return bmp
     }
-
-    private fun parseColor(hex: String): Long =
-        runCatching { 0xFF000000 or hex.removePrefix("#").toLong(16) }.getOrDefault(0xFF757575)
 }

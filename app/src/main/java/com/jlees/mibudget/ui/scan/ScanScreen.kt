@@ -1,14 +1,17 @@
 package com.jlees.mibudget.ui.scan
 
-import com.jlees.mibudget.ui.common.MiDialog
+import com.jlees.mibudget.ui.common.ChipChoice
+import com.jlees.mibudget.ui.common.FormAction
+import com.jlees.mibudget.ui.common.FormGroup
+import com.jlees.mibudget.ui.common.FormHeading
+import com.jlees.mibudget.ui.common.FormNote
+import com.jlees.mibudget.ui.common.FormRow
+import com.jlees.mibudget.ui.components.DetailRow
+
 
 import com.jlees.mibudget.ui.common.Sym
 
-import android.content.Context
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,26 +26,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import com.jlees.mibudget.ui.components.ScanTextDialog
 import com.jlees.mibudget.ui.components.ScanTextSection
-import androidx.compose.runtime.remember
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,17 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
@@ -78,7 +63,6 @@ import com.jlees.mibudget.ui.AppViewModels
 import com.jlees.mibudget.ui.components.ItemIcon
 import com.jlees.mibudget.ui.components.rememberImageSource
 import com.jlees.mibudget.ui.components.MediumDate
-import java.io.File
 
 /**
  * Camera / screenshot → on-device OCR → review → hand off to the purchase or subscription editor.
@@ -91,15 +75,10 @@ fun ScanScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.messages.collect { com.jlees.mibudget.ui.common.Notices.show(it) } }
-    // Re-check what the rescan buttons can do whenever this screen is in view (Gemini Nano can become ready later).
+    // Re-check what the rescan buttons can do while this screen is in view, until Gemini Nano is ready or known missing.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                vm.refreshRescan()
-                delay(5_000)
-            }
-        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (!vm.refreshRescan()) delay(5_000) }
     }
     var launched by rememberSaveable { mutableStateOf(false) }
 
@@ -122,7 +101,7 @@ fun ScanScreen(
     com.jlees.mibudget.ui.common.MiScaffold(
         title = "Scan",
         actions = {
-                    if (state is ScanState.Done) TextButton(onClick = { vm.discard(); onBack() }) { Text("Discard") }
+                    if (state is ScanState.Done) TextButton(onClick = { vm.reset(); onBack() }) { Text("Discard") }
                 },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -188,21 +167,18 @@ private fun Review(
 ) {
     val r = s.result
     val rescan by vm.rescan.collectAsStateWithLifecycle()
+    // laid out as mi.'s other pages: the photo, then headed blocks of Settings-style rows
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AsyncImage(
             model = vm.receiptFile(s.receiptFile),
             contentDescription = "Scanned image",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(28.dp)),
+            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalMi.current.radius.dp)),
         )
-        // See exactly what was read from the picture.
         var showText by rememberSaveable { mutableStateOf(false) }
-        OutlinedButton(onClick = { showText = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Sym.Notes, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("View text")
-        }
         if (showText) ScanTextDialog(
             listOfNotNull(
                 s.aiReply?.let { ScanTextSection("${s.readWith.title}'s answer", it) },
@@ -212,83 +188,37 @@ private fun Review(
         )
         // Scanning from Purchases always makes a purchase, from Subscriptions a subscription. Only a
         // picture shared into mi. Budget from another app (no tab to go by) asks what it is.
-        if (vm.route.target == "auto") Text("What is this?", style = MaterialTheme.typography.titleMedium)
-        if (vm.route.target == "auto") SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = s.kind == ScanKind.PURCHASE,
-                onClick = { vm.setKind(ScanKind.PURCHASE) },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                icon = { Icon(Sym.ShoppingBag, null, Modifier.size(18.dp)) },
-            ) { Text("Purchase") }
-            SegmentedButton(
-                selected = s.kind == ScanKind.SUBSCRIPTION,
-                onClick = { vm.setKind(ScanKind.SUBSCRIPTION) },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                icon = { Icon(Sym.Autorenew, null, Modifier.size(18.dp)) },
-            ) { Text("Subscription") }
+        if (vm.route.target == "auto") {
+            FormHeading("What Is This?")
+            com.jlees.mibudget.ui.common.ConnectedChoice(listOf(ScanKind.PURCHASE to "Purchase", ScanKind.SUBSCRIPTION to "Subscription"), s.kind) { vm.setKind(it) }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ListItem(
-                overlineContent = { Text("Merchant") },
-                headlineContent = { Text(r.merchant ?: "Not found") },
-                trailingContent = { if (r.brand != null) ItemIcon(r.brand.id, r.merchant ?: "", null, size = 36.dp) },
-                colors = itemColors,
-            )
-            ListItem(
-                overlineContent = { Text(if (r.isRefund) "Refund" else "Amount") },
-                headlineContent = {
-                    Text(
-                        r.amountCents?.let { (if (r.isRefund) "+" else "") + Money.format(it) } ?: "Not found",
-                        color = if (r.isRefund) com.jlees.mibudget.ui.theme.AppColors.refund else androidx.compose.ui.graphics.Color.Unspecified,
-                    )
-                },
-                supportingContent = if (r.isRefund) { { Text("Money back — it'll be saved as a refund") } } else null,
-                colors = itemColors,
-            )
-            if (r.amountCandidates.size > 1) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                r.amountCandidates.forEach { c ->
-                    FilterChip(selected = c == r.amountCents, onClick = { vm.pickAmount(c) }, label = { Text(Money.format(c)) })
-                }
+        FormHeading("What It Found")
+        FormGroup {
+            DetailRow(Sym.Storefront, "Merchant", r.merchant ?: "Not found", leading = r.brand?.let { b -> { ItemIcon(b.id, r.merchant ?: "", null, size = 40.dp) } })
+            DetailRow(Sym.Payments, if (r.isRefund) "Refund" else "Amount", r.amountCents?.let { (if (r.isRefund) "+" else "") + Money.format(it) } ?: "Not found")
+            // more than one likely total: pick the right one
+            if (r.amountCandidates.size > 1) FormRow(Sym.Tune, "Other Amounts", "Tap the one you paid") {
+                ChipChoice(r.amountCandidates.map { it to Money.format(it) }, r.amountCents, onPick = { vm.pickAmount(it) })
             }
-            ListItem(overlineContent = { Text("Date") }, headlineContent = { Text(r.date?.format(MediumDate) ?: "Not found (today)") }, colors = itemColors)
+            DetailRow(Sym.CalendarToday, "Date", r.date?.format(MediumDate) ?: "Not found (today)")
             if (s.kind == ScanKind.SUBSCRIPTION) {
-                ListItem(overlineContent = { Text("Billing") }, headlineContent = { Text(r.cycle?.label ?: "Monthly (assumed)") }, colors = itemColors)
-                r.nextBillingDate?.let { ListItem(overlineContent = { Text("Next payment") }, headlineContent = { Text(it.format(MediumDate)) }, colors = itemColors) }
-                r.trialEndDate?.let { ListItem(overlineContent = { Text("Trial ends") }, headlineContent = { Text(it.format(MediumDate)) }, colors = itemColors) }
+                DetailRow(Sym.Autorenew, "Billing", r.cycle?.label ?: "Monthly (assumed)")
+                r.nextBillingDate?.let { DetailRow(Sym.Event, "Next Payment", it.format(MediumDate)) }
+                r.trialEndDate?.let { DetailRow(Sym.HourglassBottom, "Trial Ends", it.format(MediumDate)) }
             }
         }
-        Text(
-            "You can fix anything on the next screen.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        FormNote(
+            (if (r.isRefund) "Money back: it'll be saved as a refund. " else "") + "You can fix anything on the next screen." +
+                if (s.readWith != ScanEngine.STANDARD) " Showing ${s.readWith.title}'s reading." else "",
         )
-        // Rescans: Rescan reads it again with Google's text reader; Advanced Rescan with Gemini Nano, where the phone has it
-        run {
-            // Stacked full-width so both labels always fit, even with large system fonts.
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { vm.rescan() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Sym.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Rescan")
-                }
-                // Advanced Rescan: Gemini Nano, on phones that have it
-                if (rescan.nanoReady) FilledTonalButton(onClick = { vm.advancedRescan() }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Sym.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Advanced Rescan")
-                }
-            }
-            Text(
-                buildString {
-                    append("Rescan reads the photo again")
-                    if (rescan.nanoReady) append(" · Advanced Rescan uses Gemini Nano")
-                    if (s.readWith != ScanEngine.STANDARD) append("\nShowing ${s.readWith.title}'s reading.")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Rescan reads it again with Google's text reader; Advanced Rescan with Gemini Nano, where the phone has it
+        FormHeading("Read It Again")
+        FormGroup {
+            FormAction(Sym.Refresh, "Rescan", "Read the photo again") { vm.rescan() }
+            if (rescan.nanoReady) FormAction(Sym.AutoAwesome, "Advanced Rescan", "Read it with Gemini Nano") { vm.advancedRescan() }
+            FormAction(Sym.Notes, "View Text", "What the scan read") { showText = true }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f)) { Text("Retake") }
             Button(onClick = onContinue, modifier = Modifier.weight(1f)) { Text("Continue") }
         }

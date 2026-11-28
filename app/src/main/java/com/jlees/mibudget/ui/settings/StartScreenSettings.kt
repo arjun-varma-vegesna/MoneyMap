@@ -17,6 +17,9 @@ fun startScreenSection(c: SettingsCtx): SettingsSection {
                 ConnectedIconChoice(ChartType.entries.map { Triple(it, it.label, chartIcon(it)) }, s.chartType) { t -> c.set { it.copy(chartType = t) } }
             })
         },
+        SettingsRow("Total", "amount spent this month money sum above below chart swap order graph") {
+            ChoiceItem(Sym.Payments, "Total", "Where the amount spent sits, above or below the chart", com.jlees.mibudget.data.TotalPlacement.entries.map { it to it.label }, s.totalPlacement) { v -> c.set { it.copy(totalPlacement = v) } }
+        },
         SettingsRow("Clock", "time 12 24 hour") {
             ChoiceItem(Sym.History, "Clock", null, ClockStyle.entries.map { it to it.label }, s.clock) { v -> c.set { it.copy(clock = v) } }
         },

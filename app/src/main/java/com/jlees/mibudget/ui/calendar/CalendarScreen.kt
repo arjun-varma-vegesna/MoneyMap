@@ -5,7 +5,6 @@ import androidx.compose.runtime.setValue
 
 import com.jlees.mibudget.ui.common.Sym
 
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.widthIn
@@ -30,17 +29,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import com.jlees.mibudget.ui.purchases.PurchaseListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,7 +99,7 @@ fun CalendarScreen(
         title = "Calendar",
         // the day's purchases, searched from the Pill; adding is the button above it
         pill = com.jlees.mibudget.ui.common.PillSpec("Search This Day", onTap = {}, query = ownQuery, onQuery = { ownQuery = it }),
-        fabs = com.jlees.mibudget.ui.common.SheetFabs(com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Purchase") { onAddPurchase(selected) }, vivid = true),
+        fabs = com.jlees.mibudget.ui.common.SheetFabs(com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Purchase") { onAddPurchase(selected) }),
         actions = {
                     TextButton(onClick = {
                         vm.select(data.today)
@@ -173,11 +167,7 @@ fun CalendarScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    AssistChip(
-                        onClick = { onAddPurchase(selected) },
-                        label = { Text("Purchase") },
-                        leadingIcon = { Icon(Sym.Add, null, Modifier.size(18.dp)) },
-                    )
+                    com.jlees.mibudget.ui.common.MiChip("Purchase", false, leading = Sym.Add, role = androidx.compose.ui.semantics.Role.Button) { onAddPurchase(selected) }
                 }
             }
             if (data.loading) item(key = "skeleton") { com.jlees.mibudget.ui.common.BoneRows(3) }

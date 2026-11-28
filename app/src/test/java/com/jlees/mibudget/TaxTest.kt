@@ -2,7 +2,6 @@ package com.jlees.mibudget
 
 import com.jlees.mibudget.domain.Tax
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TaxTest {
@@ -13,12 +12,7 @@ class TaxTest {
         assertEquals(799L, Tax.totalCents(799, 0.0))
     }
 
-    @Test fun parsesPercentText() {
-        assertEquals(7.25, Tax.parsePercent("7.25")!!, 0.0)
-        assertEquals(8.875, Tax.parsePercent("8.875%")!!, 0.0)
-        assertEquals(7.5, Tax.parsePercent("7,5")!!, 0.0)
-        assertNull(Tax.parsePercent("abc"))
-        assertNull(Tax.parsePercent("45"))
+    @Test fun formatsPercent() {
         assertEquals("7", Tax.formatPercent(7.0))
         assertEquals("8.875", Tax.formatPercent(8.875))
     }

@@ -142,6 +142,8 @@ fun AppNav(
     openSubscriptionId: String?,
     onOpenSubscriptionConsumed: () -> Unit,
     openLibrary: Boolean = false,
+    addPurchase: Boolean = false,
+    onAddPurchaseConsumed: () -> Unit = {},
     onOpenLibraryConsumed: () -> Unit = {},
     nav: NavHostController = rememberNavController(),
 ) {
@@ -194,6 +196,14 @@ fun AppNav(
         }
     }
 
+    // The app icon's "Add Purchase" shortcut → a new purchase, from the start screen.
+    LaunchedEffect(addPurchase) {
+        if (addPurchase) {
+            nav.popBackStack(nav.graph.startDestinationId, inclusive = false)
+            plain(PurchaseEditRoute()); onAddPurchaseConsumed()
+        }
+    }
+
     // The widget's heading → the Library.
     LaunchedEffect(openLibrary) {
         if (openLibrary) {
@@ -240,6 +250,10 @@ fun AppNav(
     }
 
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    // saved settings that couldn't be read were kept aside at launch: say so once, not silently reset
+    LaunchedEffect(settings != null) {
+        if (settings != null && container.settings.keptAside) com.jlees.mibudget.ui.common.Notices.show("Couldn't read some saved data. It was kept aside")
+    }
     var replayWalkthrough by rememberSaveable { mutableStateOf(false) }
 
     androidx.compose.runtime.CompositionLocalProvider(com.jlees.mibudget.ui.common.LocalActionPills provides actionPills) {

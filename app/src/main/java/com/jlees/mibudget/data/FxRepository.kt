@@ -59,13 +59,7 @@ class FxRepository(private val context: Context) {
             .recoverCatching { get("https://api.frankfurter.dev/v1/latest") }
             .getOrElse { throw IllegalStateException("Couldn't download rates — check your connection") }
         val table = FxTable.parse(text) ?: throw IllegalStateException("The rate service sent something unexpected")
-        pack.parentFile?.mkdirs()
-        val tmp = File(pack.path + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(pack)) {
-            pack.delete()
-            tmp.renameTo(pack)
-        }
+        writeAtomically(pack, text)
         schedule(context, true)
         Rates(table, Source.PACK, pack.lastModified(), pack.length())
     }

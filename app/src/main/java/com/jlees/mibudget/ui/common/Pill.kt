@@ -8,8 +8,6 @@ package com.jlees.mibudget.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -19,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -71,7 +68,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -85,6 +81,10 @@ import androidx.compose.ui.unit.sp
 import com.jlees.mibudget.ui.theme.LocalMi
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+/** Every Pill's corners (the main bar's, a sheet's, a page's buttons): fully round from Corners 20 up, else twice the setting. */
+fun pillRadius(radius: Int) = if (radius >= 20) 35.dp else (radius * 2).dp
+fun pillShape(radius: Int) = RoundedCornerShape(pillRadius(radius))
 
 /** A control at the end of the Pill's field. [accent]: the main one, a filled primary circle. */
 class PillAction(val icon: ImageVector, val label: String, val accent: Boolean = false, val onClick: () -> Unit)
@@ -125,9 +125,8 @@ fun BoxScope.MiPill(
     var armed by remember { mutableFloatStateOf(0f) }
     var focused by remember { mutableStateOf(false) }
     val docked = focused && WindowInsets.isImeVisible
-    // the Pill fully round from Corners 20 up; the field at 1.5× the setting
-    val barRadius = if (mi.radius >= 20) 35.dp else (mi.radius * 2).dp
-    val barShape = RoundedCornerShape(barRadius)
+    // the field at 1.5× the setting
+    val barShape = pillShape(mi.radius)
     val fieldShape = RoundedCornerShape(minOf(mi.radius * 1.5f, 24.5f).dp)
     val actions = listOfNotNull(leading) + trailing
     val showSuggestions = onQuery != null && focused && query.isNullOrEmpty() && suggestions.isNotEmpty()
@@ -143,6 +142,12 @@ fun BoxScope.MiPill(
     // a back swipe on a sheet's Pill (toward the side the sheet came from) slides the sheet away with the finger
     var back by remember { mutableFloatStateOf(0f) }
     val sheetBack = morph != null && onSwipeSide == null
+    // inside a level of the sheet (a Settings section) the swipe goes up that level instead: only a swipe right, decided
+    // on its first move (left or mostly vertical does nothing there)
+    var level by remember { mutableStateOf<LevelBack?>(null) }
+    var levelSkip by remember { mutableStateOf(false) }
+    var levelDecided by remember { mutableStateOf(false) }
+    val screenPx = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * density
 
     Box(
         modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -155,14 +160,30 @@ fun BoxScope.MiPill(
             }
             .then(if (!sheetBack || focused) Modifier else Modifier.panGesture(
                 enabled = true,
-                onStart = { back = 0f },
+                onStart = { back = 0f; level = morph!!.inner; levelSkip = false; levelDecided = false },
                 onMove = { x, y ->
+                    val l = level
+                    if (l != null) {
+                        if (!levelDecided) { levelDecided = true; levelSkip = x <= 0f || abs(y) > abs(x) }
+                        if (levelSkip) return@panGesture
+                        val p = (x * density / screenPx).coerceIn(0f, 1f)
+                        if ((p > 0.25f) != (back > 0.25f)) haptics?.tick()
+                        back = p; l.drag(p)
+                        return@panGesture
+                    }
                     val toward = when (morph!!.page) { BarPage.LEFT -> -x; BarPage.RIGHT -> x; BarPage.UP -> y }
                     val p = (toward * density / morph.extent()).coerceIn(0f, 1f)
                     if ((p > 0.25f) != (back > 0.25f)) haptics?.tick() // past here, letting go goes back
                     back = p; morph.drag(p)
                 },
                 onRelease = { _, _, vx, vy ->
+                    val l = level
+                    if (l != null) {
+                        // up a level past a quarter of the width, or on a flick right; it carries on at the finger's speed
+                        if (!levelSkip) l.release(back > 0.25f || (vx > 0.5f && back > 0.02f), vx * 1000f * density / screenPx)
+                        back = 0f; level = null
+                        return@panGesture
+                    }
                     val toward = when (morph!!.page) { BarPage.LEFT -> -vx; BarPage.RIGHT -> vx; BarPage.UP -> vy } // dp/ms
                     val speed = toward * 1000f * density / morph.extent() // sheet fractions a second, outward
                     morph.release(back > 0.25f || (toward > 0.5f && back > 0.02f), speed)
@@ -215,7 +236,7 @@ fun BoxScope.MiPill(
                     translationX = dx.value * density
                     translationY = dy.value * density
                 }
-                // fully round while morphing; its colour and shadow travel to the bar Pill's
+                // fully round while morphing, as the bar's capsule it turns into; its colour and shadow travel to the bar Pill's
                 .shadow(androidx.compose.ui.util.lerp(10f, 6f, m).dp, if (m > 0f) CircleShape else barShape)
                 .clip(if (m > 0f) CircleShape else barShape)
                 .background(androidx.compose.ui.graphics.lerp(with(mi) { cs.pillBar }, cs.surfaceContainerHigh, m)),

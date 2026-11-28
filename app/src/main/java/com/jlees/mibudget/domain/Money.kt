@@ -91,4 +91,4 @@ object Money {
 }
 
 /** A count in words, the one way every screen writes it: "1 purchase", "3 purchases" ([word] in the singular). */
-fun plural(n: Int, word: String): String = "$n $word${if (n == 1) "" else "s"}"
+fun plural(n: Int, word: String, many: String = word + "s"): String = "$n ${if (n == 1) word else many}"

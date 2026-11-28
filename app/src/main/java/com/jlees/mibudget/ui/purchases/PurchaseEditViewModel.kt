@@ -16,8 +16,6 @@ import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.scan.ScanDraft
 import com.jlees.mibudget.data.toScanResult
 import com.jlees.mibudget.scan.ScanKind
-import com.jlees.mibudget.scan.ScanResult
-import com.jlees.mibudget.domain.BillingCycle
 import com.jlees.mibudget.ui.navigation.PurchaseEditRoute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.FlowPreview
@@ -87,7 +85,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         PurchaseForm(
             categoryId = route.categoryId,
             categoryTouched = route.categoryId != null,
-            date = route.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now(),
+            date = com.jlees.mibudget.data.isoDate(route.date) ?: LocalDate.now(),
         )
     )
     val form: StateFlow<PurchaseForm> = _form.asStateFlow()
@@ -99,50 +97,6 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     /** The scan draft (kept so the user can switch this into a subscription). */
     var draft: ScanDraft? = null
         private set
-
-    init {
-        viewModelScope.launch {
-            val id = route.id
-            if (id != null) {
-                loadExisting(id)
-            } else if (route.resume) {
-                val p = c.pendingAdds.get(ScanKind.PURCHASE)?.purchase
-                _form.value = p?.toForm() ?: _form.value.copy(loaded = true)
-            } else if (route.fromScan) {
-                // The scan screen's hand-off is in memory; if Android closed mi. Budget meanwhile, use the
-                // scan saved for "resume" instead.
-                val d = c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.PURCHASE)?.scan?.let {
-                    ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
-                }
-                draft = d
-                if (d != null) {
-                    val r = d.result
-                    val scanned = r.rawText.isNotBlank()
-                    _form.update {
-                        it.copy(
-                            merchant = r.merchant ?: "",
-                            amountText = r.amountCents?.let(Money::toInput) ?: "",
-                            isRefund = r.isRefund,
-                            date = r.date ?: LocalDate.now(),
-                            brandKey = d.brandKey,
-                            receiptFile = d.receiptFile,
-                            source = if (scanned) PurchaseSource.SCAN else PurchaseSource.MANUAL,
-                            amountCandidates = r.amountCandidates,
-                            scanText = r.rawText.ifBlank { null },
-                            categoryId = d.categoryId ?: it.categoryId,
-                            categoryTouched = d.categoryId != null,
-                            paymentMethodId = d.paymentMethodId,
-                            paymentTouched = d.paymentMethodId != null,
-                            note = d.note,
-                            loaded = true,
-                        )
-                    }
-                    suggest()
-                } else _form.update { it.copy(loaded = true) }
-            } else _form.update { it.copy(loaded = true) }
-            if (isNew) keepForResume()
-        }
-    }
 
     // ---------------------------------------------------------------- resume
 
@@ -179,7 +133,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     /** A new purchase as it opens, before you've touched anything. */
     private fun blankForm() = PurchaseForm(
         categoryId = route.categoryId,
-        date = route.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now(),
+        date = com.jlees.mibudget.data.isoDate(route.date) ?: LocalDate.now(),
     )
 
     /** The fields you fill in (not bookkeeping like suggestions or timestamps). */
@@ -219,11 +173,11 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
 
     private fun com.jlees.mibudget.data.PendingPurchase.toForm() = PurchaseForm(
         merchant = merchant, amountText = amountText, isRefund = isRefund,
-        date = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now()),
+        date = com.jlees.mibudget.data.isoDate(date) ?: LocalDate.now(),
         categoryId = categoryId, categoryTouched = categoryTouched, note = note,
         paymentMethod = paymentMethod, paymentMethodId = paymentMethodId, paymentTouched = paymentTouched,
         brandKey = brandKey, receiptFile = receiptFile,
-        source = PurchaseSource.entries.firstOrNull { it.name == source } ?: PurchaseSource.MANUAL,
+        source = com.jlees.mibudget.data.enumOr(source, PurchaseSource.MANUAL),
         amountCandidates = amountCandidates, scanText = scanText, loaded = true,
     )
 
@@ -373,5 +327,52 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         finished = true
         photos.deleted()
         onDone()
+    }
+
+    // Last in the class on purpose: the load below can finish before its first suspension (a quick database read),
+    // so everything it touches (notFound, the form, the originals) must already be set up. Kotlin runs property
+    // initialisers and init blocks top to bottom; above them, opening a saved item crashed on a null.
+    init {
+        viewModelScope.launch {
+            val id = route.id
+            if (id != null) {
+                loadExisting(id)
+            } else if (route.resume) {
+                val p = c.pendingAdds.get(ScanKind.PURCHASE)?.purchase
+                _form.value = p?.toForm() ?: _form.value.copy(loaded = true)
+            } else if (route.fromScan) {
+                // The scan screen's hand-off is in memory; if Android closed mi. Budget meanwhile, use the
+                // scan saved for "resume" instead.
+                val d = c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.PURCHASE)?.scan?.let {
+                    ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
+                }
+                draft = d
+                if (d != null) {
+                    val r = d.result
+                    val scanned = r.rawText.isNotBlank()
+                    _form.update {
+                        it.copy(
+                            merchant = r.merchant ?: "",
+                            amountText = r.amountCents?.let(Money::toInput) ?: "",
+                            isRefund = r.isRefund,
+                            date = r.date ?: LocalDate.now(),
+                            brandKey = d.brandKey,
+                            receiptFile = d.receiptFile,
+                            source = if (scanned) PurchaseSource.SCAN else PurchaseSource.MANUAL,
+                            amountCandidates = r.amountCandidates,
+                            scanText = r.rawText.ifBlank { null },
+                            categoryId = d.categoryId ?: it.categoryId,
+                            categoryTouched = d.categoryId != null,
+                            paymentMethodId = d.paymentMethodId,
+                            paymentTouched = d.paymentMethodId != null,
+                            note = d.note,
+                            loaded = true,
+                        )
+                    }
+                    suggest()
+                } else _form.update { it.copy(loaded = true) }
+            } else _form.update { it.copy(loaded = true) }
+            if (isNew) keepForResume()
+        }
     }
 }

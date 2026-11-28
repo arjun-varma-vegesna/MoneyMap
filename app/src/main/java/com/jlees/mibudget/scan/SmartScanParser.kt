@@ -82,7 +82,7 @@ Use null for anything you can't find.
         }
 
         fun date(key: String): LocalDate? = str(key)?.let { s ->
-            runCatching { LocalDate.parse(s.take(10)) }.getOrNull()?.takeIf { it.year in 2000..(today.year + 5) }
+            com.jlees.mibudget.data.isoDate(s.take(10))?.takeIf { it.year in 2000..(today.year + 5) }
         }
 
         val cycle = when (str("billing_cycle")?.lowercase()) {

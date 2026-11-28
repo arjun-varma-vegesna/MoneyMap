@@ -1,7 +1,16 @@
 // Settings › Look & Feel: colours, text, layout and haptics.
 package com.jlees.mibudget.ui.settings
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.DYNAMIC_ACCENT
@@ -31,6 +40,11 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
             val chosen = if (s.accentColor == DYNAMIC_ACCENT) (if (adaptive) 0 else AppSettings.ACCENTS.indexOf(com.jlees.mibudget.data.APP_ACCENT)) else AppSettings.ACCENTS.indexOf(s.accentColor.uppercase()) + first
             Item(Sym.Palette, "Accent Color", if (adaptive) "Based on your wallpaper, or choose your own" else null, below = {
                 SwatchRow(swatches, chosen) { i -> c.set { it.copy(accentColor = if (adaptive && i == 0) DYNAMIC_ACCENT else AppSettings.ACCENTS[i - first]) } }
+            })
+        })
+        add(SettingsRow("App Icon", "home screen launcher icon light dark logo") {
+            Item(Sym.Apps, "App Icon", "How mi. Budget looks on your home screen", below = {
+                AppIconChoice(s.appIcon) { v -> c.set { it.copy(appIcon = v) } }
             })
         })
         add(SettingsHeading("Text"))
@@ -64,10 +78,10 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
         add(SettingsRow("List Style", "table cards rows plain flat purchases subscriptions layout") {
             ChoiceItem(Sym.List, "List Style", "How your lists look", com.jlees.mibudget.data.ListStyle.entries.map { it to it.label }, s.listStyle) { v -> c.set { it.copy(listStyle = v) } }
         })
-        add(SettingsRow("Rows Loaded at Once", "lazy loading chunk batch performance smooth long lists more scroll") {
+        add(SettingsRow("Rows at Once", "rows loaded at once lazy loading chunk batch performance smooth long lists more scroll") {
             val chunks = com.jlees.mibudget.data.LIST_CHUNKS
             StepSliderItem(
-                Sym.List, "Rows Loaded at Once", "Long lists load this many rows at a time, and more as you scroll",
+                Sym.List, "Rows at Once", "Long lists load this many rows at a time, and more as you scroll",
                 chunks.indexOf(s.listChunk).coerceAtLeast(0), chunks.indices, label = { "${chunks[it]} rows" },
                 onChange = { i -> c.set { it.copy(listChunk = chunks[i]) } },
             )
@@ -83,4 +97,35 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
             SwitchItem(Sym.Vibration, "Gesture Haptics", "Haptic feedback when gestures are performed", s.hapticFeedback) { v -> c.set { it.copy(hapticFeedback = v) } }
         })
     })
+}
+
+/**
+ * The App Icon looks side by side, each the icon as the home screen shows it (AppIconPreview), over its label; the
+ * picked one has a ring in the accent (a gap of the row's own colour between) and a bold accent label.
+ */
+@androidx.compose.runtime.Composable
+private fun AppIconChoice(chosen: com.jlees.mibudget.data.AppIconStyle, onPick: (com.jlees.mibudget.data.AppIconStyle) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+        com.jlees.mibudget.data.AppIconStyle.entries.forEach { style ->
+            val on = style == chosen
+            val (bg, fg) = com.jlees.mibudget.launcher.appIconLook(style)
+            androidx.compose.foundation.layout.Column(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(style) }
+                    .padding(8.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(68.dp).border(3.dp, if (on) cs.primary else Color.Transparent, androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) { com.jlees.mibudget.launcher.AppIconPreview(fg, bg, 56.dp) }
+                androidx.compose.material3.Text(
+                    style.label, Modifier.padding(top = 6.dp), fontSize = 13.sp,
+                    fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    color = if (on) cs.primary else cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
