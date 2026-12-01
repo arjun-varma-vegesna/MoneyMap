@@ -49,7 +49,7 @@ internal fun EngineItem(
                 ?.let { "Setup didn't finish · select it to try again" }
                 ?: "Supported · Android sets it up when you select it"
             NanoStatus.DOWNLOADING -> "Android is setting it up… " + (nanoMessage?.takeIf { it != "done" } ?: "")
-            NanoStatus.UNKNOWN -> "Couldn't check with Android right now · try again in a moment"
+            NanoStatus.UNKNOWN -> "Couldn't check with Android right now · tap to check again"
             else -> "Not available on this phone"
         }
     }

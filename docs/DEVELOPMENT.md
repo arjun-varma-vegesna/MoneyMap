@@ -37,6 +37,12 @@ Nothing goes to a bank or a server. The only network use is update checks and th
    - The review screen offers **Rescan** (ML Kit reads the photo again) and, on phones with Gemini Nano,
      **Advanced Rescan** (Gemini Nano reads it). The check splitter offers the same two.
    - Gemini Nano only ever sees the untouched photo.
+   - Which model (`NanoScanner`, `pickNano`): AICore is asked about the full model, then the fast one, and the best answer
+     wins (ready, being fetched, fetchable). A phone without the AICore app is unsupported without asking. A check that
+     fails is retried once (15 s each) and counts as "couldn't check", never "unsupported": the row then says so and
+     tapping it asks again. Every answer is written to the phone's log under the tag `mi-budget`
+     (`adb logcat -s mi-budget`), so "Gemini Nano isn't offered" can be diagnosed. The release build keeps the whole
+     GenAI library unshrunk (`proguard-rules.pro`).
 
 > If `./gradlew` says "permission denied", run `chmod +x gradlew` once.
 

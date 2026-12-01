@@ -3,6 +3,15 @@
 All notable changes to mi. Budget (called Budgey before 1.0.0). Versions follow [semantic versioning](https://semver.org). Full release notes for each version live in
 [docs/releases/](docs/releases/).
 
+## [1.0.1] — 2026-11-30
+
+Gemini Nano on more phones ([release notes](docs/releases/v1.0.1.md)).
+
+- **Gemini Nano**: uses the fast model when a phone only has that one; a check Android can't answer is retried and
+  says so (tap to check again) instead of hiding the scanner; phones without AICore are told apart at once. Its
+  answers go to the phone's log (`adb logcat -s mi-budget`). ML Kit GenAI 1.0.0-beta5; the release build keeps the
+  library unshrunk.
+
 ## [1.0.0] — 2026-11-28
 
 Budgey becomes **mi. Budget** ([release notes](docs/releases/v1.0.0.md)).

@@ -40,7 +40,7 @@ class AppContainer(val context: Context) {
     // Lazy: building it reads the brand catalog, which shouldn't happen on the main thread at launch.
     val parser: ReceiptParser by lazy { ReceiptParser(brands.matcher) }
     /** Gemini Nano, on phones that have it built in. */
-    val nanoScanner: NanoScanner = NanoScanner()
+    val nanoScanner: NanoScanner = NanoScanner(context)
     /** The scan screen's hand-off to an editor (in memory: it can hold a lot of text), taken once. */
     val scanDraft = java.util.concurrent.atomic.AtomicReference<ScanDraft?>()
     /** Unfinished purchase / subscription adds ("Resume"). */

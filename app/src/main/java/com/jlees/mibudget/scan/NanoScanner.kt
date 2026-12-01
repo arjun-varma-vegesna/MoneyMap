@@ -4,7 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.ModelPreference
+import com.google.mlkit.genai.prompt.generationConfig
+import com.google.mlkit.genai.prompt.modelConfig
 import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
@@ -23,25 +28,89 @@ enum class NanoStatus {
 }
 
 /**
+ * Which model to use, from AICore's answer about each (in the order asked, best model first; null = couldn't ask):
+ * the best answer wins (ready, then being fetched, then fetchable), the earlier model on a tie. "Unsupported" counts
+ * only when every model was answered: with any unanswered, it's [NanoStatus.UNKNOWN]. Returns the status and the index
+ * of the model to use.
+ */
+internal fun pickNano(answers: List<NanoStatus?>): Pair<NanoStatus, Int> {
+    fun rank(s: NanoStatus) = when (s) {
+        NanoStatus.READY -> 4; NanoStatus.DOWNLOADING -> 3; NanoStatus.NEEDS_DOWNLOAD -> 2; NanoStatus.UNSUPPORTED -> 1; NanoStatus.UNKNOWN -> 0
+    }
+    val best = answers.withIndex().filter { it.value != null }.maxByOrNull { rank(it.value!!) * 10 - it.index }
+        ?: return NanoStatus.UNKNOWN to 0
+    if (best.value == NanoStatus.UNSUPPORTED && answers.any { it == null }) return NanoStatus.UNKNOWN to 0
+    return best.value!! to best.index
+}
+
+/**
  * Gemini Nano through ML Kit's GenAI Prompt API. The model belongs to the phone (Android's
  * AICore service), so mi. Budget doesn't download or store anything; on supported phones that
  * haven't fetched it yet, AICore downloads it itself.
  */
-class NanoScanner {
-    private val model by lazy { Generation.getClient() }
+class NanoScanner(private val context: android.content.Context) {
+    /**
+     * One client per model AICore may offer: the full model first (it reads best), then the fast one, since a phone (or
+     * a newer Gemini Nano) can offer only one of them. The best one the phone has is used ([chosen]).
+     */
+    private val clients = listOf(ModelPreference.FULL to "full", ModelPreference.FAST to "fast").map { (p, name) ->
+        name to lazy { Generation.getClient(generationConfig { modelConfig = modelConfig { preference = p } }) }
+    }
+    @Volatile private var chosen = 0
+    /** Whether [status] has found which model to use yet. */
+    @Volatile private var checked = false
+    private val model get() = clients[chosen].second.value
 
-    suspend fun status(): NanoStatus = runCatching {
-        when (model.checkStatus()) {
-            FeatureStatus.AVAILABLE -> NanoStatus.READY
-            FeatureStatus.DOWNLOADABLE -> NanoStatus.NEEDS_DOWNLOAD
-            FeatureStatus.DOWNLOADING -> NanoStatus.DOWNLOADING
-            FeatureStatus.UNAVAILABLE -> NanoStatus.UNSUPPORTED
-            else -> NanoStatus.UNKNOWN
+    /**
+     * Asks AICore about each model and keeps the best answer: ready, then being fetched, then fetchable. A check that
+     * fails (AICore busy or updating, a newer phone it can't answer yet) is retried once; if any check failed and none
+     * succeeded, it's [NanoStatus.UNKNOWN], never "unsupported", so nobody's scanner is switched off over a hiccup.
+     * Each answer goes to the phone's own log (tag "mi-budget"), so "it's not offered" can be diagnosed.
+     */
+    suspend fun status(): NanoStatus {
+        // No AICore on this phone at all (most phones before 2024): nothing to ask
+        if (!hasAiCore()) { android.util.Log.i(TAG, "Gemini Nano: no AICore on this phone"); return NanoStatus.UNSUPPORTED }
+        val answers = mutableListOf<NanoStatus?>()
+        for ((name, client) in clients) {
+            answers += check(name, client)
+            if (answers.last() == NanoStatus.READY) break // the best there is: no need to ask about the others
         }
-    }.getOrElse { e ->
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        // A hiccup in AICore isn't proof the phone can't run it: don't switch anyone's scanner over it.
-        NanoStatus.UNKNOWN
+        val (result, at) = pickNano(answers)
+        if (result != NanoStatus.UNKNOWN) { chosen = at; checked = true }
+        android.util.Log.i(TAG, "Gemini Nano: $result (using the ${clients[chosen].first} model)")
+        return result
+    }
+
+    private fun hasAiCore(): Boolean = runCatching {
+        context.packageManager.getApplicationInfo("com.google.android.aicore", 0).enabled
+    }.getOrDefault(false)
+
+    /** One model's status, or null when AICore couldn't be asked (after one retry). */
+    private suspend fun check(name: String, client: Lazy<GenerativeModel>): NanoStatus? {
+        repeat(2) { attempt ->
+            try {
+                val code = kotlinx.coroutines.withTimeoutOrNull(15_000L) { client.value.checkStatus() }
+                if (code != null) {
+                    val s = when (code) {
+                        FeatureStatus.AVAILABLE -> NanoStatus.READY
+                        FeatureStatus.DOWNLOADABLE -> NanoStatus.NEEDS_DOWNLOAD
+                        FeatureStatus.DOWNLOADING -> NanoStatus.DOWNLOADING
+                        FeatureStatus.UNAVAILABLE -> NanoStatus.UNSUPPORTED
+                        else -> null
+                    }
+                    android.util.Log.i(TAG, "Gemini Nano ($name model): AICore says $code")
+                    return s
+                }
+                android.util.Log.w(TAG, "Gemini Nano ($name model): AICore didn't answer in 15 s")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val g = e as? GenAiException
+                android.util.Log.w(TAG, "Gemini Nano ($name model): check failed (error ${g?.errorCode}, AICore ${g?.aiCoreErrorCode})", e)
+            }
+            if (attempt == 0) kotlinx.coroutines.delay(500)
+        }
+        return null
     }
 
     /** Asks the phone to fetch Gemini Nano. Emits progress ("12 MB downloaded"), then "done", or "failed". */
@@ -55,6 +124,7 @@ class NanoScanner {
     }
 
     suspend fun warmUp() {
+        if (!checked) status()
         runCatching { model.warmup() }
     }
 
@@ -63,6 +133,7 @@ class NanoScanner {
      * null and the scan simply uses the Standard reader's result.
      */
     suspend fun read(image: File, today: LocalDate, prompt: String? = null, maxTokens: Int = 256): String? {
+        if (!checked) status() // which model this phone has (the full one, or only the fast one)
         val bitmap = decode(image) ?: return null
         var finished = false
         val viaImage = try {
@@ -80,6 +151,7 @@ class NanoScanner {
             throw e
         } catch (e: Exception) {
             finished = true
+            android.util.Log.w(TAG, "Gemini Nano couldn't read the picture; the Standard reader's result is used", e)
             null
         } finally {
             // Freed once Gemini Nano is done with it. After a timeout or cancel it may still be
@@ -96,4 +168,6 @@ class NanoScanner {
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
         return runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) }.getOrNull()
     }
+
+    private companion object { const val TAG = "mi-budget" }
 }

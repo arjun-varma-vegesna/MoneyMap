@@ -31,8 +31,9 @@ data class EngineRow(
     val ready: Boolean
         get() = when (engine) {
             ScanEngine.STANDARD -> true
-            // Selectable once the phone supports it; if Android still has to fetch it, selecting starts that.
-            ScanEngine.GEMINI_NANO -> nano != null && nano != NanoStatus.UNSUPPORTED && nano != NanoStatus.UNKNOWN
+            // Selectable once the phone supports it; if Android still has to fetch it, selecting starts that. While
+            // Android couldn't be asked, tapping it asks again.
+            ScanEngine.GEMINI_NANO -> nano != null && nano != NanoStatus.UNSUPPORTED
         }
 }
 
@@ -86,9 +87,9 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
         _engines.value = ScanEngine.entries.mapNotNull { e ->
             when (e) {
                 ScanEngine.STANDARD -> EngineRow(e)
-                // Detected automatically: only listed on phones that support it.
-                ScanEngine.GEMINI_NANO -> if (nano == NanoStatus.UNSUPPORTED || (nano == NanoStatus.UNKNOWN && nanoSupported.value != true)) null
-                    else EngineRow(e, nano = nano)
+                // Detected automatically: left out only where Android says the phone can't run it. While Android
+                // couldn't be asked, it's listed with that said, rather than silently missing.
+                ScanEngine.GEMINI_NANO -> if (nano == NanoStatus.UNSUPPORTED) null else EngineRow(e, nano = nano)
             }
         }
     }
@@ -113,6 +114,8 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     fun refreshEnginesNow() = viewModelScope.launch { refreshEngines() }
 
     fun selectEngine(e: ScanEngine) {
+        // Android couldn't be asked about Gemini Nano: tapping it asks again instead of choosing it
+        if (e == ScanEngine.GEMINI_NANO && _engines.value.any { it.engine == e && it.nano == NanoStatus.UNKNOWN }) { refreshEnginesNow(); return }
         update { it.copy(scanEngine = e) }
         // Gemini Nano supported but not on the phone yet: ask Android to fetch it now.
         if (e == ScanEngine.GEMINI_NANO && _engines.value.any { it.engine == e && it.nano == NanoStatus.NEEDS_DOWNLOAD }) downloadNano()
