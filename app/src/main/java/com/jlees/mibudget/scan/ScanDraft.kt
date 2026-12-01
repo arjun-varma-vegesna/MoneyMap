@@ -7,20 +7,4 @@ package com.jlees.mibudget.scan
 data class ScanDraft(
     val result: ScanResult,
     val receiptFile: String?,
-    // Extra fields carried when switching a new item between purchase ⇄ subscription.
-    val categoryId: String? = null,
-    val paymentMethodId: String? = null,
-    val brandKey: String? = null,
-    val note: String = "",
 )
-
-class ScanDraftHolder {
-    private var draft: ScanDraft? = null
-
-    fun put(d: ScanDraft) {
-        draft = d
-    }
-
-    /** Returns and clears the pending draft. */
-    fun take(): ScanDraft? = draft.also { draft = null }
-}

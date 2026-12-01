@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
@@ -87,6 +86,9 @@ fun ScanScreen(
         if (uri != null) vm.process(uri) else if (vm.state.value is ScanState.Waiting) onBack()
     }
 
+    // "Try Again" found the photo gone: this screen (whichever one is showing now) opens the picker
+    val currentPick by androidx.compose.runtime.rememberUpdatedState(pickImage)
+    LaunchedEffect(vm) { vm.pickAnother.collect { currentPick() } }
     LaunchedEffect(Unit) {
         if (!launched) {
             launched = true
@@ -141,7 +143,7 @@ fun ScanScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     // Same photo again (if it's still there), or a different one.
-                    Button(onClick = { if (!vm.retrySamePhoto()) { vm.reset(); pickImage() } }) { Text("Try Again") }
+                    Button(onClick = { vm.retrySamePhoto() }) { Text("Try Again") }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { vm.reset(); pickImage() }) { Text("Choose Another Photo") }
                 }
@@ -172,11 +174,10 @@ private fun Review(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AsyncImage(
-            model = vm.receiptFile(s.receiptFile),
-            contentDescription = "Scanned image",
+        com.jlees.mibudget.ui.components.LocalPicture(
+            vm.receiptFile(s.receiptFile), "Scanned image", maxPx = 1080,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalMi.current.radius.dp)),
+            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalUi.current.radius.dp)),
         )
         var showText by rememberSaveable { mutableStateOf(false) }
         if (showText) ScanTextDialog(
@@ -214,8 +215,8 @@ private fun Review(
         // Rescan reads it again with Google's text reader; Advanced Rescan with Gemini Nano, where the phone has it
         FormHeading("Read It Again")
         FormGroup {
-            FormAction(Sym.Refresh, "Rescan", "Read the photo again") { vm.rescan() }
-            if (rescan.nanoReady) FormAction(Sym.AutoAwesome, "Advanced Rescan", "Read it with Gemini Nano") { vm.advancedRescan() }
+            FormAction(Sym.Refresh, "Rescan", "Read the photo again") { vm.rescanWith(ScanEngine.STANDARD) }
+            if (rescan.nanoReady) FormAction(Sym.AutoAwesome, "Advanced Rescan", "Read it with Gemini Nano") { vm.rescanWith(ScanEngine.GEMINI_NANO) }
             FormAction(Sym.Notes, "View Text", "What the scan read") { showText = true }
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

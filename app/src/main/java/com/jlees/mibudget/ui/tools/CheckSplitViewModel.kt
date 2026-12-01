@@ -73,13 +73,8 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
         read(if (copy != null) Uri.fromFile(copy) else uri, engine = null)
     }
 
-    /** Rescan: reads the same photo again with Google's text reader (ML Kit). */
-    fun rescan() = rescanWith(ScanEngine.STANDARD)
-
-    /** Advanced Rescan: reads it with Gemini Nano (on phones that have it). */
-    fun advancedRescan() = rescanWith(ScanEngine.GEMINI_NANO)
-
-    private fun rescanWith(engine: ScanEngine) = viewModelScope.launch {
+    /** Rescan (Standard: Google's text reader) or Advanced Rescan (Gemini Nano, on phones that have it): the same photo again. */
+    fun rescanWith(engine: ScanEngine) = viewModelScope.launch {
         val file = image.value?.takeIf { it.isFile } ?: run {
             messages.tryEmit("That photo is gone. Scan it again")
             return@launch

@@ -78,14 +78,6 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
         add(SettingsRow("List Style", "table cards rows plain flat purchases subscriptions layout") {
             ChoiceItem(Sym.List, "List Style", "How your lists look", com.jlees.mibudget.data.ListStyle.entries.map { it to it.label }, s.listStyle) { v -> c.set { it.copy(listStyle = v) } }
         })
-        add(SettingsRow("Rows at Once", "rows loaded at once lazy loading chunk batch performance smooth long lists more scroll") {
-            val chunks = com.jlees.mibudget.data.LIST_CHUNKS
-            StepSliderItem(
-                Sym.List, "Rows at Once", "Long lists load this many rows at a time, and more as you scroll",
-                chunks.indexOf(s.listChunk).coerceAtLeast(0), chunks.indices, label = { "${chunks[it]} rows" },
-                onChange = { i -> c.set { it.copy(listChunk = chunks[i]) } },
-            )
-        })
         add(SettingsRow("Status Bar", "clock battery immersive full screen") {
             SwitchItem(Sym.BatteryChargingFull, "Status Bar", null, s.showStatusBar) { v -> c.set { it.copy(showStatusBar = v) } }
         })

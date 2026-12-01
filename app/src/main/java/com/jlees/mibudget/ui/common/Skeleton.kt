@@ -35,11 +35,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(1f) }
 
-/** A skeleton's blocks, breathing together (0.55 … 1 over 900ms each way). */
+/** A skeleton's blocks, breathing together (alpha 0.35 … 0.7 over 700ms each way, mi.'s waiting pulse). */
 @Composable
 fun Skeleton(content: @Composable () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "skeleton").animateFloat(
@@ -119,7 +119,7 @@ fun HomeSkeleton() {
             // the donut
             Box(Modifier.padding(vertical = 28.dp).size(220.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 Bone(Modifier.size(220.dp), CircleShape)
-                Box(Modifier.size(150.dp).clip(CircleShape).background(with(LocalMi.current) { MaterialTheme.colorScheme.homeBackground }))
+                Box(Modifier.size(150.dp).clip(CircleShape).background(with(LocalUi.current) { MaterialTheme.colorScheme.homeBackground }))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(110, 100).forEach { Bone(Modifier.width(it.dp).height(32.dp), CircleShape) } }
             Row(Modifier.padding(top = 8.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(120, 90).forEach { Bone(Modifier.width(it.dp).height(32.dp), CircleShape) } }
@@ -137,7 +137,7 @@ fun DetailSkeleton() {
             Bone(Modifier.padding(top = 14.dp).width(120.dp).height(16.dp))
             Bone(Modifier.padding(top = 10.dp).width(150.dp).height(30.dp), RoundedCornerShape(8.dp))
             Bone(Modifier.padding(top = 10.dp, bottom = 20.dp).width(180.dp).height(12.dp))
-            val r = maxOf(LocalMi.current.radius, 4).dp
+            val r = maxOf(LocalUi.current.radius, 4).dp
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(r)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 repeat(3) { Bone(Modifier.fillMaxWidth().height(64.dp), RoundedCornerShape(4.dp)) }
             }

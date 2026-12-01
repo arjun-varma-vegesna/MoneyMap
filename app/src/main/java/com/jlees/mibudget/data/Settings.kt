@@ -1,5 +1,5 @@
 // Every setting, in one serializable class (saved as JSON; see SettingsRepository). Each field has its default; choices
-// are enums implementing Choice, saved by a @SerialName that never changes. Defaults change for people who already
+// are enums with a label, saved by a @SerialName that never changes. Defaults change for people who already
 // have the app only through migrated() (with a test); new fields need nothing (their default applies).
 package com.jlees.mibudget.data
 
@@ -8,32 +8,30 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 
-/** A multi-way option: its words in Settings. */
-interface Choice { val label: String }
 
-@Serializable enum class ThemeMode(override val label: String) : Choice {
+@Serializable enum class ThemeMode(val label: String) {
     @SerialName("light") LIGHT("Light"), @SerialName("dark") DARK("Dark"), @SerialName("system") SYSTEM("System")
 }
 
 /** How the app's icon looks on the home screen: the green wallet on near-black, or on a light background. */
-@Serializable enum class AppIconStyle(override val label: String) : Choice {
+@Serializable enum class AppIconStyle(val label: String) {
     @SerialName("dark") DARK("Dark"), @SerialName("light") LIGHT("Light")
 }
 
-@Serializable enum class AppFont(override val label: String) : Choice {
+@Serializable enum class AppFont(val label: String) {
     @SerialName("standard") STANDARD("Standard"), @SerialName("rounded") ROUNDED("Rounded"), @SerialName("system") SYSTEM("System")
 }
 
-@Serializable enum class Spacing(override val label: String) : Choice {
+@Serializable enum class Spacing(val label: String) {
     @SerialName("compact") COMPACT("Compact"), @SerialName("normal") NORMAL("Normal"), @SerialName("airy") AIRY("Airy")
 }
 
-@Serializable enum class ListStyle(override val label: String) : Choice {
+@Serializable enum class ListStyle(val label: String) {
     @SerialName("cards") CARDS("Cards"), @SerialName("table") TABLE("Table")
 }
 
 /** The places one-line text can pan (Look & Feel › Pan Overflowed Text). */
-@Serializable enum class PanArea(override val label: String) : Choice {
+@Serializable enum class PanArea(val label: String) {
     @SerialName("settings") SETTINGS("Settings"),
     @SerialName("purchases") PURCHASES("Purchases"),
     @SerialName("subscriptions") SUBSCRIPTIONS("Subscriptions"),
@@ -41,30 +39,30 @@ interface Choice { val label: String }
     @SerialName("deleted") DELETED("Recently Deleted"),
 }
 
-@Serializable enum class ChartType(override val label: String) : Choice {
+@Serializable enum class ChartType(val label: String) {
     @SerialName("donut") DONUT("Donut"), @SerialName("pie") PIE("Pie"), @SerialName("rings") RADIAL("Rings"),
     @SerialName("bars") BARS("Bars"), @SerialName("trend") TREND("Trend"),
 }
 
-@Serializable enum class ClockStyle(override val label: String) : Choice {
+@Serializable enum class ClockStyle(val label: String) {
     @SerialName("none") NONE("None"), @SerialName("12h") H12("12h"), @SerialName("24h") H24("24h")
 }
 
 /** Start Screen › Total: where the amount spent sits, over the chart or under it. */
-@Serializable enum class TotalPlacement(override val label: String) : Choice {
+@Serializable enum class TotalPlacement(val label: String) {
     @SerialName("above") ABOVE("Above"), @SerialName("below") BELOW("Below")
 }
 
-@Serializable enum class DatePlacement(override val label: String) : Choice {
+@Serializable enum class DatePlacement(val label: String) {
     @SerialName("none") NONE("None"), @SerialName("above") ABOVE("Above"), @SerialName("below") BELOW("Below")
 }
 
-@Serializable enum class WeekStart(override val label: String, val day: DayOfWeek) : Choice {
+@Serializable enum class WeekStart(val label: String, val day: DayOfWeek) {
     @SerialName("sunday") SUNDAY("Sunday", DayOfWeek.SUNDAY), @SerialName("monday") MONDAY("Monday", DayOfWeek.MONDAY)
 }
 
 /** How long deleted purchases and subscriptions stay in Recently Deleted. */
-@Serializable enum class KeepDeleted(override val label: String, val days: Long) : Choice {
+@Serializable enum class KeepDeleted(val label: String, val days: Long) {
     @SerialName("week") WEEK("1 Week", 7), @SerialName("month") MONTH("30 Days", 30), @SerialName("quarter") QUARTER("90 Days", 90)
 }
 
@@ -88,8 +86,6 @@ data class AppSettings(
     val cornerRadius: Int = 28,
     val uiPadding: Spacing = Spacing.NORMAL,
     val listStyle: ListStyle = ListStyle.TABLE,
-    /** Long lists load this many rows at a time, and more as they're scrolled (one of [LIST_CHUNKS]). */
-    val listChunk: Int = 25,
     val showStatusBar: Boolean = true,
     val rotateScreen: Boolean = true,
     val hapticFeedback: Boolean = true,
@@ -105,6 +101,8 @@ data class AppSettings(
     val swipeMonths: Boolean = true,
     // ---- Budget
     val weekStart: WeekStart = WeekStart.SUNDAY,
+    /** The currency every amount is shown in (an ISO code from [AppSettings.CURRENCIES]). */
+    val currency: String = "USD",
     val nudgeUncategorized: Boolean = true,
     val renewalReminders: Boolean = true,
     /** Days before a renewal to notify (0 = on the day). */
@@ -136,6 +134,7 @@ data class AppSettings(
         cornerRadius = cornerRadius.takeIf { it in CORNER_CHOICES } ?: 28,
         accentColor = accentColor.takeIf { it == DYNAMIC_ACCENT || it.uppercase() in ACCENTS } ?: APP_ACCENT,
         reminderDaysBefore = reminderDaysBefore.coerceIn(0, 14),
+        currency = currency.uppercase().takeIf { it in CURRENCIES } ?: "USD",
         searchHistory = searchHistory.filter { it.isNotBlank() }.take(MAX_SEARCHES),
         sentReminders = sentReminders.toList().takeLast(300).toSet(),
     )
@@ -175,6 +174,11 @@ data class AppSettings(
         val ACCENT_NAMES = listOf("Gray", "Blue", "Green", "Red", "Orange", "Yellow", "Purple")
         const val GRAY_ACCENT = "#8E8E93"
         const val MAX_SEARCHES = 10
+        /** The currencies Settings › Budgeting › Currency offers (ISO codes), the default first. */
+        val CURRENCIES = listOf(
+            "USD", "EUR", "GBP", "CAD", "AUD", "NZD", "CHF", "JPY", "CNY", "HKD", "SGD", "INR", "KRW",
+            "MXN", "BRL", "ZAR", "SEK", "NOK", "DKK", "PLN",
+        )
     }
 }
 
@@ -187,5 +191,3 @@ fun hexColor(hex: String?): Long {
     return h.toLongOrNull(16)?.takeIf { h.length == 6 }?.let { 0xFF000000 or it } ?: 0xFF34C759
 }
 
-/** The choices for Settings › Rows at Once. */
-val LIST_CHUNKS = listOf(10, 25, 50, 100)

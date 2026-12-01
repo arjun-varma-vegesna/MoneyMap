@@ -1,6 +1,5 @@
 package com.jlees.mibudget.ui.components
 
-import com.jlees.mibudget.ui.theme.AppColors
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,13 +22,13 @@ import com.jlees.mibudget.domain.BudgetStatus
 import com.jlees.mibudget.domain.Money
 
 /**
- * Bar colour for budget health: on track → category colour, ahead of pace → amber, over → error.
+ * Bar colour for budget health: on track → category colour, ahead of pace → tertiary (caution), over → error.
  * For bars and dots only — use [budgetTextColor] for words and numbers.
  */
 @Composable
 fun budgetColor(status: BudgetStatus): Color = when {
     status.over -> MaterialTheme.colorScheme.error
-    status.aheadOfPace -> AppColors.warningGraphic
+    status.aheadOfPace -> MaterialTheme.colorScheme.tertiary
     else -> Color(status.category.color)
 }
 
@@ -37,7 +36,7 @@ fun budgetColor(status: BudgetStatus): Color = when {
 @Composable
 fun budgetTextColor(status: BudgetStatus): Color = when {
     status.over -> MaterialTheme.colorScheme.error
-    status.aheadOfPace -> AppColors.warning
+    status.aheadOfPace -> MaterialTheme.colorScheme.tertiary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 

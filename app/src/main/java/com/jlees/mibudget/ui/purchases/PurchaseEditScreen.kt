@@ -50,6 +50,7 @@ import com.jlees.mibudget.ui.components.AmountField
 import com.jlees.mibudget.ui.components.ItemIconSheet
 import com.jlees.mibudget.ui.components.IconSheetMode
 import com.jlees.mibudget.ui.components.CategoryField
+import com.jlees.mibudget.ui.components.CategoryPickerSheet
 import com.jlees.mibudget.ui.common.ConfirmDialog
 import com.jlees.mibudget.ui.components.DateField
 import com.jlees.mibudget.ui.components.ItemIcon
@@ -73,6 +74,8 @@ fun PurchaseEditScreen(
     var brandPicker by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var askCategory by rememberSaveable { mutableStateOf(false) }
+    // "Choose Category" on that question: the picker, then the save it was asked for
+    var pickThenSave by rememberSaveable { mutableStateOf(false) }
     var showScanText by rememberSaveable { mutableStateOf(false) }
     // Existing purchases open as a read-only preview; the Edit button switches to the editor.
     var editing by rememberSaveable { mutableStateOf(vm.isNew) }
@@ -217,10 +220,15 @@ fun PurchaseEditScreen(
             onDismissRequest = { askCategory = false },
             title = { Text("Add a Category?") },
             text = { Text("Uncategorized purchases don't count toward any budget. You can always categorize it later from the Purchases list.") },
-            confirmButton = { TextButton(onClick = { askCategory = false }) { Text("Choose Category") } },
+            confirmButton = { TextButton(onClick = { askCategory = false; pickThenSave = true }) { Text("Choose Category") } },
             dismissButton = { TextButton(onClick = { askCategory = false; vm.save(afterSave) }) { Text("Save Anyway") } },
         )
     }
+    if (pickThenSave) CategoryPickerSheet(
+        tree = tree, selectedId = null,
+        onDismiss = { pickThenSave = false },
+        onSelect = { id -> pickThenSave = false; vm.setCategory(id); vm.save(afterSave) },
+    )
     if (showScanText) com.jlees.mibudget.ui.components.ScanTextDialog(
         listOf(com.jlees.mibudget.ui.components.ScanTextSection("Google's text reader", form.scanText ?: "")),
         onDismiss = { showScanText = false },
@@ -250,7 +258,7 @@ private fun PurchasePreview(
             avatar = { ItemIcon(form.brandKey, form.merchant.ifBlank { "?" }, form.categoryId?.let { tree.byId[it] }, size = 72.dp) },
             title = form.merchant,
             amount = (if (form.isRefund) "+" else "") + Money.format(form.amountCents ?: 0),
-            amountColor = if (form.isRefund || form.refundedCents != 0L) com.jlees.mibudget.ui.theme.AppColors.refund else MaterialTheme.colorScheme.onSurface,
+            amountColor = if (form.isRefund || form.refundedCents != 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             caption = form.date.format(FullDate),
             chip = when {
                 form.isRefund -> "Refund"
@@ -258,7 +266,7 @@ private fun PurchasePreview(
                 form.refundedCents != 0L -> "Partly Refunded"
                 else -> null
             },
-            chipColor = com.jlees.mibudget.ui.theme.AppColors.refund,
+            chipColor = MaterialTheme.colorScheme.primary,
         )
         // its sections as the editor's, each one block under its heading, as Settings
         com.jlees.mibudget.ui.common.FormGroup {

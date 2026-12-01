@@ -36,32 +36,36 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as MiApp).container
         if (savedInstanceState == null) handleIntent(intent)
-        // Read the settings before the first frame, so a Dark-theme user doesn't see a white flash
-        // (settings.json is small and usually already loaded by start-up; never wait more than 300 ms).
-        val firstSettings = kotlinx.coroutines.runBlocking {
-            kotlinx.coroutines.withTimeoutOrNull(300) { container.settings.current() }
-        } ?: AppSettings()
-        if (firstSettings.hideFromScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        // The first frame waits (without blocking the main thread) until the settings are in, so a Dark-theme user never
+        // sees a white flash and Hide From Screenshots covers the very first frame; until then the window shows its
+        // near-black background, as the splash. settings.json is small and usually loaded by now.
+        var ready = false
+        val root = findViewById<android.view.View>(android.R.id.content)
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!ready) return false
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         if (savedInstanceState == null) container.updates.atLaunch()
 
         setContent {
-            val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = firstSettings)
-            // Look & Feel › Status Bar: hidden, it shows for a moment when swiped down from the top.
-            androidx.compose.runtime.LaunchedEffect(settings.showStatusBar) {
-                val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (settings.showStatusBar) bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-                else bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            val loaded by container.settings.settings.collectAsStateWithLifecycle<AppSettings?>(initialValue = null)
+            val settings = loaded ?: return@setContent
+            // Settings › Privacy & Security › Hide From Screenshots (also blanks the app's preview in Recents), applied
+            // before this frame draws; then drawing may start
+            androidx.compose.runtime.SideEffect {
+                if (settings.hideFromScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                ready = true
             }
+            // Look & Feel › Status Bar: hidden, it shows for a moment when swiped down from the top.
+            androidx.compose.runtime.LaunchedEffect(settings.showStatusBar) { com.jlees.mibudget.ui.common.applyStatusBar(window, settings.showStatusBar) }
             // Look & Feel › Rotate Screen: follow Android's own auto-rotate, or stay upright.
             androidx.compose.runtime.LaunchedEffect(settings.rotateScreen) {
                 requestedOrientation = if (settings.rotateScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
                 else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
-            // Settings › Privacy & Security › Hide From Screenshots: also blanks the app's preview in Recents.
-            androidx.compose.runtime.LaunchedEffect(settings.hideFromScreenshots) {
-                if (settings.hideFromScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
             val view = androidx.compose.ui.platform.LocalView.current
             val hapticsOn = androidx.compose.runtime.rememberUpdatedState(settings.hapticFeedback)

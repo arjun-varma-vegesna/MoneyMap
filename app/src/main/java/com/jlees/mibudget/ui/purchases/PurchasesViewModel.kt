@@ -54,7 +54,6 @@ data class Overview(
     val budgetCount: Int = 0,
     val upcoming: List<UpcomingRenewal> = emptyList(),
     val upcomingTotal: Long = 0,
-    val subscriptionsMonthly: Long = 0,
     val trialsEndingSoon: List<SubscriptionEntity> = emptyList(),
     val week: List<Pair<LocalDate, Long>> = emptyList(),
 ) {
@@ -160,7 +159,6 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         val parent = f.categoryIds.singleOrNull()?.takeIf { f.includeSubcategories }
         // Top-level categories first; tapping one splits it into its sub-categories, and so on.
         val bucketed = list.groupBy { p -> com.jlees.mibudget.domain.ChartBuckets.bucket(tree, p.categoryId, parent) }
-        val uncategorizedColor = Color(0xFF9E9E9E)
         val slices = bucketed.map { (key, items) ->
             val cat = key?.let { tree.byId[it] }
             ChartSlice(
@@ -171,7 +169,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
                     else -> cat.name
                 },
                 value = items.sumOf { it.spentCents },
-                color = cat?.let { Color(it.color) } ?: uncategorizedColor,
+                color = cat?.let { Color(it.color) } ?: Color.Unspecified, // the chart draws it in the outline colour
             )
         }.sortedByDescending { it.value }
 
@@ -236,7 +234,6 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             budgetCount = statuses.size,
             upcoming = upcoming.take(5),
             upcomingTotal = upcoming.sumOf { it.subscription.amountCents },
-            subscriptionsMonthly = subs.filter { it.isLive }.sumOf { it.monthlyCents },
             // Trials ending within a week, plus ended ones still marked as trials (being charged now).
             // Trials that ended over a month ago aren't news any more.
             trialsEndingSoon = subs.filter {
@@ -272,16 +269,19 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     fun rememberSearch(q: String) = viewModelScope.launch { c.settings.rememberSearch(q) }
     fun forgetSearch(q: String) { viewModelScope.launch { c.settings.forgetSearch(q) } }
 
-    /** A row swiped away: to Recently Deleted, with Undo. */
+    /**
+     * A row swiped away: to Recently Deleted, with Undo. The write runs in the app's scope (leaving the screen doesn't
+     * stop it), and Undo waits for it, so an instant Undo can't lose to a delete still being written.
+     */
     fun deleteOne(p: PurchaseEntity) {
-        viewModelScope.launch { c.repository.deletePurchase(p) }
-        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${p.merchant}") { c.appScope.launch { c.repository.restorePurchases(listOf(p)) } }
+        val write = c.appScope.launch { c.repository.deletePurchase(p) }
+        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${p.merchant}") { c.appScope.launch { write.join(); c.repository.restorePurchases(listOf(p)) } }
     }
 
-    /** A row swiped the other way: refunded in full (it stays in history), with Undo. */
+    /** A row swiped the other way: refunded in full (it stays in history), with Undo (which waits for the refund). */
     fun refundOne(p: PurchaseEntity) {
-        viewModelScope.launch { c.repository.refundPurchase(p) }
-        com.jlees.mibudget.ui.common.Notices.undo("Refunded ${p.merchant}") { c.appScope.launch { c.repository.savePurchase(p) } }
+        val write = c.appScope.launch { c.repository.refundPurchase(p) }
+        com.jlees.mibudget.ui.common.Notices.undo("Refunded ${p.merchant}") { c.appScope.launch { write.join(); c.repository.savePurchase(p) } }
     }
 
     fun setChartType(t: ChartType) = viewModelScope.launch { c.settings.update { it.copy(chartType = t) } }
@@ -308,46 +308,23 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     }
     fun clearSelection() = picked.update { emptySet() }
 
-    fun categorizeSelected(categoryId: String?) = viewModelScope.launch {
+    fun categorizeSelected(categoryId: String?) = viewModelScope.launch(c.failures) {
         c.repository.setCategory(selection.value.toList(), categoryId)
         clearSelection()
     }
 
-    /** Deleted batches whose Undo is still on screen (each notice undoes its own batch). */
-    private val undoable = java.util.Collections.synchronizedList(mutableListOf<List<PurchaseEntity>>())
-
-    /** Deletes the selected purchases. Returns the batch, for [undoDelete] / [forgetDeleted]. */
-    fun deleteSelected(all: List<PurchaseEntity>): List<PurchaseEntity> {
+    /**
+     * Deletes the selected purchases (to Recently Deleted), in one transaction, with Undo. Undo waits for the delete, so
+     * a restored purchase can't be deleted again by a delete still being written. Their photos stay with them in
+     * Recently Deleted and go when they're purged.
+     */
+    fun deleteSelected(all: List<PurchaseEntity>) {
         val ids = selection.value
         val batch = all.filter { it.id in ids }
-        undoable += batch
-        // One transaction for the whole batch; Undo waits for it, so a restored purchase can't be
-        // deleted again by a delete that was still running.
-        deleteJobs[batch] = viewModelScope.launch { c.repository.deletePurchases(batch) }
+        val write = c.appScope.launch { c.repository.deletePurchases(batch) }
         clearSelection()
-        return batch
-    }
-
-    private val deleteJobs = java.util.concurrent.ConcurrentHashMap<List<PurchaseEntity>, kotlinx.coroutines.Job>()
-
-    fun undoDelete(batch: List<PurchaseEntity>) = viewModelScope.launch {
-        undoable.remove(batch)
-        deleteJobs.remove(batch)?.join()
-        c.repository.restorePurchases(batch)
-    }
-
-    /**
-     * The undo is gone: delete the receipt photos of the deleted purchases (unless something else
-     * still uses them). Runs in the app's scope so it finishes even if this screen is closing.
-     */
-    fun forgetDeleted(batch: List<PurchaseEntity>) {
-        deleteJobs.remove(batch)
-        if (!undoable.remove(batch)) return
-        val photos = batch.mapNotNull { it.receiptFile }
-        if (photos.isNotEmpty()) c.appScope.launch { photos.forEach { c.repository.deleteReceiptIfUnused(it) } }
-    }
-
-    override fun onCleared() {
-        synchronized(undoable) { undoable.toList() }.forEach(::forgetDeleted)
+        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${com.jlees.mibudget.domain.plural(batch.size, "purchase")}") {
+            c.appScope.launch { write.join(); c.repository.restorePurchases(batch) }
+        }
     }
 }

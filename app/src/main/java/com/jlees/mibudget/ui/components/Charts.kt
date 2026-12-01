@@ -88,7 +88,11 @@ fun SpendingChart(
     onSliceClick: (ChartSlice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val positive = remember(slices) { slices.filter { it.value > 0 } }
+    // Uncategorized has no colour of its own (Unspecified): it's drawn in the theme's outline
+    val outline = MaterialTheme.colorScheme.outline
+    val positive = remember(slices, outline) {
+        slices.filter { it.value > 0 }.map { if (it.color == Color.Unspecified) it.copy(color = outline) else it }
+    }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(positive, type) {
         progress.snapTo(0f)
@@ -191,7 +195,8 @@ private fun CenterCaption(slices: List<ChartSlice>, caption: String) {
         val top = slices.firstOrNull()
         val total = slices.sumOf { it.value }
         if (top != null && total > 0) {
-            Text("${top.value * 100 / total}%", style = MaterialTheme.typography.displaySmall, color = top.color, maxLines = 1)
+            // a light category colour (yellow) is moved toward the text colour until it reads, as in the preview
+            Text("${top.value * 100 / total}%", style = MaterialTheme.typography.displaySmall, color = top.color.readableOn(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface), maxLines = 1)
             Text(top.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text("biggest share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         } else {
@@ -199,8 +204,6 @@ private fun CenterCaption(slices: List<ChartSlice>, caption: String) {
         }
     }
 }
-
-/** Material 3 emphasized-decelerate easing. */
 
 /** Callbacks for touch-and-hold previews on the round charts. */
 internal class SlicePreview(

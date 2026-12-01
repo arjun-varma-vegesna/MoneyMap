@@ -57,10 +57,11 @@ internal fun SwipeRow(
     val canRight by androidx.compose.runtime.rememberUpdatedState(canRefund)
     val progress = { tx.value / width }
     Box(modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
-        // what's behind: only the side being uncovered, in its action's colour, taking the row's shape
-        val p = progress()
-        if (p != 0f) {
-            val refunding = p > 0
+        // what's behind: only the side being uncovered, in its action's colour, taking the row's shape. Which side (or
+        // none) is all composition reads; how far is read while drawing, so a swipe doesn't rebuild the row every frame
+        val side by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { kotlin.math.sign(tx.value) } }
+        if (side != 0f) {
+            val refunding = side > 0
             val cs = MaterialTheme.colorScheme
             val bg = if (refunding) cs.primaryContainer else cs.errorContainer
             val ink = if (refunding) cs.onPrimaryContainer else cs.onErrorContainer
@@ -116,9 +117,15 @@ internal fun SwipeRow(
                         }
                         val speed = tracker.calculateVelocity().x / density // dp a second
                         val at = pos / width
-                        if (rules.acts(at, speed)) { if (at > 0) refund() else delete() }
-                        // back home either way (a deleted row then leaves the list by itself)
-                        scope.launch { tx.animateTo(0f, com.jlees.mibudget.ui.common.Motion.spatial(), initialVelocity = speed * density) }
+                        val acts = rules.acts(at, speed)
+                        if (acts && at < 0) {
+                            // deleted: it slides off the way it was going (exit 200), then leaves the list
+                            scope.launch { tx.animateTo(-width, com.jlees.mibudget.ui.common.Motion.exit(200)); delete() }
+                        } else {
+                            if (acts) refund()
+                            // refunded (it stays in the list) or let go short: back home, keeping the fling's speed
+                            scope.launch { tx.animateTo(0f, com.jlees.mibudget.ui.common.Motion.spatial(), initialVelocity = speed * density) }
+                        }
                     }
                 }),
         ) { content() }

@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 /** A large action tile (filled when [on]). */
 class MenuTile(val icon: ImageVector, val label: String, val on: Boolean = false, val onClick: () -> Unit)
@@ -88,7 +88,7 @@ fun ItemMenu(
     shown.targetState = open
     if (!shown.currentState && !shown.targetState) return
     val cs = MaterialTheme.colorScheme
-    val radius = minOf(LocalMi.current.radius, 28).dp
+    val radius = minOf(LocalUi.current.radius, 28).dp
     var panel by remember { mutableStateOf<Rect?>(null) }
     val pivot = if (origin != null && panel != null && panel!!.width > 0f) TransformOrigin(
         ((origin.center.x - panel!!.left) / panel!!.width).coerceIn(0f, 1f), ((origin.center.y - panel!!.top) / panel!!.height).coerceIn(0f, 1f),
@@ -97,8 +97,9 @@ fun ItemMenu(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(window) { window?.setDimAmount(0f); window?.setWindowAnimations(0) }
+        FollowStatusBar()
         // above the bottom bar, near the ⋮ it grows from
-        Box(Modifier.fillMaxSize().clickable(MutableInteractionSource(), null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
             AnimatedVisibility(
                 shown,
                 Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
@@ -108,7 +109,7 @@ fun ItemMenu(
             ) {
                 Surface(
                     Modifier.widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxWidth().onGloballyPositioned { panel = it.boundsInWindow() }
-                        .clickable(MutableInteractionSource(), null) {},
+                        .clickable(interactionSource = null, indication = null) {},
                     shape = RoundedCornerShape(radius), color = cs.surfaceContainer, shadowElevation = 10.dp,
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -159,7 +160,8 @@ fun ItemMenu(
                                                     color = cs.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                 )
                                             }
-                                            Text(t.label, Modifier.padding(top = 4.dp), color = cs.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+                                            // a little room either side, so two neighbours' names never run together (a long one wraps to two lines)
+                                            Text(t.label, Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), color = cs.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
                                         }
                                     }
                                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }

@@ -39,7 +39,7 @@ class ReceiptSession(private val context: Context, private val receipts: Receipt
         val old = stored
         stored = saved
         abandon(keep = saved)
-        release(saved) // the saved item owns it now
+        synchronized(created) { saved?.let(created::remove) } // the saved item owns it now
         if (old != null && old != saved) repo.deleteReceiptIfUnused(old)
     }
 
@@ -48,11 +48,6 @@ class ReceiptSession(private val context: Context, private val receipts: Receipt
         abandon(keep = null)
         stored?.let { repo.deleteReceiptIfUnused(it) }
         stored = null
-    }
-
-    /** [name] was handed to someone else (e.g. Purchase ⇄ Subscription switch); don't delete it. */
-    fun release(name: String?) {
-        if (name != null) synchronized(created) { created -= name }
     }
 
     /** Leaving without saving: photos attached this visit are thrown away, except [keep]. */

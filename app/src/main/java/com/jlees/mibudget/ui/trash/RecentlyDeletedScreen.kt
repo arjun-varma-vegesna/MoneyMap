@@ -1,4 +1,5 @@
-// Recently Deleted: purchases and subscriptions you deleted, kept for 30 days so nothing is lost by accident.
+// Recently Deleted: purchases and subscriptions you deleted, kept as long as Settings › Recently Deleted says (30 days
+// unless you change it), so nothing is lost by accident.
 package com.jlees.mibudget.ui.trash
 
 import kotlinx.coroutines.flow.flowOn
@@ -44,17 +45,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** One deleted thing: a purchase or a subscription. */
-data class Trashed(val id: String, val subscription: Boolean, val name: String, val brandKey: String?, val amount: String, val deletedAt: Long)
+/** One deleted thing: a purchase or a subscription. Its amount is written out on screen (so it follows the Currency setting). */
+data class Trashed(val id: String, val subscription: Boolean, val name: String, val brandKey: String?, val amountCents: Long, val suffix: String, val deletedAt: Long)
 
 class RecentlyDeletedViewModel(private val c: AppContainer) : ViewModel() {
     val items: StateFlow<List<Trashed>?> = combine(c.repository.deletedPurchases, c.repository.deletedSubscriptions) { ps, ss ->
-        (ps.map { Trashed(it.id, false, it.merchant, it.brandKey, Money.format(it.amountCents), it.deletedAt ?: 0) } +
-            ss.map { Trashed(it.id, true, it.name, it.brandKey, Money.format(it.amountCents) + it.cycle.shortSuffix, it.deletedAt ?: 0) })
+        (ps.map { Trashed(it.id, false, it.merchant, it.brandKey, it.amountCents, "", it.deletedAt ?: 0) } +
+            ss.map { Trashed(it.id, true, it.name, it.brandKey, it.amountCents, it.cycle.shortSuffix, it.deletedAt ?: 0) })
             .sortedByDescending { it.deletedAt }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun restore(t: Trashed) = viewModelScope.launch {
+    fun restore(t: Trashed) = viewModelScope.launch(c.failures) {
         if (t.subscription) c.repository.restoreFromTrash(emptyList(), listOf(t.id)) else c.repository.restoreFromTrash(listOf(t.id), emptyList())
         Notices.show("Restored ${t.name}", done = true)
     }
@@ -94,7 +95,7 @@ fun RecentlyDeletedScreen(onBack: () -> Unit, vm: RecentlyDeletedViewModel = vie
                 com.jlees.mibudget.ui.common.MiListRow(
                     title = t.name,
                     lead = androidx.compose.ui.text.AnnotatedString("$daysLeft day${if (daysLeft == 1L) "" else "s"} left"),
-                    details = androidx.compose.ui.text.AnnotatedString("${if (t.subscription) "Subscription" else "Purchase"} · ${t.amount}"),
+                    details = androidx.compose.ui.text.AnnotatedString("${if (t.subscription) "Subscription" else "Purchase"} · ${Money.format(t.amountCents)}${t.suffix}"),
                     leading = { ItemIcon(t.brandKey, t.name, null) },
                     modifier = Modifier.animateItem(),
                     onClick = { vm.restore(t) }, onClickLabel = "Restore",
@@ -127,7 +128,7 @@ fun RecentlyDeletedScreen(onBack: () -> Unit, vm: RecentlyDeletedViewModel = vie
             onDismissRequest = { confirmOne = null },
             title = { Text("Delete ${t.name} Forever?") },
             text = { Text("This can't be undone.") },
-            confirmButton = { TextButton(onClick = { confirmOne = null; vm.deleteForever(t) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            confirmButton = { TextButton(onClick = { confirmOne = null; vm.deleteForever(t) }) { Text("Delete Forever", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmOne = null }) { Text("Cancel") } },
         )
     }

@@ -52,7 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 /** Between a form's fields. */
 val FormGap: Dp = 15.dp
@@ -63,7 +63,7 @@ val FormGap: Dp = 15.dp
  */
 @Composable
 fun fieldShape(): androidx.compose.ui.graphics.Shape =
-    if (LocalInGroup.current) RoundedCornerShape(4.dp) else RoundedCornerShape(LocalMi.current.radius.dp)
+    if (LocalInGroup.current) RoundedCornerShape(4.dp) else RoundedCornerShape(LocalUi.current.radius.dp)
 
 /** What chips and fields are filled with: surfaceContainerHighest, or a step darker on a row of that colour ([FormRow]). */
 val LocalFieldColor = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }
@@ -78,7 +78,7 @@ val LocalInGroup = androidx.compose.runtime.staticCompositionLocalOf { false }
  */
 @Composable
 fun FormGroup(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val r = maxOf(LocalMi.current.radius, 4).dp
+    val r = maxOf(LocalUi.current.radius, 4).dp
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(r)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalInGroup provides true) { content() }
     }
@@ -227,7 +227,7 @@ fun FormBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val (bg, ink) = if (warning) cs.errorContainer to cs.onErrorContainer else cs.primaryContainer to cs.onPrimaryContainer
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(maxOf(LocalMi.current.radius, 12).dp)).background(bg).padding(16.dp)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(maxOf(LocalUi.current.radius, 12).dp)).background(bg).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(28.dp), tint = ink)
             Spacer(Modifier.width(14.dp))
@@ -255,7 +255,7 @@ fun MiCard(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(LocalMi.current.radius.dp)).background(color).then(
+        modifier.clip(RoundedCornerShape(LocalUi.current.radius.dp)).background(color).then(
             if (onClick != null) Modifier.combinedClickable(onClick = onClick, onClickLabel = onClickLabel, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel)
             else Modifier,
         ),

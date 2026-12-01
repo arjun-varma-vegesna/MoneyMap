@@ -168,7 +168,7 @@ fun BarSheetHost(sheets: BarSheets, morphContent: @Composable () -> Unit, conten
     val scrim = MaterialTheme.colorScheme.scrim
     Box(Modifier.fillMaxSize().zIndex(50f).onSizeChanged { size = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - sheets.slide.value).coerceIn(0f, 1f) }.background(scrim.copy(alpha = 0.32f))
-            .clickable(MutableInteractionSource(), null) { sheets.close() })
+            .clickable(interactionSource = null, indication = null) { sheets.close() })
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 val s = sheets.slide.value

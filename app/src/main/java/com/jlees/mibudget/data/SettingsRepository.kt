@@ -18,7 +18,11 @@ import java.io.File
  * The settings, saved as JSON (filesDir/settings.json). Loaded once off the main thread; every change goes through
  * [update] and is written whole (to a temporary file first, so a crash mid-write can't damage it).
  */
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    /** A change couldn't be written (the phone is out of space, say): it still applies until mi. Budget closes. */
+    private val onSaveFailed: () -> Unit = {},
+) {
     private val file = File(context.filesDir, "settings.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
     private val state = MutableStateFlow<AppSettings?>(null)
@@ -35,7 +39,9 @@ class SettingsRepository(context: Context) {
                     keptAside = true
                 }
                 .getOrNull()
-            state.compareAndSet(null, (loaded ?: AppSettings()).sanitized().migrated())
+            val first = (loaded ?: AppSettings()).sanitized().migrated()
+            com.jlees.mibudget.domain.Money.currencyCode = first.currency // before anything shows an amount
+            state.compareAndSet(null, first)
         }
     }
 
@@ -50,8 +56,11 @@ class SettingsRepository(context: Context) {
 
     suspend fun update(transform: (AppSettings) -> AppSettings) = lock.withLock {
         val next = transform(current())
+        com.jlees.mibudget.domain.Money.currencyCode = next.currency
         state.value = next
-        withContext(Dispatchers.IO) { writeAtomically(file, json.encodeToString(AppSettings.serializer(), next)) }
+        // A failed save never crashes whoever changed a setting (a toggle, a search, the reminder job): it says so instead
+        withContext(Dispatchers.IO) { runCatching { writeAtomically(file, json.encodeToString(AppSettings.serializer(), next)) } }
+            .onFailure { onSaveFailed() }
     }
 
     suspend fun sentReminders(): Set<String> = current().sentReminders

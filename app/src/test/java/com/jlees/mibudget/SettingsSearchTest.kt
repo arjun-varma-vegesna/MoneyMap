@@ -1,6 +1,7 @@
 package com.jlees.mibudget
 
-import com.jlees.mibudget.ui.common.Sym
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import com.jlees.mibudget.ui.settings.SettingsHeading
 import com.jlees.mibudget.ui.settings.SettingsRow
 import com.jlees.mibudget.ui.settings.SettingsSection
@@ -11,14 +12,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsSearchTest {
-    private val look = SettingsSection("look", "Look & Feel", Sym.Palette, "", listOf(
+    /** Sections need an icon; search never looks at it, and symbols load from the app's resources, absent here. */
+    private val icon = ImageVector.Builder("blank", 24.dp, 24.dp, 24f, 24f).build()
+    private val look = SettingsSection("look", "Look & Feel", icon, "", listOf(
         SettingsHeading("Colors"),
         SettingsRow("Theme", "light dark") {},
         SettingsRow("Pure Black", "oled amoled") {},
         SettingsHeading("Layout"),
         SettingsRow("Corners", "radius") {},
     ))
-    private val data = SettingsSection("data", "Backup & Reset", Sym.Save, "", listOf(SettingsRow("Export Settings", "backup") {}))
+    private val data = SettingsSection("data", "Backup & Reset", icon, "", listOf(SettingsRow("Export Settings", "backup") {}))
 
     @Test fun findsByTitleKeywordOrHeading() {
         assertEquals(listOf("Pure Black"), searchSettings(listOf(look, data), "amoled").single().second.map { it.row.label })

@@ -41,7 +41,7 @@ const GUIDE: SearchResult[] = [
   { title: "Categories", type: "User Guide", href: "/user#budgets", excerpt: "Nested folders, as deep as you like." },
   { title: "Payment Methods", type: "User Guide", href: "/user#payment-methods", excerpt: "Cards, banks and wallets with their logos." },
   { title: "Check Splitter", type: "User Guide", href: "/user#check-splitter", excerpt: "Scan a bill and split it evenly, by amount or by item, with the tip." },
-  { title: "Tip Calculator", type: "User Guide", href: "/user#tip-calculator", excerpt: "A percent slider with linked percent and dollar boxes." },
+  { title: "Tip Calculator", type: "User Guide", href: "/user#tip-calculator", excerpt: "A percent slider with linked percent and amount boxes." },
   { title: "Currency Converter", type: "User Guide", href: "/user#currency-converter", excerpt: "About 160 currencies, fully offline." },
   { title: "This Month Widget", type: "User Guide", href: "/user#widget", excerpt: "Spent so far, budget left and the next renewal on your home screen." },
   { title: "Recently Deleted", type: "User Guide", href: "/user#recently-deleted", excerpt: "Deleted purchases and subscriptions wait 30 days." },

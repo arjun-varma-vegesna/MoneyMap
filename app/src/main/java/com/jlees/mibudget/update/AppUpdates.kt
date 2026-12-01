@@ -58,7 +58,7 @@ class AppUpdates(private val c: AppContainer) {
 
     /** Settings › About › Check for Updates: says so when there's nothing new. */
     fun checkNow() = c.appScope.launch {
-        if (BuildConfig.DEBUG) { message = "Development Build" to "mi. dev is a separate app for development and doesn't update from GitHub releases."; return@launch }
+        if (BuildConfig.DEBUG) { message = "Development Build" to "mi. Budget dev is a separate app for development and doesn't update from GitHub releases."; return@launch }
         Updates.check(current)
             .onSuccess { r -> if (r != null) offer = r else message = "Up to Date" to "mi. Budget $current is the latest version." }
             .onFailure { message = "Couldn't Check for Updates" to "GitHub couldn't be reached. Check your connection and try again." }
@@ -95,7 +95,7 @@ fun UpdateDialogs(u: AppUpdates) {
     }
     u.message?.let { (title, text) ->
         ModalFrame({ u.message = null }) {
-            DialogCard(title, actions = { DialogAction("Close") { u.message = null } }) { Text(text) }
+            DialogCard(title, actions = { DialogAction("Done") { u.message = null } }) { Text(text) }
         }
     }
     u.notes?.let { n ->

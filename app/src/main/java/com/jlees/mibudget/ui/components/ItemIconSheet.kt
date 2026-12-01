@@ -180,9 +180,7 @@ fun ItemIconSheet(
             }
             if (catalog.withIcons.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    // Build instructions only make sense to whoever is building the app.
-                    if (com.jlees.mibudget.BuildConfig.DEBUG) "No logos are bundled in this build yet. On your computer, run ./gradlew :app:fetchBrandIcons and rebuild."
-                    else "No logos available in this version. You can still use a few letters or a photo.",
+                    "No logos available in this version. You can still use a few letters or a photo.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 16.dp),

@@ -1,6 +1,6 @@
 package com.jlees.mibudget.ui.theme
 
-import android.content.Context
+import com.jlees.mibudget.R
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -8,37 +8,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
-/** Google Sans Flex, bundled in the APK (assets/fonts, SIL Open Font License) so it works offline. */
+/** Google Sans Flex, bundled in the APK (res/font, SIL Open Font License: licenses/GoogleSansFlex-OFL.txt) so it works offline. */
 object AppFonts {
-    const val GOOGLE_SANS_FLEX_ASSET = "fonts/GoogleSansFlex.ttf"
+    /** One variable font file; each weight sets its own weight and roundness (ROND: 0 regular, 100 rounded) axes. */
+    private fun family(rounded: Boolean) = FontFamily(
+        listOf(300, 400, 500, 600, 700, 800).map { w ->
+            Font(
+                R.font.google_sans_flex, FontWeight(w),
+                variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.Setting("ROND", if (rounded) 100f else 0f)),
+            )
+        },
+    )
 
-    /** Google Sans Flex's roundness axis: 0 = regular corners, 100 = fully rounded terminals. */
-    private const val ROUNDNESS_AXIS = "ROND"
+    private val standard = family(rounded = false)
+    private val roundedFamily = family(rounded = true)
 
-    private val families = HashMap<Boolean, FontFamily>()
-
-    /** The variable font at every weight the app uses (regular or rounded). */
-    fun googleSansFlex(context: Context, rounded: Boolean = false): FontFamily {
-        synchronized(families) {
-            return families.getOrPut(rounded) {
-                val assets = context.applicationContext.assets
-                FontFamily(
-                    listOf(300, 400, 500, 600, 700, 800).map { w ->
-                        // Variable font: one file; weight and roundness axes are set per entry.
-                        Font(
-                            GOOGLE_SANS_FLEX_ASSET,
-                            assets,
-                            weight = FontWeight(w),
-                            variationSettings = FontVariation.Settings(
-                                FontVariation.weight(w),
-                                FontVariation.Setting(ROUNDNESS_AXIS, if (rounded) 100f else 0f),
-                            ),
-                        )
-                    }
-                )
-            }
-        }
-    }
+    /** The font at every weight the app uses, regular or rounded. */
+    fun googleSansFlex(rounded: Boolean = false): FontFamily = if (rounded) roundedFamily else standard
 }
 
 /** Applies [family] to every style in the type scale (null = keep the system font). */

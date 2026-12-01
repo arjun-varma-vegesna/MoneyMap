@@ -28,7 +28,6 @@ import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.ui.common.Sym
 import com.jlees.mibudget.ui.common.MiListRow
 import com.jlees.mibudget.ui.components.ItemIcon
-import com.jlees.mibudget.ui.theme.AppColors
 
 /**
  * One purchase in a list, the same everywhere it appears (the start screen, a category, the calendar): a mi. list row.
@@ -49,7 +48,7 @@ fun PurchaseListItem(
     gap: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val refundInk = AppColors.refund
+    val refundInk = cs.primary
     MiListRow(
         title = p.merchant,
         // the amount first ("+" in the refund colour for a scanned return; crossed out with what still counts when refunded)

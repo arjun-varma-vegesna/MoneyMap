@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.height
 import java.io.File
 
@@ -65,7 +64,7 @@ fun ReceiptSection(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (file == null) com.jlees.mibudget.ui.common.RowIcon(Sym.AddPhotoAlternate)
-        else AsyncImage(model = file, contentDescription = "Receipt", contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+        else LocalPicture(file, "Receipt", maxPx = 160, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text("Receipt (optional)", color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
             Text(if (file == null) "Attach a receipt or screenshot" else "Receipt attached", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -80,9 +79,8 @@ fun ReceiptSection(
 @Composable
 fun ReceiptPreview(file: File, modifier: Modifier = Modifier) {
     var viewing by remember { mutableStateOf(false) }
-    AsyncImage(
-        model = file,
-        contentDescription = "Receipt — tap to view",
+    LocalPicture(
+        file, "Receipt — tap to view", maxPx = 1080,
         contentScale = ContentScale.Crop,
         modifier = modifier
             .fillMaxWidth()
@@ -96,8 +94,9 @@ fun ReceiptPreview(file: File, modifier: Modifier = Modifier) {
 @Composable
 private fun ReceiptViewer(file: File, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.jlees.mibudget.ui.common.FollowStatusBar()
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            AsyncImage(model = file, contentDescription = "Receipt", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            LocalPicture(file, "Receipt", maxPx = 2048, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             FilledTonalIconButton(
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),

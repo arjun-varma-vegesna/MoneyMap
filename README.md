@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/public/icon.svg" width="96" alt="mi. Budget icon: a green wallet whose snap is mi.'s dot" /></p>
+<p align="center"><img src="docs/public/icon.png" width="96" alt="mi. Budget icon: a green wallet whose snap is mi.'s dot" /></p>
 
 <h1 align="center">mi. Budget</h1>
 
@@ -31,6 +31,7 @@
 - **Scanning on the phone**: receipts, banking screenshots and pump screens, read on-device, with Gemini Nano on phones that have it.
 - **Subscriptions and trials**: monthly and yearly totals, renewal reminders, payments that log themselves, and a warning before a free trial starts charging.
 - **Budgets and categories** you can nest as deep as you like, with weekly to yearly budgets that roll up.
+- **Your currency**: US dollars or any of 20 common currencies, written the way your phone writes them.
 - **Refunds**, in full or in part: only what you kept counts. Swipe a purchase right to refund it or left to delete it, with Undo for both.
 - **Nothing is lost**: deleting shows Undo, and deleted purchases and subscriptions wait in Recently Deleted for 30 days.
 - **Tools**: check splitter, tip calculator, an offline currency converter, and a This Month widget.

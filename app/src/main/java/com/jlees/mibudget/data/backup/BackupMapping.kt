@@ -22,6 +22,17 @@ import com.jlees.mibudget.domain.BudgetPeriod
 import com.jlees.mibudget.domain.CycleUnit
 import com.jlees.mibudget.scan.ScanEngine
 
+/**
+ * A file name from a backup, or null when it isn't a plain name: a backup is a file from anywhere, and a name like
+ * "../../databases/mi-budget.db" would later make deleting the item delete (or backing up copy) one of the app's own files.
+ */
+internal fun plainName(name: String?): String? =
+    name?.takeIf { it.isNotBlank() && it != "." && it != ".." && java.io.File(it).name == it }
+
+/** An icon setting from a backup: a picture's ("image:<file>") only with a plain file name, else none. */
+internal fun safeIcon(key: String?): String? =
+    if (key?.startsWith("image:") == true) plainName(key.removePrefix("image:"))?.let { "image:$it" } else key
+
 private fun colorToHex(c: Int) = "#%08X".format(c)
 
 private fun hexToColor(s: String, fallback: Int): Int =
@@ -46,7 +57,7 @@ fun PurchaseEntity.toDto() = PurchaseDto(
 fun PaymentMethodEntity.toDto() = PaymentMethodDto(id, name, icon, last4, sortOrder, archived, createdAt)
 
 fun PaymentMethodDto.toEntity() = PaymentMethodEntity(
-    id = id, name = name, icon = icon, last4 = last4, sortOrder = sortOrder, archived = archived, createdAt = createdAt,
+    id = id, name = name, icon = safeIcon(icon) ?: "generic:card", last4 = last4, sortOrder = sortOrder, archived = archived, createdAt = createdAt,
 )
 
 /** Null when the backup's date can't be read (damaged or hand-edited file). */
@@ -54,7 +65,7 @@ fun PurchaseDto.toEntity(): PurchaseEntity? {
     val day = isoDate(date) ?: return null
     return PurchaseEntity(
         id = id, merchant = merchant, amountCents = amountCents, date = day,
-        categoryId = categoryId, note = note, paymentMethod = paymentMethod, brandKey = brandKey, receiptFile = receiptFile,
+        categoryId = categoryId, note = note, paymentMethod = paymentMethod, brandKey = safeIcon(brandKey), receiptFile = plainName(receiptFile),
         source = enumOr(source, PurchaseSource.IMPORT), subscriptionId = subscriptionId, createdAt = createdAt, updatedAt = updatedAt,
         // a refund can't be more than what was paid (a hand-edited or damaged file)
         refundedCents = if (kotlin.math.abs(refundedCents) <= kotlin.math.abs(amountCents)) refundedCents else 0,
@@ -87,8 +98,8 @@ fun SubscriptionDto.toEntity(): SubscriptionEntity? {
     return SubscriptionEntity(
         id = id, name = name, amountCents = amountCents, cycleUnit = enumOr(cycleUnit, CycleUnit.MONTH),
         cycleCount = cycleCount.coerceAtLeast(1), anchorDate = anchor, nextDueDate = isoDate(nextDueDate) ?: anchor,
-        categoryId = categoryId, brandKey = brandKey, status = enumOr(status, SubscriptionStatus.ACTIVE), autoLog = autoLog,
-        trialEndDate = isoDate(trialEndDate), paymentMethod = paymentMethod, note = note, receiptFile = receiptFile,
+        categoryId = categoryId, brandKey = safeIcon(brandKey), status = enumOr(status, SubscriptionStatus.ACTIVE), autoLog = autoLog,
+        trialEndDate = isoDate(trialEndDate), paymentMethod = paymentMethod, note = note, receiptFile = plainName(receiptFile),
         createdAt = createdAt, updatedAt = updatedAt, reminderDays = reminderDays,
         listPriceCents = listPriceCents, taxRatePercent = taxRatePercent, endDate = isoDate(endDate),
         feesCents = feesCents ?: listPriceCents?.let { amountCents - it },

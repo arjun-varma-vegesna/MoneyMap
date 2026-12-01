@@ -1,5 +1,5 @@
 // The main bar: the standard bottom bar of every mi. app (mi. Browser's tab switcher bar). A centre Pill (a capsule in
-// surfaceContainerHigh, 6dp shadow) holding a big + (56dp, primary) between two 52dp buttons, and, where the app needs
+// surfaceContainerHigh, 6dp shadow) holding a big + (56dp, the accent as picked: UiConfig.mainAction) between two 52dp buttons, and, where the app needs
 // them, one more 52dp button outside the Pill at each side of the screen. Swiping the Pill opens the edge buttons'
 // pages (right: the left one's, from the left; left: the right one's) and the Pill button's page (up, from the bottom),
 // following the finger; holding it searches. The Pill itself never moves, and never hides.
@@ -92,8 +92,8 @@ fun BoxScope.MainBar(
             contentAlignment = Alignment.Center,
         ) {
             // the edge buttons: straight on the background, at the far sides
-            leftEdge?.let { EdgeButton(it, Modifier.align(Alignment.CenterStart)) }
-            rightEdge?.let { EdgeButton(it, Modifier.align(Alignment.CenterEnd)) }
+            leftEdge?.let { BarIconButton(it, Modifier.align(Alignment.CenterStart), 26.dp) }
+            rightEdge?.let { BarIconButton(it, Modifier.align(Alignment.CenterEnd), 26.dp) }
             Surface(
                 // a capsule whatever the Corners setting (mi-brand §3 "The main bar"); the + inside follows Corners
                 shape = CircleShape, color = cs.surfaceContainerHigh, shadowElevation = 6.dp,
@@ -149,15 +149,15 @@ fun BoxScope.MainBar(
                     ),
             ) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton(left, Modifier.padding(horizontal = 4.dp))
+                    BarIconButton(left, Modifier.padding(horizontal = 4.dp))
                     val press = remember { MutableInteractionSource() }
                     FilledIconButton(
                         onClick = plus.onClick, modifier = Modifier.size(56.dp).pressScale(press).onGloballyPositioned { onPlusBounds(it.boundsInWindow()) }, interactionSource = press,
-                        shape = RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalMi.current.radius.dp), // follows the Corners setting
-                        // the accent at full strength, the same in every accent (MiUi.accent)
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = com.jlees.mibudget.ui.theme.LocalMi.current.accent, contentColor = com.jlees.mibudget.ui.theme.LocalMi.current.onAccent),
+                        shape = RoundedCornerShape(com.jlees.mibudget.ui.theme.LocalUi.current.radius.dp), // follows the Corners setting
+                        // the accent at full strength, the same in every accent (UiConfig.mainAction)
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = com.jlees.mibudget.ui.theme.LocalUi.current.mainAction, contentColor = com.jlees.mibudget.ui.theme.LocalUi.current.onMainAction),
                     ) { Icon(plus.icon, plus.label, Modifier.size(30.dp)) }
-                    PillButton(right, Modifier.padding(horizontal = 4.dp).onGloballyPositioned { onRightBounds(it.boundsInWindow()) })
+                    BarIconButton(right, Modifier.padding(horizontal = 4.dp).onGloballyPositioned { onRightBounds(it.boundsInWindow()) })
                 }
             }
         }
@@ -170,25 +170,18 @@ fun MainBarPillLook(plus: ImageVector, left: ImageVector, right: ImageVector) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.padding(horizontal = 4.dp).size(52.dp), contentAlignment = Alignment.Center) { Icon(left, null, Modifier.size(24.dp), tint = cs.onSurface) }
-        val mi = com.jlees.mibudget.ui.theme.LocalMi.current
-        Surface(Modifier.size(56.dp), shape = RoundedCornerShape(mi.radius.dp), color = mi.accent) { Box(contentAlignment = Alignment.Center) { Icon(plus, null, Modifier.size(30.dp), tint = mi.onAccent) } }
+        val mi = com.jlees.mibudget.ui.theme.LocalUi.current
+        Surface(Modifier.size(56.dp), shape = RoundedCornerShape(mi.radius.dp), color = mi.mainAction) { Box(contentAlignment = Alignment.Center) { Icon(plus, null, Modifier.size(30.dp), tint = mi.onMainAction) } }
         Box(Modifier.padding(horizontal = 4.dp).size(52.dp), contentAlignment = Alignment.Center) { Icon(right, null, Modifier.size(24.dp), tint = cs.onSurface) }
     }
 }
 
+/** A bar button: 24dp icons in the Pill, 26dp at the screen's edges. */
 @Composable
-private fun PillButton(b: BarButton, modifier: Modifier) {
+private fun BarIconButton(b: BarButton, modifier: Modifier, iconSize: androidx.compose.ui.unit.Dp = 24.dp) {
     val press = remember { MutableInteractionSource() }
     IconButton(onClick = b.onClick, modifier = modifier.size(52.dp).pressScale(press), interactionSource = press) {
-        Icon(b.icon, b.label, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
-private fun EdgeButton(b: BarButton, modifier: Modifier) {
-    val press = remember { MutableInteractionSource() }
-    IconButton(onClick = b.onClick, modifier = modifier.size(52.dp).pressScale(press), interactionSource = press) {
-        Icon(b.icon, b.label, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Icon(b.icon, b.label, Modifier.size(iconSize), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 

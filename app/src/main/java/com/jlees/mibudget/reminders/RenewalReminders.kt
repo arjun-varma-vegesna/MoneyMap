@@ -173,8 +173,11 @@ class RenewalReminderJob : android.app.job.JobService() {
 
     override fun onStartJob(params: android.app.job.JobParameters): Boolean {
         work = (application as MiApp).container.appScope.launch {
-            // a failure today mustn't stop tomorrow's run from being booked
-            runCatching { RenewalReminders.runCheck(applicationContext) }
+            // a failure today mustn't stop tomorrow's run from being booked; but stopped by Android (onStopJob), it stops
+            // here: Android retries the day's check itself, and booking tomorrow's would replace that retry
+            try { RenewalReminders.runCheck(applicationContext) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { }
             jobFinished(params, false)
             if (RenewalReminders.isDaily(params.jobId)) RenewalReminders.scheduleNextDaily(applicationContext)
         }

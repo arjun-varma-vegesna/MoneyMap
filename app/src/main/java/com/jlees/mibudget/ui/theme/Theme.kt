@@ -3,7 +3,6 @@ package com.jlees.mibudget.ui.theme
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -30,22 +29,31 @@ import androidx.core.graphics.ColorUtils
 import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.ThemeMode
 
-/** What the mi. pieces need beyond the colour scheme: the Corners setting and whether it's dark / Pure Black. */
+/**
+ * The family's UiConfig (as mi-notes'): the colour scheme and what the mi. pieces need beyond it: the Corners setting,
+ * dark / Pure Black, spacing, list style, font size, and the accent exactly as picked.
+ */
 @androidx.compose.runtime.Immutable
-data class MiUi(
+data class UiConfig(
+    val cs: ColorScheme = androidx.compose.material3.darkColorScheme(),
     val radius: Int = 28, val isDark: Boolean = true, val pureBlack: Boolean = false,
     val padding: com.jlees.mibudget.data.Spacing = com.jlees.mibudget.data.Spacing.NORMAL,
     val listStyle: com.jlees.mibudget.data.ListStyle = com.jlees.mibudget.data.ListStyle.TABLE,
     val fontScale: Float = 1f,
-    /**
-     * The accent itself, at full strength (the seed: #FF3B30 for Red, #34C759 for Green): only the + buttons wear it
-     * (the main bar's, and each sheet's add button), so they're equally vivid in every accent. The
-     * scheme's primary isn't: the Vibrant palette makes green's very bright and red's a muted pink. Adaptive uses primary.
-     */
-    val accent: Color = Color(0xFF34C759),
-    /** Black or white on [accent], whichever reads better. */
-    val onAccent: Color = Color(0xFF0D0D0F),
+    /** The accent exactly as picked (#34C759 for Green), or null for Adaptive: only the main action wears it, see [mainAction]. */
+    val vivid: Color? = Color(0xFF34C759),
 ) {
+    /**
+     * The + buttons' fill (the main bar's, and each sheet's add button): the accent at full strength, equally vivid in
+     * every accent. The scheme's primary isn't: the Vibrant palette makes green's very bright and red's a muted pink.
+     */
+    val mainAction: Color get() = vivid ?: cs.primary
+    /** What sits on [mainAction]: black or white, whichever reads better (onPrimary for Adaptive). */
+    val onMainAction: Color get() = when {
+        vivid == null -> cs.onPrimary
+        ColorUtils.calculateContrast(Color.Black.toArgb(), vivid.toArgb()) >= ColorUtils.calculateContrast(Color.White.toArgb(), vivid.toArgb()) -> Color(0xFF0D0D0F)
+        else -> Color.White
+    }
     /** The Pill's bar: a step up from the page; in light mode with a little of the accent mixed in. */
     val ColorScheme.pillBar: Color get() = if (isDark) surfaceContainerHigh else androidx.compose.ui.graphics.lerp(surfaceContainerHighest, primaryContainer, 0.45f)
     /** The start screen: `surface`, with 15% of the accent's container in light mode so it isn't colourless. */
@@ -54,7 +62,7 @@ data class MiUi(
     val ColorScheme.pillField: Color get() = if (isDark) surfaceContainerHighest else androidx.compose.ui.graphics.lerp(surfaceDim, primaryContainer, 0.4f)
 }
 
-val LocalMi = androidx.compose.runtime.staticCompositionLocalOf { MiUi() }
+val LocalUi = androidx.compose.runtime.staticCompositionLocalOf { UiConfig() }
 
 private fun shapesFor(radius: Int) = Shapes(
     extraSmall = RoundedCornerShape((radius * 0.3f).dp),
@@ -117,17 +125,18 @@ fun MiTheme(settings: AppSettings, content: @Composable () -> Unit) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else seeded
     // As mi. Browser: the scheme itself is left alone in light mode; only the start screen takes the accent tint
-    // (MiUi.homeBackground), so M3 components that draw with `surface` keep their own colour.
+    // (UiConfig.homeBackground), so M3 components that draw with `surface` keep their own colour.
     val scheme = if (dark && settings.pureBlack) remember(baseScheme) { baseScheme.pureBlack() } else baseScheme
 
     val typography = remember(settings.font) {
-        AppTypography.withFontFamily(if (settings.font == AppFont.SYSTEM) null else AppFonts.googleSansFlex(context, rounded = settings.font == AppFont.ROUNDED))
+        AppTypography.withFontFamily(if (settings.font == AppFont.SYSTEM) null else AppFonts.googleSansFlex(rounded = settings.font == AppFont.ROUNDED))
     }
     val shapes = remember(settings.cornerRadius) { shapesFor(settings.cornerRadius) }
-    val accent = if (settings.accentColor == com.jlees.mibudget.data.DYNAMIC_ACCENT) scheme.primary else Color(com.jlees.mibudget.data.hexColor(settings.accentColor))
-    val onAccent = if (settings.accentColor == com.jlees.mibudget.data.DYNAMIC_ACCENT) scheme.onPrimary
-        else if (ColorUtils.calculateContrast(Color.Black.toArgb(), accent.toArgb()) >= ColorUtils.calculateContrast(Color.White.toArgb(), accent.toArgb())) Color(0xFF0D0D0F) else Color.White
-    val mi = MiUi(settings.cornerRadius, dark, dark && settings.pureBlack, settings.uiPadding, settings.listStyle, settings.fontScale, accent, onAccent)
+    val ui = UiConfig(
+        cs = scheme, radius = settings.cornerRadius, isDark = dark, pureBlack = dark && settings.pureBlack,
+        padding = settings.uiPadding, listStyle = settings.listStyle, fontScale = settings.fontScale,
+        vivid = if (settings.accentColor == com.jlees.mibudget.data.DYNAMIC_ACCENT) null else Color(com.jlees.mibudget.data.hexColor(settings.accentColor)),
+    )
 
     MaterialExpressiveTheme(
         colorScheme = scheme,
@@ -135,7 +144,7 @@ fun MiTheme(settings: AppSettings, content: @Composable () -> Unit) {
         shapes = shapes,
         typography = typography,
     ) {
-        CompositionLocalProvider(LocalMi provides mi) {
+        CompositionLocalProvider(LocalUi provides ui) {
             // Look & Feel › Font Size multiplies every sp size (on top of the phone's own font scale). At 100% the
             // phone's own Density is passed on unchanged, so Android 14's non-linear font scaling keeps working; other
             // sizes are capped at 2×. Always the same provider either way: switching between "provide" and "don't" would
@@ -161,27 +170,6 @@ private fun ColorScheme.pureBlack(): ColorScheme {
         surfaceContainerLow = Color.Black, surfaceContainer = step(0x12), surfaceContainerHigh = step(0x1C),
         surfaceContainerHighest = step(0x26), surfaceBright = step(0x2E), inverseOnSurface = Color.Black,
     )
-}
-
-/**
- * Colours with a meaning, picked for readable contrast (at least 4.5:1 on the app's surfaces) in
- * both light and dark themes. Use these instead of hard-coded greens/ambers so every screen agrees.
- */
-object AppColors {
-    private val dark: Boolean
-        @Composable get() = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-
-    /** Money coming back (refunds, returns). */
-    val refund: Color
-        @Composable get() = if (dark) Color(0xFF8BD69A) else Color(0xFF1B6E2B)
-
-    /** "Careful": a budget ahead of pace, a trial about to charge. Text-safe amber. */
-    val warning: Color
-        @Composable get() = if (dark) Color(0xFFFFC870) else Color(0xFF8A4F00)
-
-    /** Amber for bars and dots (not text), where a brighter colour reads better. */
-    val warningGraphic: Color
-        @Composable get() = if (dark) Color(0xFFFFB74D) else Color(0xFFF9A825)
 }
 
 /**

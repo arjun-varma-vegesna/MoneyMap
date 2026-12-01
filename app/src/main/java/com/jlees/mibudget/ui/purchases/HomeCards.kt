@@ -247,9 +247,9 @@ private fun ShortcutEmpty(text: String) {
 private fun shortDue(date: LocalDate, today: LocalDate): String {
     val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
     return when (days) {
-        0L -> "today"
-        1L -> "tmrw"
-        else -> "${days}d"
+        0L -> "Today"
+        1L -> "Tomorrow"
+        else -> "In $days days"
     }
 }
 
@@ -271,7 +271,7 @@ private fun WeekBars(week: List<Pair<LocalDate, Long>>, today: LocalDate, modifi
                     )
                 }
                 Text(
-                    day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
+                    day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                     color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

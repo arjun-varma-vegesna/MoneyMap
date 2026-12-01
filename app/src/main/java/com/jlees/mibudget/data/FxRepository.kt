@@ -29,7 +29,7 @@ class FxRepository(private val context: Context) {
 
     enum class Source { BUILT_IN, PACK }
 
-    data class Rates(val table: FxTable, val source: Source, val fetchedAt: Long?, val bytes: Long)
+    data class Rates(val table: FxTable, val source: Source, val fetchedAt: Long?)
 
     @Volatile private var builtInCache: FxTable? = null
 
@@ -46,10 +46,10 @@ class FxRepository(private val context: Context) {
     suspend fun current(): Rates = withContext(Dispatchers.IO) {
         if (pack.isFile) {
             runCatching { FxTable.parse(pack.readText()) }.getOrNull()?.let {
-                return@withContext Rates(it, Source.PACK, pack.lastModified(), pack.length())
+                return@withContext Rates(it, Source.PACK, pack.lastModified())
             }
         }
-        Rates(builtIn(), Source.BUILT_IN, null, 0)
+        Rates(builtIn(), Source.BUILT_IN, null)
     }
 
     /** Installs or updates the daily-updates pack. Throws with a readable message on failure. */
@@ -61,7 +61,7 @@ class FxRepository(private val context: Context) {
         val table = FxTable.parse(text) ?: throw IllegalStateException("The rate service sent something unexpected")
         writeAtomically(pack, text)
         schedule(context, true)
-        Rates(table, Source.PACK, pack.lastModified(), pack.length())
+        Rates(table, Source.PACK, pack.lastModified())
     }
 
     /** Removes the pack and stops the daily updates; the built-in rates are used again. */

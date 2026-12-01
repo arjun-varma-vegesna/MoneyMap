@@ -239,7 +239,7 @@ fun AppNav(
 
     // ---- motion: sheets slide in from the side (the Library rises from the bottom); closing is quicker than opening
     // sheets slide in from the side on the switcher spring (fast, no long tail); Back slides them out in exit(200)
-    val sideIn: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 900f)) { it } }
+    val sideIn: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(Motion.switching()) { it } }
     // (while a finger drives Back on a split Pill, linearly: the page stays under the finger)
     val sideOut: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         slideOutHorizontally(if (actionPills.seeking) androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.LinearEasing) else Motion.exit(200)) { it }

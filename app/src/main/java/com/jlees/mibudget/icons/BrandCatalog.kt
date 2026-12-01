@@ -134,7 +134,7 @@ class BrandCatalog(context: Context) {
     fun byId(id: String): Brand? = matcher.byId[id]
 
     fun match(name: String): Brand? =
-        matchCache.getOrPut(name) { Optional.ofNullable(matcher.match(name)) }.orElse(null)
+        (matchCache.get(name) ?: Optional.ofNullable(matcher.match(name)).also { matchCache.put(name, it) }).orElse(null)
 
     /** Resolves the brand behind an item's icon setting (see [IconRef]); null for text/picture/none. */
     fun resolve(brandKey: String?, name: String): Brand? = when (val ref = IconRef.parse(brandKey)) {
@@ -143,8 +143,9 @@ class BrandCatalog(context: Context) {
         else -> null
     }
 
-    // Merchant names repeat a lot (every Starbucks visit), so cache the result per name.
-    private val matchCache = ConcurrentHashMap<String, Optional<Brand>>()
+    // Merchant names repeat a lot (every Starbucks visit), so cache the result per name; capped, since every name typed
+    // into the merchant field (each prefix, as it's typed) is matched once
+    private val matchCache = android.util.LruCache<String, Optional<Brand>>(500)
 
     fun hasIcon(brand: Brand): Boolean = iconEntries.containsKey(brand.id)
 

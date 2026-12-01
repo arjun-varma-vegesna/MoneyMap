@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import coil.compose.AsyncImage
 import java.io.File
 
 val LocalBrandCatalog = staticCompositionLocalOf<BrandCatalog> { error("BrandCatalog not provided") }
@@ -46,7 +45,7 @@ val LocalBrandCatalog = staticCompositionLocalOf<BrandCatalog> { error("BrandCat
 fun cookieShape(): Shape = MaterialShapes.Cookie9Sided.toShape()
 
 
-fun contentOn(bg: Color): Color = if (bg.luminance() > 0.6f) Color(0xFF1C1B1F) else Color.White
+fun contentOn(bg: Color): Color = if (bg.luminance() > 0.6f) Color.Black else Color.White
 
 /**
  * Icon for a purchase or subscription, following its icon setting ([IconRef]):
@@ -70,10 +69,10 @@ fun ItemIcon(
     when {
         brand != null -> BrandAvatar(brand, modifier, size)
         parsed is IconRef.Text -> TextBadge(parsed.text, Color(parsed.color), modifier, size)
-        parsed is IconRef.Image -> AsyncImage(
-            model = File(File(context.filesDir, "icons"), parsed.file),
-            contentDescription = contentDescription ?: name,
-            contentScale = ContentScale.Crop,
+        // only the name's last part: it always stays inside the icons folder
+        parsed is IconRef.Image -> LocalPicture(
+            File(File(context.filesDir, "icons"), File(parsed.file).name), contentDescription ?: name,
+            maxPx = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() },
             modifier = modifier.size(size).clip(CircleShape),
         )
         parsed is IconRef.Generic -> SymbolBadge(PaymentGenericIcons.get(parsed.key), modifier, size, contentDescription)

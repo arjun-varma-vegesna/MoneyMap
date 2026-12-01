@@ -14,6 +14,7 @@ import com.jlees.mibudget.data.db.SubscriptionEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
 import com.jlees.mibudget.data.db.SubscriptionStatus
 import com.jlees.mibudget.data.db.cycle
+import com.jlees.mibudget.data.db.spentCents
 import com.jlees.mibudget.domain.BillingCycle
 import com.jlees.mibudget.domain.CategoryTree
 import com.jlees.mibudget.icons.Brand
@@ -61,8 +62,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     /** The subscription as it was when the editor opened (null for a new one). Declared before init. */
     private var original: SubscriptionEntity? = null
     private var originalPeriods: List<SubscriptionPeriodEntity> = emptyList()
-    /** The scan draft this editor started from. */
-    private var draft: ScanDraft? = null
 
     private val _form = MutableStateFlow(SubscriptionForm())
     val form: StateFlow<SubscriptionForm> = _form.asStateFlow()
@@ -70,7 +69,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
 
     val history: StateFlow<PaymentHistory> = c.repository.purchases.map { all ->
         val mine = all.filter { it.subscriptionId != null && it.subscriptionId == route.id }
-        PaymentHistory(mine.size, mine.sumOf { it.amountCents }, mine.take(6))
+        PaymentHistory(mine.size, mine.sumOf { it.spentCents }, mine.take(6)) // what was paid, less refunds
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, PaymentHistory(0, 0, emptyList()))
 
     // ---------------------------------------------------------------- resume
@@ -287,7 +286,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         saveJob = saveNow()
     }
 
-    private fun saveNow() = viewModelScope.launch {
+    private fun saveNow() = viewModelScope.launch(c.failures) {
         val f = _form.value
         if (!f.canSave) return@launch
         // Deleted somewhere else while this was open: saving would bring it back.
@@ -306,7 +305,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     }
 
     /** User answered the "update past payments?" prompt. */
-    fun answerSync(applyToPast: Boolean) = viewModelScope.launch {
+    fun answerSync(applyToPast: Boolean) = viewModelScope.launch(c.failures) {
         val p = _syncPrompt.value ?: return@launch
         _syncPrompt.value = null
         if (applyToPast) {
@@ -345,10 +344,10 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     }
 
     /** Manually record a payment today (e.g. auto-log is off, or a one-off extra charge). */
-    fun logPaymentNow() = viewModelScope.launch {
+    fun logPaymentNow() = viewModelScope.launch(c.failures) {
         val f = _form.value
         val id = f.id ?: return@launch
-        c.repository.savePurchase(
+        val logged = (
             PurchaseEntity(
                 merchant = f.name, amountCents = f.amountCents ?: return@launch, date = LocalDate.now(),
                 categoryId = f.categoryId, brandKey = f.brandKey, paymentMethod = f.paymentMethod, paymentMethodId = f.paymentMethodId,
@@ -356,9 +355,11 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
                 source = PurchaseSource.MANUAL, subscriptionId = id, note = "Logged manually",
             )
         )
+        c.repository.savePurchase(logged)
+        com.jlees.mibudget.ui.common.Notices.undo("Logged a payment") { c.appScope.launch { c.repository.removePurchase(logged.id) } }
     }
 
-    fun delete(onDone: () -> Unit) = viewModelScope.launch {
+    fun delete(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
         val id = _form.value.id ?: return@launch
         // Deleted at once, with Undo (it waits in Recently Deleted too). Payments already logged stay.
         val s = c.repository.subscription(id) ?: return@launch
@@ -385,10 +386,9 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
             } else {
                 // In-memory hand-off from the scan screen, or (if Android closed mi. Budget meanwhile) the
                 // scan saved for "resume".
-                if (route.fromScan) (c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.scan?.let {
+                if (route.fromScan) (c.scanDraft.getAndSet(null) ?: c.pendingAdds.get(ScanKind.SUBSCRIPTION)?.scan?.let {
                     ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
                 })?.let { d ->
-                    draft = d
                     val r = d.result
                     val cycle = r.cycle ?: BillingCycle.MONTHLY
                     val today = LocalDate.now()
@@ -409,11 +409,6 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
                             receiptFile = d.receiptFile,
                             fromScan = r.rawText.isNotBlank(),
                             scanText = r.rawText.ifBlank { null },
-                            categoryId = d.categoryId ?: it.categoryId,
-                            categoryTouched = d.categoryId != null,
-                            paymentMethodId = d.paymentMethodId,
-                            brandKey = d.brandKey,
-                            note = d.note,
                         )
                     }
                     suggest()

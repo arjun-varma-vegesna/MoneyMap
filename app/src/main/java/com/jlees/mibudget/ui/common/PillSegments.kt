@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 /**
  * The Pill's segments: connected buttons that are the whole Pill (nothing behind them), 3 apart, the outer ends as
@@ -60,7 +60,7 @@ import com.jlees.mibudget.ui.theme.LocalMi
 @Composable
 internal fun MorphSegments(segments: List<PillSegment>, w: Float, h: Float, origin: Rect?, m: Float, bar: Color) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val d = LocalDensity.current
     val outer = with(d) { pillRadius(mi.radius).toPx() }
     val inner = with(d) { 6.dp.toPx() }
@@ -81,7 +81,7 @@ internal fun MorphSegments(segments: List<PillSegment>, w: Float, h: Float, orig
             val here = middle.any { it.label == label }
             val a = remember { Animatable(if (first) 1f else 0f) }
             androidx.compose.runtime.LaunchedEffect(here) {
-                a.animateTo(if (here) 1f else 0f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                a.animateTo(if (here) 1f else 0f, Motion.noBounce()) // growing or shrinking, without overshoot
                 if (!here) shown.remove(label)
             }
             a.value

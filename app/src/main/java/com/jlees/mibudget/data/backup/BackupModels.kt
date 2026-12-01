@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
  * Export file format (a .zip):
  *   data.json        — this BackupFile as JSON
  *   receipts/<name>  — receipt / screenshot images referenced by receiptFile
+ *   icons/<name>     — your own pictures used as icons ("image:<name>" on payment methods, purchases, subscriptions)
  *
  * Design notes
  * - Plain, documented JSON so a future iOS/desktop/web version can read it.

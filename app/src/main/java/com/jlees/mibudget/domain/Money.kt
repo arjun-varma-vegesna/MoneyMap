@@ -7,41 +7,61 @@ import java.util.Currency
 import java.util.Locale
 
 /**
- * All money is stored as Long minor units (cents) to avoid floating point drift.
- * Currency is fixed to USD for now, but every formatter goes through here so
- * multi-currency can be added later in one place.
+ * All money is stored as Long minor units (cents) to avoid floating point drift, and every amount is written out here:
+ * in the currency picked in Settings › Budgeting › Currency ([currencyCode], USD unless changed), in the phone's own
+ * way of writing numbers (1,234.50 or 1.234,50; the symbol before or after).
  */
 object Money {
-    var currencyCode: String = "USD"
+    /** The chosen currency (ISO code). Set from the settings as they load and change (SettingsRepository). */
+    @Volatile var currencyCode: String = "USD"
 
-    // NumberFormat is slow to create and not thread-safe: one per thread, rebuilt if the currency changes.
+    // NumberFormat is slow to create and not thread-safe: one per thread, rebuilt if the currency or language changes.
     private val formatters = ThreadLocal<Pair<String, NumberFormat>>()
 
     private fun formatter(): NumberFormat {
-        formatters.get()?.let { (code, f) -> if (code == currencyCode) return f }
-        val f = NumberFormat.getCurrencyInstance(Locale.US).apply { currency = Currency.getInstance(currencyCode) }
-        formatters.set(currencyCode to f)
+        val locale = Locale.getDefault()
+        val key = "$currencyCode/$locale"
+        formatters.get()?.let { (k, f) -> if (k == key) return f }
+        val f = NumberFormat.getCurrencyInstance(locale).apply {
+            currency = runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("USD"))
+            // the currency's own decimals (none for yen): setting the currency doesn't always change them
+            val digits = currency!!.defaultFractionDigits.takeIf { it >= 0 } ?: 2
+            minimumFractionDigits = digits; maximumFractionDigits = digits
+            roundingMode = RoundingMode.HALF_UP // ¥1,234.50 is ¥1,235, as everywhere else here
+        }
+        formatters.set(key to f)
         return f
     }
 
+    /** Digits after the decimal point in the chosen currency (2 for dollars, 0 for yen). */
+    private val fractionDigits: Int get() = formatter().maximumFractionDigits
+
+    /** The chosen currency's symbol, as the phone writes it ("$", "€", "£"). */
+    fun symbol(): String = formatter().currency?.getSymbol(Locale.getDefault()) ?: currencyCode
+
     fun format(cents: Long): String = formatter().format(BigDecimal.valueOf(cents, 2))
 
-    /** "$1.2k" style for chart labels and tight spaces. Rounds to the nearest dollar (or 0.1k / 0.1M). */
+    /** "$1.2k" style for chart labels and tight spaces. Rounds to the nearest whole unit (or 0.1k / 0.1M). */
     fun formatCompact(cents: Long): String {
         val abs = BigDecimal.valueOf(kotlin.math.abs(cents), 2)
         val sign = if (cents < 0) "-" else ""
         return when {
-            abs >= BigDecimal(1_000_000) -> "$sign$" + trim(abs.divide(BigDecimal(1_000_000))) + "M"
-            abs >= BigDecimal(10_000) -> "$sign$" + trim(abs.divide(BigDecimal(1_000))) + "k"
-            abs >= BigDecimal(100) -> format(abs.setScale(0, RoundingMode.HALF_UP).movePointRight(2).toLong() * if (cents < 0) -1 else 1).substringBefore(".")
+            abs >= BigDecimal(1_000_000) -> sign + symbol() + trim(abs.divide(BigDecimal(1_000_000))) + "M"
+            abs >= BigDecimal(10_000) -> sign + symbol() + trim(abs.divide(BigDecimal(1_000))) + "k"
+            abs >= BigDecimal(100) -> (formatter().clone() as NumberFormat).apply { minimumFractionDigits = 0; maximumFractionDigits = 0 }
+                .format(abs.setScale(0, RoundingMode.HALF_UP).let { if (cents < 0) it.negate() else it })
             else -> format(cents)
         }
     }
 
     private fun trim(v: BigDecimal): String = v.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
-    /** Plain editable text for an amount field: 1234.5 -> "1234.50". */
-    fun toInput(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+    /** Plain editable text for an amount field: 1234.5 -> "1234.50" (a whole number in a currency without cents). */
+    fun toInput(cents: Long): String =
+        BigDecimal.valueOf(cents, 2).let { if (fractionDigits == 0) it.setScale(0, RoundingMode.HALF_UP) else it }.toPlainString()
+
+    /** An amount field's placeholder: "0.00" (or "0" without cents). */
+    fun zeroInput(): String = if (fractionDigits == 0) "0" else "0.00"
 
     private val minusSigns = "-−–"
 

@@ -4,5 +4,4 @@
     <color name="widget_text">#FFE1E3DD</color>
     <color name="widget_subtext">#FFC1C9BF</color>
     <color name="widget_accent">#FF8ADA8F</color>
-    <color name="widget_ripple">#1FFFFFFF</color>
 </resources>

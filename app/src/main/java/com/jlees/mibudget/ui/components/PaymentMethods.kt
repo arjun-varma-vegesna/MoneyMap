@@ -153,7 +153,6 @@ fun PaymentMethodEditSheet(
     onDismiss: () -> Unit,
 ) {
     val catalog = LocalBrandCatalog.current
-    val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var last4 by rememberSaveable { mutableStateOf(initial.last4 ?: "") }
     var icon by rememberSaveable { mutableStateOf(initial.icon) }

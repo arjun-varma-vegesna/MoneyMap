@@ -9,6 +9,7 @@ export interface SettingsGroup { title: string; settings: Setting[] }
 export const SETTINGS: SettingsGroup[] = [
   {
     title: "Budgeting", settings: [
+      { title: "Currency", desc: "Shown on every amount, without converting. US dollars unless you pick another." },
       { title: "Week Starts On", desc: "Sunday or Monday: where weeks start in the calendar and in weekly budgets." },
       { title: "Uncategorized Reminder", desc: "A banner on the start screen when purchases need a category." },
       { title: "Payment Methods", desc: "Your cards, bank accounts and wallets: a name, the last 4 digits if you like, and an icon." },
@@ -45,7 +46,6 @@ export const SETTINGS: SettingsGroup[] = [
       { title: "Corners", desc: "Square, Soft or Round." },
       { title: "List Spacing", desc: "Compact, Normal or Airy." },
       { title: "List Style", desc: "Cards or Table, for every list: purchases, subscriptions, budgets, payment methods and Recently Deleted." },
-      { title: "Rows at Once", desc: "Long lists load 10, 25, 50 or 100 rows at a time, and more as you scroll, so they open smoothly." },
       { title: "Status Bar", desc: "Show or hide the system status bar." },
       { title: "Rotate Screen", desc: "Turn mi. Budget sideways with your phone." },
       { title: "Gesture Haptics", desc: "Light taps as gestures cross their thresholds." },

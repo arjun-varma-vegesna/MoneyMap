@@ -35,6 +35,7 @@ class BackupTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private lateinit var db: AppDatabase
     private lateinit var backup: BackupManager
+    private lateinit var settings: SettingsRepository
 
     private val food = CategoryEntity(name = "Food")
     private val coffee = CategoryEntity(name = "Coffee", parentId = food.id)
@@ -48,7 +49,8 @@ class BackupTest {
     @Before fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         val repo = BudgetRepository(db, ReceiptStore(ctx), BrandCatalog(ctx), ReceiptStore(ctx, folder = "icons"))
-        backup = BackupManager(ctx, repo, SettingsRepository(ctx))
+        settings = SettingsRepository(ctx)
+        backup = BackupManager(ctx, repo, settings)
         db.categoryDao().upsertAll(listOf(food, coffee, travel))
         db.paymentMethodDao().upsert(card)
         db.purchaseDao().upsertAll(listOf(latte, train, loose))
@@ -141,6 +143,38 @@ class BackupTest {
         val pets = db.categoryDao().getAll().single { it.name == "Pets" }
         assertEquals(com.jlees.mibudget.domain.BudgetPeriod.MONTHLY, pets.budgetPeriod)
         assertEquals(pets.id, db.purchaseDao().getAll().single { it.merchant == "Vet" }.categoryId)
+    }
+
+    /** A file name in a backup is never a path: "../" can't reach the app's own files (to delete or copy them later). */
+    @Test fun aBackupsFileNamesStayInTheirFolders() = runBlocking {
+        val f = File(ctx.cacheDir, "sly.json")
+        f.writeText(
+            """{"format":"mi-budget-backup","schemaVersion":1,"purchases":[""" +
+                """{"id":"p9","merchant":"Sly","amountCents":100,"date":"2026-05-01","receiptFile":"../../databases/mi-budget.db","brandKey":"image:../settings.json"}],""" +
+                """"paymentMethods":[{"id":"m9","name":"Sly Card","icon":"image:../../x"}]}""",
+        )
+        val loaded = backup.load(Uri.fromFile(f))
+        backup.import(loaded, everything(emptySet()))
+        loaded.release()
+        val p = db.purchaseDao().getAll().single { it.merchant == "Sly" }
+        assertEquals(null, p.receiptFile)
+        assertEquals(null, p.brandKey)
+        assertEquals("generic:card", db.paymentMethodDao().getAll().single { it.name == "Sly Card" }.icon)
+        // and the store itself never resolves a name outside its folder
+        val store = ReceiptStore(ctx)
+        assertEquals(store.dir, store.file("../../databases/mi-budget.db").parentFile)
+    }
+
+    /** A mi. Budget backup's own settings can be brought back (the Restore screen offers them). */
+    @Test fun aBackupsSettingsCanComeBack() = runBlocking {
+        settings.update { it.copy(cornerRadius = 12) }
+        val uri = exportToFile()
+        settings.update { it.copy(cornerRadius = 0) }
+        val loaded = backup.load(uri)
+        assertTrue(com.jlees.mibudget.ui.settings.ImportUiState(backup = loaded).backupHasSettings)
+        backup.import(loaded, everything(loaded.categoryTree.byId.keys).copy(includeSettings = true))
+        loaded.release()
+        assertEquals(12, settings.current().cornerRadius)
     }
 
     @Test fun aBackupWithAnOversizedFileIsRefused() = runBlocking {

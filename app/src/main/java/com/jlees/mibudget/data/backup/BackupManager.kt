@@ -256,7 +256,7 @@ class BackupManager(
                     db.paymentMethodDao().upsert(entity)
                     localMethods += entity
                     methodIdMap[dto.id] = entity.id
-                    if (entity.icon.startsWith("image:")) {
+                    if (entity.icon.startsWith("image:")) { // a plain name by now (PaymentMethodDto.toEntity)
                         val name = entity.icon.removePrefix("image:")
                         val src = File(backup.iconsDir, name)
                         val dst = repository.paymentIcons.file(name)
@@ -396,8 +396,8 @@ class BackupManager(
         )
     }
 
-    private fun copyReceipt(backup: LoadedBackup, name: String?) {
-        if (name == null) return
+    private fun copyReceipt(backup: LoadedBackup, raw: String?) {
+        val name = plainName(raw) ?: return
         val src = File(backup.receiptsDir, name)
         val dst = repository.receipts.file(name)
         if (src.exists() && !dst.exists()) src.copyTo(dst)

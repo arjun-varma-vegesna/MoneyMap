@@ -15,8 +15,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -86,7 +84,7 @@ fun AmountField(
 ) {
     com.jlees.mibudget.ui.common.LabeledField(
         label = label, value = value, onChange = { v -> onValueChange(v.filter { it.isDigit() || it == '.' || it == ',' }) },
-        placeholder = "0.00", prefix = "$", isError = isError, large = large, note = supportingText, modifier = modifier, icon = icon,
+        placeholder = com.jlees.mibudget.domain.Money.zeroInput(), prefix = com.jlees.mibudget.domain.Money.symbol(), isError = isError, large = large, note = supportingText, modifier = modifier, icon = icon,
         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
     )
 }
@@ -101,10 +99,6 @@ fun DateField(
     allowClear: Boolean = false,
 ) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val interaction = remember { MutableInteractionSource() }
-    LaunchedEffect(interaction) {
-        interaction.interactions.collect { if (it is PressInteraction.Release) open = true }
-    }
     com.jlees.mibudget.ui.common.PickerField(label, date?.format(MediumDate) ?: "None", onClick = { open = true }, modifier = modifier,
         leading = {
             if (com.jlees.mibudget.ui.common.LocalInGroup.current) com.jlees.mibudget.ui.common.RowIcon(Sym.CalendarMonth)
@@ -128,7 +122,7 @@ fun DateField(
                     TextButton(onClick = { open = false }) { Text("Cancel") }
                 }
             },
-        ) { DatePicker(state = state) }
+        ) { com.jlees.mibudget.ui.common.FollowStatusBar(); DatePicker(state = state) }
     }
 }
 
@@ -300,18 +294,21 @@ fun colorName(color: Color): String {
 @Composable
 fun IconPicker(selected: String, color: Int, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CategoryIcons.all.forEach { (key, icon) ->
-            val isSel = key == selected
+        CategoryIcons.all.forEach { e ->
+            val isSel = e.key == selected
+            // 48dp to touch; read out by its name, as one of a set of choices
             Box(
                 Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .background(
                         if (isSel) Color(color).copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         CircleShape,
                     )
-                    .clickable { onSelect(key) },
+                    .clip(CircleShape)
+                    .selectable(selected = isSel, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(e.key) }
+                    .semantics { contentDescription = e.label },
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, key, tint = if (isSel) Color(color) else MaterialTheme.colorScheme.onSurfaceVariant) }
+            ) { Icon(e.icon, null, tint = if (isSel) Color(color) else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

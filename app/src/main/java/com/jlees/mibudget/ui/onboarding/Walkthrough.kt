@@ -84,7 +84,7 @@ import com.jlees.mibudget.ui.common.MainBarPillLook
 import com.jlees.mibudget.ui.common.Motion
 import com.jlees.mibudget.ui.common.Sym
 import com.jlees.mibudget.ui.common.panGesture
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -124,7 +124,7 @@ internal enum class Move { HOLD, UP, DOWN, LEFT, RIGHT }
 @Composable
 fun Walkthrough(onDone: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val settings = LocalSettings.current
     val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
@@ -162,7 +162,7 @@ fun Walkthrough(onDone: () -> Unit) {
 
     Box(
         Modifier.fillMaxSize().zIndex(1000f).background(with(mi) { cs.homeBackground })
-            .clickable(MutableInteractionSource(), null) {}, // the real screen stays out of reach until the tour ends
+            .clickable(interactionSource = null, indication = null) {}, // the real screen stays out of reach until the tour ends
     ) {
         // ---- the start screen, as the app lays it out: this month, then its purchases
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {

@@ -116,4 +116,10 @@ class ScanAuditTest {
         assertEquals(listOf("Burger", "Fries"), r.items.map { it.name })
         assertEquals(2, r.items[0].qty)
     }
+
+    @Test fun aLongMisreadNumberIsNoUnitPrice() {
+        // more digits than a Long holds, where a unit price would be: the row stays one item instead of failing the scan
+        assertEquals(1, ReceiptItems.quantityOf("Gift x 41111111111111111111.00", 500).first)
+        assertEquals(1, ReceiptItems.quantityOf("Gift 5 41111111111111111111.00", 500).first)
+    }
 }

@@ -11,9 +11,11 @@ import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.icons.BrandCatalog
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -83,6 +85,28 @@ class StoresTest {
         assertEquals(false, SettingsRepository(ctx).current().hapticFeedback) // and saving works again
     }
 
+    @Test fun aSettingsSaveThatFailsIsReportedNotThrown() = runBlocking {
+        val blocker = File(ctx.filesDir, "settings.json.tmp").apply { mkdirs() } // the save can't write its temporary file
+        var failed = 0
+        val settings = SettingsRepository(ctx) { failed++ }
+        try {
+            settings.update { it.copy(hapticFeedback = false) }
+            assertEquals(false, settings.current().hapticFeedback) // still applies while the app runs
+            assertEquals(1, failed)
+        } finally {
+            blocker.deleteRecursively()
+        }
+    }
+
+    @Test fun aWriteThatFailsBecomesANoticeNotACrash() {
+        // what a save on a full phone throws; with writeFailures it's a notice, without it the app closes
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined + writeFailures).launch {
+            throw android.database.sqlite.SQLiteFullException("database or disk is full")
+        }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Couldn't save that. Free up some space and try again", com.jlees.mibudget.ui.common.Notices.current?.message)
+    }
+
     /** Waits (up to 3 s) for a background save, which the stores write off the caller's thread. */
     private fun waitFor(what: () -> Boolean) {
         val until = System.currentTimeMillis() + 3_000
@@ -119,6 +143,23 @@ class StoresTest {
         assertEquals(listOf("Alex", "Sam"), back.people.map { it.name })
         // nothing worth resuming: the saved split goes
         store.saveNow(com.jlees.mibudget.ui.tools.SavedSplit())
+        assertNull(store.load())
+    }
+
+    @Test fun theCheckSplitKeepsOnePhotoAndItsSavedOne() = runBlocking {
+        val store = com.jlees.mibudget.ui.tools.SplitStore(ctx)
+        fun picked(name: String) = android.net.Uri.fromFile(File(ctx.cacheDir, name).apply { writeText("picture $name") })
+        val first = store.keepImage(picked("a.jpg"))
+        val second = store.keepImage(picked("b.jpg"))
+        assertTrue(second.isFile && !first.exists()) // one photo at a time
+        // a photo kept beside the split by 1.0.0, and the saved split using the new one
+        val legacy = File(ctx.filesDir, "tools/check_split_receipt_1.jpg").apply { parentFile!!.mkdirs(); writeText("old") }
+        store.saveNow(com.jlees.mibudget.ui.tools.SavedSplit(items = listOf(com.jlees.mibudget.ui.tools.SavedSplit.Item("i1", "Pizza", 2_000)), image = second.path))
+        store.cleanupPhotos()
+        assertTrue(second.exists())
+        assertFalse(legacy.exists())
+        store.clear()
+        assertFalse(second.exists())
         assertNull(store.load())
     }
 

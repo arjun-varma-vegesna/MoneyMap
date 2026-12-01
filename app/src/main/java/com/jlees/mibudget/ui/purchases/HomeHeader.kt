@@ -61,7 +61,7 @@ internal fun HomeHeader(title: String, preset: DatePreset, onPreset: (DatePreset
             com.jlees.mibudget.ui.common.MiMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DatePreset.entries.forEach { p ->
                     DropdownMenuItem(
-                        text = { Text(if (p == DatePreset.CUSTOM) "Custom Range…" else p.label.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }) },
+                        text = { Text(if (p == DatePreset.CUSTOM) "Custom Range…" else p.label) },
                         trailingIcon = { if (p == preset) Icon(Sym.Check, null) },
                         onClick = { menu = false; onPreset(p) },
                     )

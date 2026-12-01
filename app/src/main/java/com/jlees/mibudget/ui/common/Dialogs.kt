@@ -63,7 +63,32 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
+
+/**
+ * Look & Feel › Status Bar in a pop-up's own window. Android shows the status bar again for any window that takes focus
+ * (a dialog, the item menu, a bottom panel), whatever the app's own window says, so each pop-up calls this inside its
+ * content. Applied before the pop-up first draws, so the bar never flashes in.
+ */
+@Composable
+fun FollowStatusBar() {
+    val show = LocalSettings.current.showStatusBar
+    val view = LocalView.current
+    val window = remember(view) {
+        var p: Any? = view
+        while (p != null && p !is DialogWindowProvider) p = (p as? android.view.View)?.parent ?: (p as? android.view.ViewParent)?.parent
+        (p as? DialogWindowProvider)?.window
+    }
+    androidx.compose.runtime.DisposableEffect(window, show) { window?.let { applyStatusBar(it, show) }; onDispose { } }
+}
+
+/** Shows or hides [window]'s status bar (hidden, a swipe down shows it for a moment). */
+fun applyStatusBar(window: android.view.Window, show: Boolean) {
+    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (show) bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+    else bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+}
 
 /**
  * A full-screen frame for a dialog: Android's own dim and animation are off, so mi.'s are the only ones: black at 50%
@@ -75,11 +100,12 @@ fun ModalFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(window) { window?.setDimAmount(0f); window?.setWindowAnimations(0) }
+        FollowStatusBar()
         val shown = remember { MutableTransitionState(false).apply { targetState = true } }
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(shown, enter = fadeIn(Motion.enter(200)), exit = fadeOut(Motion.exit(120))) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
-                    .clickable(MutableInteractionSource(), null) { onDismiss() })
+                    .clickable(interactionSource = null, indication = null) { onDismiss() })
             }
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                 AnimatedVisibility(
@@ -303,7 +329,7 @@ fun MiBottomPanel(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val radius = LocalMi.current.radius.dp
+    val radius = LocalUi.current.radius.dp
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, modifier = modifier.widthIn(max = COMFORTABLE_WIDTH.dp), sheetState = sheetState,
         shape = RoundedCornerShape(topStart = radius, topEnd = radius),
@@ -314,7 +340,7 @@ fun MiBottomPanel(
                 Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
             }
         },
-        content = content,
+        content = { FollowStatusBar(); content() },
     )
 }
 
@@ -367,7 +393,7 @@ fun ChoiceRow(
 fun MiMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     androidx.compose.material3.DropdownMenu(
         expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier,
-        shape = RoundedCornerShape(minOf(LocalMi.current.radius, 28).dp),
+        shape = RoundedCornerShape(minOf(LocalUi.current.radius, 28).dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp, shadowElevation = 10.dp,
         content = content,
     )

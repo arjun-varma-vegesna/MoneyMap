@@ -17,7 +17,8 @@ Budgey becomes **mi. Budget** ([release notes](docs/releases/v1.0.0.md)).
 - **A purchase's own buttons** (Delete, Refund, Edit) in the bar, swipe right to go back; editors, tools and cards
   in the Settings-style form kit, following the Corners setting.
 - **Scanning**: Rescan (ML Kit) and Advanced Rescan (Gemini Nano); Vision AI's downloadable model removed.
-- **Start Screen › Total** (below the chart by default), **Rows at Once**, Report a Bug / Suggest a Feature (GitHub
+- **Currency** (US dollars by default, or any of 20 others), **Start Screen › Total** (below the chart by default),
+  Report a Bug / Suggest a Feature (GitHub
   issue forms).
 - **Charts**: minimum segment size on donut and pie, "Other" for the smallest, rings show share of all spending.
 - Android 8.0+ (minSdk 26), JobScheduler instead of WorkManager, English-only resources: the APK went from about
@@ -29,7 +30,7 @@ Budgey becomes **mi. Budget** ([release notes](docs/releases/v1.0.0.md)).
 
 ## [0.1.1] — 2026-10-05
 
-Fixes from the October 2026 code audit ([docs/AUDIT.md](docs/AUDIT.md)).
+Fixes from the October 2026 code audit.
 
 - **Money & dates**: decimal commas ("4,5", "1.234,56"), negatives in parentheses, and grouped thousands
   are read correctly; yearly totals no longer drift by a few cents; compact amounts round instead of

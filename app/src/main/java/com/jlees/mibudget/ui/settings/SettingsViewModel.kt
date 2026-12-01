@@ -123,7 +123,7 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     fun downloadNano() {
         // One request at a time: tapping again while Android is fetching it doesn't start another.
         if (nanoJob?.isActive == true) return
-        nanoJob = app.appScope.launch {
+        nanoJob = c.appScope.launch {
             runCatching {
                 c.nanoScanner.download().collect { nanoMessage.value = it }
             }.onFailure { if (it !is kotlinx.coroutines.CancellationException) nanoMessage.value = "Couldn't start the download" }
@@ -147,6 +147,23 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     /** Saved › Empty Recently Deleted (asked first: it can't be undone). */
     fun emptyTrash() = c.appScope.launch { c.repository.purgeTrash(before = Long.MAX_VALUE); say("Emptied Recently Deleted") }
 
+    /**
+     * Saved › Keep Deleted Items. A shorter time that would delete things already in Recently Deleted asks first ([ask]
+     * gets how many); otherwise it's just set.
+     */
+    fun chooseKeepDeleted(k: com.jlees.mibudget.data.KeepDeleted, ask: (Int) -> Unit) = viewModelScope.launch {
+        val n = if (k.days >= settings.value.keepDeleted.days) 0
+        else c.repository.trashCountBefore(com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), k.days))
+        if (n == 0) c.settings.update { it.copy(keepDeleted = k) } else ask(n)
+    }
+
+    /** The shorter time, confirmed: set, and what's been in Recently Deleted longer goes now (not at the next launch). */
+    fun shortenKeepDeleted(k: com.jlees.mibudget.data.KeepDeleted) = c.appScope.launch {
+        c.settings.update { it.copy(keepDeleted = k) }
+        val n = c.repository.purgeTrash(com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), k.days))
+        say("Deleted ${com.jlees.mibudget.domain.plural(n, "item")} for good")
+    }
+
     /** Backup & Reset › Reset All Settings: defaults again; purchases and everything else stay. */
     fun resetSettings() = viewModelScope.launch { c.settings.update { it.reset() }; say("Reset all settings") }
 
@@ -154,7 +171,7 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
         SafetyBackupInfo(made.format(java.time.format.DateTimeFormatter.ofPattern("MMM d")), left)
     }
 
-    /** Settings → Your data → "Delete safety copy now": you're sure about the erase. */
+    /** Settings › Backup & Reset › Delete Safety Copy: you're sure about the wipe. */
     fun deleteSafetyBackup() = viewModelScope.launch {
         val ok = withContext(Dispatchers.IO) { com.jlees.mibudget.data.SafetyCopy.delete(app) }
         _safety.value = withContext(Dispatchers.IO) { safetyInfo() }

@@ -68,7 +68,6 @@ fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
                 CreditLine("materialkolor", "Jordon de Hoog · MIT")
                 CreditLine("ML Kit Text Recognition", "Google")
                 CreditLine("Gemini Nano (ML Kit GenAI)", "Google, on phones that have it")
-                CreditLine("Coil", "Coil Contributors · Apache 2.0")
                 CreditLine("AndroidSVG", "Paul LeBeau · Apache 2.0")
                 CreditLine("Kotlin and kotlinx", "JetBrains · Apache 2.0")
             }

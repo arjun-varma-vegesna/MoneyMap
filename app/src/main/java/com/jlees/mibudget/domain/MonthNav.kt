@@ -37,7 +37,7 @@ object MonthNav {
     fun title(f: PurchaseFilter, today: LocalDate, locale: Locale = Locale.getDefault()): String {
         val m = monthOf(f, today) ?: return when (f.datePreset) {
             DatePreset.CUSTOM -> "Custom Range"
-            else -> f.datePreset.label.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            else -> f.datePreset.label
         }
         val name = m.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
         return if (m.year == today.year) name else "$name ${m.year}"

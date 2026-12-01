@@ -91,7 +91,8 @@ fun SettingsScreen(
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var confirmWipe by rememberSaveable { mutableStateOf(false) }
     var confirmEmptyTrash by rememberSaveable { mutableStateOf(false) }
-    var confirmDeleteFx by rememberSaveable { mutableStateOf(false) }
+    // Keep Deleted Items shortened so far that things would go now: the time picked and how many
+    var shortenTo by remember { mutableStateOf<Pair<com.jlees.mibudget.data.KeepDeleted, Int>?>(null) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteSafety by rememberSaveable { mutableStateOf(false) }
 
@@ -140,11 +141,12 @@ fun SettingsScreen(
         replayWalkthrough = onReplayWalkthrough, exportBackup = { exporter.launch(vm.exportFileName()) },
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         askResetSettings = { confirmReset = true }, askWipe = { confirmWipe = true }, askEmptyTrash = { confirmEmptyTrash = true },
-        askDeleteFx = { confirmDeleteFx = true },
+        deleteFx = { vm.deleteFxPack() },
+        chooseKeepDeleted = { k -> vm.chooseKeepDeleted(k) { n -> shortenTo = k to n } },
         askRestoreSafety = { confirmRestore = true }, askDeleteSafety = { confirmDeleteSafety = true },
     )
     // every section, each in its own file, and the main page's headings over them: mi. Budget's own first, then the
-    // same places every mi. app has (Appearance, Navigation, Saved, Protection, General)
+    // same places every mi. app has (Appearance, Protection, Navigation, Saved, General)
     val sections = listOf(
         budgetingSection(ctx), notificationsSection(ctx), scannerSection(ctx), toolsSection(ctx),
         lookAndFeelSection(ctx), pillSection(ctx), startScreenSection(ctx), gesturesSection(ctx),
@@ -262,10 +264,13 @@ fun SettingsScreen(
         "Empty Recently Deleted?", "Everything in Recently Deleted is deleted for good, with its receipt pictures. This can't be undone.",
         "Empty", onConfirm = vm::emptyTrash, onDismiss = { confirmEmptyTrash = false }, destructive = true,
     )
-    if (confirmDeleteFx) ConfirmDialog(
-        "Delete the Update Pack?", "The converter goes back to the built-in rates, and daily updates stop.", "Delete",
-        onConfirm = vm::deleteFxPack, onDismiss = { confirmDeleteFx = false }, destructive = true,
-    )
+    shortenTo?.let { (k, n) ->
+        ConfirmDialog(
+            "Delete ${com.jlees.mibudget.domain.plural(n, "Item")} Now?",
+            "${com.jlees.mibudget.domain.plural(n, "item")} ${if (n == 1) "has" else "have"} been in Recently Deleted longer than ${k.label.lowercase()} and will be deleted for good, with ${if (n == 1) "its" else "their"} receipt pictures. This can't be undone.",
+            "Delete", onConfirm = { vm.shortenKeepDeleted(k) }, onDismiss = { shortenTo = null }, destructive = true,
+        )
+    }
     if (confirmDeleteSafety) ConfirmDialog(
         "Delete the Safety Copy?", "The data you wiped can't be brought back after this.", "Delete",
         onConfirm = vm::deleteSafetyBackup, onDismiss = { confirmDeleteSafety = false }, destructive = true,

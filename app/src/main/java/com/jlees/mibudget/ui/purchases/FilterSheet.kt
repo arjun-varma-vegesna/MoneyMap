@@ -199,6 +199,7 @@ fun FilterSheet(
             },
             dismissButton = { TextButton(onClick = { pickRange = false }) { Text("Cancel") } },
         ) {
+            com.jlees.mibudget.ui.common.FollowStatusBar()
             DateRangePicker(state = state, modifier = Modifier.height(500.dp))
         }
     }

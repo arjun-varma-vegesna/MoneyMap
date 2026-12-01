@@ -121,22 +121,17 @@ class SplitStore(private val context: Context) {
         val writeLock = Any()
     }
 
-    /** Copies the photo you picked, so rescans work and it survives leaving the screen. */
-    suspend fun keepImage(uri: Uri): File = withContext(Dispatchers.IO) {
-        val out = File(dir, "check_split_receipt_${System.currentTimeMillis()}.jpg")
-        try {
-            context.contentResolver.openInputStream(uri).use { input ->
-                requireNotNull(input) { "Couldn't open that picture" }
-                out.outputStream().use { input.copyTo(it) }
-            }
-        } catch (t: Throwable) {
-            out.delete() // no half-copied photos
-            throw t
-        }
-        // Only one photo is kept, and our own camera capture isn't needed once copied.
-        dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") && it != out }?.forEach { it.delete() }
-        com.jlees.mibudget.data.TempFiles.releaseCamera(context, uri)
-        out
+    /**
+     * The receipt photo you picked, kept so rescans work and it survives leaving the screen: upright and at most 2400 px
+     * (the size the text reader reads it at anyway), not the camera's full 3–5 MB. One at a time.
+     */
+    private val photos = com.jlees.mibudget.data.ReceiptStore(context, folder = "check_split", maxDimension = 2400, quality = 90)
+
+    suspend fun keepImage(uri: Uri): File {
+        val name = photos.importImage(uri)
+        withContext(Dispatchers.IO) { photos.cleanupOrphans(setOf(name)) }
+        com.jlees.mibudget.data.TempFiles.releaseCamera(context, uri) // our own camera capture isn't needed once copied
+        return photos.file(name)
     }
 
     /**
@@ -147,7 +142,9 @@ class SplitStore(private val context: Context) {
         runCatching {
             val keep = runCatching { json.decodeFromString(SavedSplit.serializer(), file.readText()).image }.getOrNull()
                 ?.let { File(it).name }
-            dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") && it.name != keep && it.lastModified() < before }?.forEach { it.delete() }
+            photos.cleanupOrphans(setOfNotNull(keep), before)
+            // photos kept by 1.0.0 and earlier, beside the saved split
+            dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") && it.name != keep }?.forEach { it.delete() }
             File(dir, "check_split.json.tmp").delete()
         }
     }
@@ -156,7 +153,7 @@ class SplitStore(private val context: Context) {
     fun clear() {
         runCatching {
             file.delete()
-            dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") }?.forEach { it.delete() }
+            photos.cleanupOrphans(emptySet())
         }
     }
 }

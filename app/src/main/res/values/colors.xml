@@ -8,5 +8,4 @@
     <color name="widget_text">#FF191C19</color>
     <color name="widget_subtext">#FF424941</color>
     <color name="widget_accent">#FF1B6D2F</color>
-    <color name="widget_ripple">#1F000000</color>
 </resources>

@@ -94,9 +94,6 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     val merchants = c.repository.merchants.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val paymentMethods = c.repository.paymentMethods.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** The scan draft (kept so the user can switch this into a subscription). */
-    var draft: ScanDraft? = null
-        private set
 
     // ---------------------------------------------------------------- resume
 
@@ -266,7 +263,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         saveJob = saveNow(onDone)
     }
 
-    private fun saveNow(onDone: () -> Unit) = viewModelScope.launch {
+    private fun saveNow(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
         val f = _form.value
         // Deleted somewhere else while this was open: saving would bring it back.
         route.id?.let { id -> if (c.repository.purchase(id) == null) { notFound.value = true; return@launch } }
@@ -301,7 +298,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
      * Refunds [cents] of the stored purchase (0 takes the refund off), with Undo. It stays in history; only what's left
      * counts toward budgets and charts.
      */
-    fun refund(cents: Long) = viewModelScope.launch {
+    fun refund(cents: Long) = viewModelScope.launch(c.failures) {
         val id = _form.value.id ?: return@launch
         val before = c.repository.purchase(id) ?: return@launch
         c.repository.refundPurchase(before, cents)
@@ -316,7 +313,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         }
     }
 
-    fun delete(onDone: () -> Unit) = viewModelScope.launch {
+    fun delete(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
         val id = _form.value.id ?: return@launch
         // Deleted at once, with Undo (it waits in Recently Deleted too), as everywhere in mi.
         val p = c.repository.purchase(id) ?: return@launch
@@ -343,10 +340,9 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
             } else if (route.fromScan) {
                 // The scan screen's hand-off is in memory; if Android closed mi. Budget meanwhile, use the
                 // scan saved for "resume" instead.
-                val d = c.scanDrafts.take() ?: c.pendingAdds.get(ScanKind.PURCHASE)?.scan?.let {
+                val d = c.scanDraft.getAndSet(null) ?: c.pendingAdds.get(ScanKind.PURCHASE)?.scan?.let {
                     ScanDraft(it.toScanResult(c.brands::byId), it.receiptFile)
                 }
-                draft = d
                 if (d != null) {
                     val r = d.result
                     val scanned = r.rawText.isNotBlank()
@@ -356,16 +352,11 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
                             amountText = r.amountCents?.let(Money::toInput) ?: "",
                             isRefund = r.isRefund,
                             date = r.date ?: LocalDate.now(),
-                            brandKey = d.brandKey,
                             receiptFile = d.receiptFile,
                             source = if (scanned) PurchaseSource.SCAN else PurchaseSource.MANUAL,
                             amountCandidates = r.amountCandidates,
                             scanText = r.rawText.ifBlank { null },
-                            categoryId = d.categoryId ?: it.categoryId,
-                            categoryTouched = d.categoryId != null,
-                            paymentMethodId = d.paymentMethodId,
-                            paymentTouched = d.paymentMethodId != null,
-                            note = d.note,
+                            categoryTouched = false, // the scan's category is only suggested
                             loaded = true,
                         )
                     }

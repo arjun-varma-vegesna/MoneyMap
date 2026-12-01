@@ -3,9 +3,7 @@ package com.jlees.mibudget
 import kotlinx.coroutines.flow.debounce
 
 import android.app.Application
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -13,16 +11,17 @@ import kotlinx.coroutines.launch
 import com.jlees.mibudget.reminders.RenewalReminders
 
 class MiApp : Application() {
-    /** Give the rendered brand logos back when Android asks (app in the background, or memory is tight). */
+    /** Give the rendered brand logos and decoded pictures back when Android asks (app in the background, or memory is tight). */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && ::container.isInitialized) container.brands.trimMemory()
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && ::container.isInitialized) {
+            container.brands.trimMemory()
+            com.jlees.mibudget.ui.components.trimPictures()
+        }
     }
 
     lateinit var container: AppContainer
         private set
-
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** When this run of the app started: start-up clean-up only touches files older than this. */
     private var launchedAt = 0L
@@ -30,24 +29,30 @@ class MiApp : Application() {
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        com.jlees.mibudget.ui.common.symbolResources = resources
         launchedAt = System.currentTimeMillis()
         container = AppContainer(this)
         RenewalReminders.ensureChannel(this)
         RenewalReminders.schedule(this)
         // The This Month widget follows every change to purchases, subscriptions and budgets while the app runs.
-        appScope.launch {
-            kotlinx.coroutines.flow.combine(container.repository.purchases, container.repository.subscriptions, container.repository.categoryTree) { _, _, _ -> }
+        container.appScope.launch {
+            // (and the currency the amounts are shown in)
+            kotlinx.coroutines.flow.combine(
+                container.repository.purchases, container.repository.subscriptions, container.repository.categoryTree,
+                container.settings.settings.map { it.currency }.distinctUntilChanged(),
+            ) { _, _, _, _ -> }
                 .debounce(1_000)
                 .collect { runCatching { com.jlees.mibudget.widget.MonthWidget.update(this@MiApp) } }
         }
         // The home-screen icon follows Settings › Look & Feel › App Icon, however it changes (the row, a restore, Reset
         // All Settings), with its Add Purchase shortcut
-        appScope.launch {
+        container.appScope.launch {
             container.settings.settings.map { it.appIcon }.distinctUntilChanged().collect { icon ->
                 runCatching { com.jlees.mibudget.launcher.applyAppIcon(this@MiApp, icon) }
             }
         }
-        appScope.launch {
+        // (rendering logos is CPU work: the Default threads)
+        container.appScope.launch(Dispatchers.Default) {
             // Read the ~1 MB brand catalog in the background before a screen needs it.
             runCatching { container.brands.preload() }
             // and the logos of the subscriptions and this month's purchases, at their lists' sizes, so the first swipe

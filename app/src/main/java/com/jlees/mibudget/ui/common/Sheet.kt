@@ -289,11 +289,11 @@ private fun BoxScope.FabColumn(f: SheetFabs) {
             }
             androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
         }
-        // the accent at full strength and shaped by the Corners setting, like the main bar's + (MiUi.accent)
-        val mi = com.jlees.mibudget.ui.theme.LocalMi.current
+        // the accent at full strength and shaped by the Corners setting, like the main bar's + (UiConfig.mainAction)
+        val mi = com.jlees.mibudget.ui.theme.LocalUi.current
         androidx.compose.material3.FloatingActionButton(
             onClick = f.main.onClick, shape = RoundedCornerShape(mi.radius.dp),
-            containerColor = mi.accent, contentColor = mi.onAccent,
+            containerColor = mi.mainAction, contentColor = mi.onMainAction,
         ) {
             Icon(f.main.icon, f.main.label, Modifier.size(28.dp))
         }

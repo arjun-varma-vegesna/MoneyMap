@@ -306,7 +306,6 @@ internal fun Bars(slices: List<ChartSlice>, progress: () -> Float, onSliceClick:
     }
 }
 
-/** Cumulative spending across the period. */
 /**
  * The month's running total as a line: primary, 2dp, round caps, with a gradient of the line colour under it (25% to
  * 0), a dot per day (smaller past 60), the latest circled; dashed grid lines with their values at the left (44 wide)

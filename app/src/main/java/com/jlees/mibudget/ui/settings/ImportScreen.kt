@@ -104,7 +104,7 @@ fun ImportScreen(onBack: () -> Unit, vm: ImportViewModel = viewModel(factory = A
                                 onClick = { vm.toggleCategory(cat.id) },
                                 // sub-categories sit a step in under their parent
                                 leading = { Box(Modifier.padding(start = (depth * 16).dp)) { CategoryBadge(cat, size = 40.dp) } },
-                                trailing = { MiSwitch(selectedInSub > 0, null) },
+                                trailing = { MiSwitch(selectedInSub > 0, null) }, toggled = selectedInSub > 0,
                             )
                         }
                     }
@@ -122,7 +122,7 @@ fun ImportScreen(onBack: () -> Unit, vm: ImportViewModel = viewModel(factory = A
                                 vm.updatePlan { it.copy(includeUncategorizedSubscriptions = v) }
                             }
                         }
-                        if (b.file.settings != null) add {
+                        if (state.backupHasSettings) add {
                             SwitchItem(Sym.Settings, "App Settings", "Theme, chart and preferences", state.plan.includeSettings) { v -> vm.updatePlan { it.copy(includeSettings = v) } }
                         }
                     }
@@ -192,7 +192,7 @@ fun ImportScreen(onBack: () -> Unit, vm: ImportViewModel = viewModel(factory = A
             onDismissRequest = vm::clearError,
             title = { Text("Couldn't Restore") },
             text = { Text(e) },
-            confirmButton = { TextButton(onClick = vm::clearError) { Text("Close") } },
+            confirmButton = { TextButton(onClick = vm::clearError) { Text("Done") } },
         )
     }
 }

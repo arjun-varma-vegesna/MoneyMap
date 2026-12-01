@@ -142,7 +142,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.mlkit.text.recognition)
-    implementation(libs.coil.compose)
     // Renders the full-color / outline brand logos fetched from Iconify (SVG).
     implementation(libs.androidsvg)
     // Gemini Nano on phones that have it built in (Pixel 9+, Galaxy S26, OPPO Find X8/X9…).

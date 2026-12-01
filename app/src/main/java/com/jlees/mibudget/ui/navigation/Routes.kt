@@ -2,7 +2,7 @@ package com.jlees.mibudget.ui.navigation
 
 import kotlinx.serialization.Serializable
 
-/** Settings › Your Data › Recently Deleted. */
+/** Recently Deleted (Settings › Recently Deleted). */
 @Serializable
 data object RecentlyDeletedRoute
 

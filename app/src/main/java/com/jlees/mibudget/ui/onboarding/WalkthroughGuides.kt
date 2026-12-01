@@ -69,7 +69,7 @@ import com.jlees.mibudget.ui.common.listReveal
 import com.jlees.mibudget.ui.common.popScale
 import com.jlees.mibudget.ui.settings.Item
 import com.jlees.mibudget.ui.settings.segment
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -93,7 +93,7 @@ internal fun GuidePurchases(onRow: (Rect) -> Unit, onSwiped: (right: Boolean) ->
             MiListRow(
                 title = name, lead = AnnotatedString(amount), details = AnnotatedString(cat.first), gap = false,
                 leading = { Box(Modifier.size(44.dp).clip(CircleShape).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) { Icon(cat.second, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) } },
-                modifier = Modifier.background(with(LocalMi.current) { cs.homeBackground }),
+                modifier = Modifier.background(with(LocalUi.current) { cs.homeBackground }),
             )
         }
         if (i == 0) {
@@ -123,7 +123,7 @@ internal fun GuidePurchases(onRow: (Rect) -> Unit, onSwiped: (right: Boolean) ->
 @Composable
 internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: Modifier) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     Box(
         Modifier.fillMaxSize().zIndex(6f)
             .graphicsLayer {
@@ -134,7 +134,7 @@ internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: 
                 }
                 shadowElevation = 8.dp.toPx()
             }
-            .background(cs.surfaceContainerLow).clickable(MutableInteractionSource(), null) {}.windowInsetsPadding(WindowInsets.systemBars),
+            .background(cs.surfaceContainerLow).clickable(interactionSource = null, indication = null) {}.windowInsetsPadding(WindowInsets.systemBars),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +197,7 @@ internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: 
 internal fun GuideMorph(from: Rect?, to: Rect?, m: Float) {
     if (from == null || to == null) return
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val density = LocalDensity.current
     val r = androidx.compose.ui.geometry.lerp(from, to, m)
     with(density) {
@@ -217,7 +217,7 @@ internal fun GuideMorph(from: Rect?, to: Rect?, m: Float) {
 @Composable
 internal fun GuideField(text: String, modifier: Modifier = Modifier.fillMaxWidth()) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     Row(
         modifier.height(49.dp).background(with(mi) { cs.pillField }, RoundedCornerShape(minOf(mi.radius * 1.5f, 24.5f).dp)).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

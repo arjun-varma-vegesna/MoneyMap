@@ -46,7 +46,7 @@ internal fun EngineItem(
         ScanEngine.GEMINI_NANO -> when (row.nano) {
             NanoStatus.READY -> "Available on this phone · ${e.speed}"
             NanoStatus.NEEDS_DOWNLOAD -> nanoMessage?.takeIf { it.startsWith("failed") || it.startsWith("Couldn't") }
-                ?.let { "Setup didn't finish ($it) · select it to try again" }
+                ?.let { "Setup didn't finish · select it to try again" }
                 ?: "Supported · Android sets it up when you select it"
             NanoStatus.DOWNLOADING -> "Android is setting it up… " + (nanoMessage?.takeIf { it != "done" } ?: "")
             NanoStatus.UNKNOWN -> "Couldn't check with Android right now · try again in a moment"

@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** The Tools page (☰ → Tools): handy money calculators that don't touch your budget. */
+/** The Library's Tools page: handy money calculators that don't touch your budget. */
 @Composable
 fun ToolsScreen(onCheckSplit: () -> Unit, onTipCalculator: () -> Unit, onCurrency: () -> Unit) {
     com.jlees.mibudget.ui.common.MiScaffold(

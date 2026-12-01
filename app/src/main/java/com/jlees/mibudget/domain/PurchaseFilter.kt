@@ -8,14 +8,14 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 enum class DatePreset(val label: String) {
-    THIS_WEEK("This week"),
-    THIS_MONTH("This month"),
-    LAST_MONTH("Last month"),
-    LAST_30("Last 30 days"),
-    LAST_90("Last 90 days"),
-    THIS_YEAR("This year"),
-    ALL("All time"),
-    CUSTOM("Custom range");
+    THIS_WEEK("This Week"),
+    THIS_MONTH("This Month"),
+    LAST_MONTH("Last Month"),
+    LAST_30("Last 30 Days"),
+    LAST_90("Last 90 Days"),
+    THIS_YEAR("This Year"),
+    ALL("All Time"),
+    CUSTOM("Custom Range");
 
     fun range(today: LocalDate, firstDayOfWeek: DayOfWeek, custom: DateRange?): DateRange? = when (this) {
         THIS_WEEK -> BudgetPeriod.WEEKLY.rangeContaining(today, firstDayOfWeek)
@@ -43,8 +43,8 @@ enum class DatePreset(val label: String) {
 }
 
 enum class SortOrder(val label: String) {
-    DATE_DESC("Newest first"), DATE_ASC("Oldest first"), AMOUNT_DESC("Highest amount"),
-    AMOUNT_ASC("Lowest amount"), MERCHANT("Merchant A–Z"),
+    DATE_DESC("Newest First"), DATE_ASC("Oldest First"), AMOUNT_DESC("Highest Amount"),
+    AMOUNT_ASC("Lowest Amount"), MERCHANT("Merchant A–Z"),
 }
 
 enum class AmountKind(val label: String) { ALL("All"), EXPENSES("Expenses"), REFUNDS("Refunds") }

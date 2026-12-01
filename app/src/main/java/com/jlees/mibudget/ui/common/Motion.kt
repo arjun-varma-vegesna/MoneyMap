@@ -35,6 +35,8 @@ const val PILL_MAX_WIDTH = 600
 object Motion {
     /** Big full-screen moves that follow a finger (a sheet sliding out at the finger's speed): fast, no long tail. */
     val switcher = spring<Float>(dampingRatio = 0.9f, stiffness = 900f, visibilityThreshold = 0.001f)
+    /** [switcher]'s spring for any value (a page sliding in by offset). */
+    fun <T> switching(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.9f, stiffness = 900f)
 
     fun <T> fastSpatial(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.6f, stiffness = 800f) // swaps, a sheet opening
     fun <T> spatial(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.8f, stiffness = 380f)     // settling, resets

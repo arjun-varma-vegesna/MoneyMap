@@ -1,0 +1,18 @@
+{
+  "repoUrl": "https://github.com/mi-app-hub/mi-budget",
+  "name": "mi. Budget",
+  "author": "mi-app-hub",
+  "id": "mi-budget",
+  "packageName": "com.jlees.mibudget",
+  "icon": "https://mi-app-hub.github.io/mi-budget/icon.png",
+  "screenshots": [
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-1-home.png",
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-2-add-purchase.png",
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-3-subscriptions.png",
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-4-budgets.png",
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-5-calendar.png",
+    "https://mi-app-hub.github.io/mi-budget/promo/mi-budget-6-look-and-feel.png"
+  ],
+  "shortDescription": "A private budget app: purchases, budgets and subscriptions, around one Pill.",
+  "description": "mi. Budget shows you this month at a glance: what you've spent, where it went and what's left of your budgets. Scan a receipt or type a purchase in, swipe between months, and keep an eye on subscriptions and free trials before they charge you. Everything happens from one bar at the bottom of the screen.\n\n• Scan receipts, banking screenshots and pump screens, read on your phone.\n• Charts that read at any size: donut, pie, rings, bars or trend.\n• Budgets and categories as deep as you like, weekly to yearly.\n• Your currency: US dollars or any of 20 common currencies.\n• Subscriptions with renewal reminders, payments that log themselves, and a warning before a free trial charges.\n• Refunds in full or in part, Undo after every delete, and Recently Deleted for 30 days.\n• A check splitter, tip calculator, offline currency converter and a This Month widget.\n• One-file backups you keep, receipt photos included.\n• Material 3 Expressive design, coloured by your wallpaper or your choice of accent, with a light or dark app icon.\n\nNo accounts, no tracking."
+}

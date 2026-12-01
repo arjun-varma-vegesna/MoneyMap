@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 
 enum class SubTab(val label: String) { ACTIVE("Active"), PAUSED("Paused"), CANCELLED("Cancelled"), ALL("All") }
-enum class SubSort(val label: String) { NEXT_DUE("Next payment"), PRICE("Monthly cost"), NAME("Name") }
+enum class SubSort(val label: String) { NEXT_DUE("Next Payment"), PRICE("Monthly Cost"), NAME("Name") }
 
 data class SubscriptionsUiState(
     val loading: Boolean = true,
@@ -42,7 +42,7 @@ data class SubscriptionsUiState(
 
 class SubscriptionsViewModel(private val c: AppContainer) : ViewModel() {
     /** "Keep It" on an ended trial: it becomes a normal Active subscription. */
-    fun keepAfterTrial(id: String) = viewModelScope.launch { c.repository.keepAfterTrial(id) }
+    fun keepAfterTrial(id: String) = viewModelScope.launch(c.failures) { c.repository.keepAfterTrial(id) }
 
     val tab = MutableStateFlow(SubTab.ACTIVE)
     val sort = MutableStateFlow(SubSort.NEXT_DUE)

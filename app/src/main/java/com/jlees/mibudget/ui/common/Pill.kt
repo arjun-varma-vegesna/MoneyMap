@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -78,7 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -114,13 +113,12 @@ fun BoxScope.MiPill(
     morph: SheetMorph? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     val dx = remember { Animatable(0f) }
     val dy = remember { Animatable(0f) }
-    var widthDp by remember { mutableFloatStateOf(360f) }
     // past the point where letting go acts: 0 none, ±1 sideways, 2 up
     var armed by remember { mutableFloatStateOf(0f) }
     var focused by remember { mutableStateOf(false) }
@@ -228,7 +226,6 @@ fun BoxScope.MiPill(
         val fieldWidth = rest?.let { (it.width / density - 20f).coerceAtLeast(1f).dp }
         Box(
             Modifier.widthIn(max = PILL_MAX_WIDTH.dp).fillMaxWidth()
-                .onSizeChanged { widthDp = it.width / density }
                 // the box always reports the resting place: morphToward keeps its outer size, and the sheet's slide is cancelled
                 .onGloballyPositioned { b -> if (!docked && !showSuggestions) { val r = b.boundsInWindow(); if (measuredRest != r) measuredRest = r; morph?.onRest?.invoke(r) } }
                 .morphToward(if (rest != null) from else null, rest, m)

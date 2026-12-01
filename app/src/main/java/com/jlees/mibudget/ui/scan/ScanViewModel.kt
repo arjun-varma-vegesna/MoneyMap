@@ -1,5 +1,6 @@
 package com.jlees.mibudget.ui.scan
 
+import kotlinx.coroutines.flow.receiveAsFlow
 import com.jlees.mibudget.data.readable
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
@@ -110,13 +111,23 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         _state.value = back ?: ScanState.Waiting
     }
 
-    /** "Try Again" after a failure: the same photo again if it's still there (null = pick a new one). */
-    fun retrySamePhoto(): Boolean {
-        val uri = lastUri ?: return false
-        val readable = runCatching { c.context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
-        if (!readable) return false
-        process(uri)
-        return true
+    /**
+     * "Pick another photo", for whichever screen is showing: kept until one collects it, so a screen rebuilt while
+     * [retrySamePhoto] was checking (the phone turned) still opens the picker, rather than the old screen's callback.
+     */
+    private val pickAnotherEvents = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    val pickAnother: kotlinx.coroutines.flow.Flow<Unit> = pickAnotherEvents.receiveAsFlow()
+
+    /**
+     * "Try Again" after a failure: the same photo again if it's still there, else a new one ([pickAnother]). Whether
+     * it's still there is checked off the main thread (a cloud photo can take a while to open).
+     */
+    fun retrySamePhoto() = viewModelScope.launch {
+        val uri = lastUri
+        val readable = uri != null && withContext(Dispatchers.IO) {
+            runCatching { c.context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
+        }
+        if (readable) process(uri!!) else { reset(); pickAnotherEvents.trySend(Unit) }
     }
 
     /**
@@ -140,20 +151,22 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         return coroutineScope {
             // AI models get ONE picture: the untouched photo (upright, high quality). The cleaned-up
             // black & white / inverted copies below are only for Google's text reader.
-            val modelImage = if (engine.vision) c.ocr.prepareModelImage(uri) else null
+            val modelImage = if (engine == ScanEngine.GEMINI_NANO) c.ocr.prepareModelImage(uri) else null
             var newFile: String? = null
             try {
                 // Google's reader: as-is + cleaned-up copies, on the full-resolution original.
                 val scan = try { c.ocr.scan(uri) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
                 val file = previous?.receiptFile ?: c.receipts.importImage(uri).also { newFile = it }
                 val ocr = scan ?: c.ocr.scan(Uri.fromFile(c.receipts.file(file)))
-                var result = c.parser.combine(ocr.pages.map { c.parser.parseRows(it.lines) })
+                // the rules are regex-heavy over three readings: off the main thread, so the loading indicator stays smooth
+                var result = withContext(Dispatchers.Default) { c.parser.combine(ocr.pages.map { c.parser.parseRows(it.lines) }) }
 
                 val reply: String? = if (engine == ScanEngine.GEMINI_NANO && nanoReady) safely {
                     c.nanoScanner.read(modelImage ?: c.receipts.file(file), today)
                 } else null
                 // The AI's answer wins where it gave one; Google's reading fills gaps and adds alternatives.
-                result = SmartScanParser.merge(result, reply?.let { SmartScanParser.parse(it, today) }, c.brands.matcher)
+                val ocrResult = result
+                result = withContext(Dispatchers.Default) { SmartScanParser.merge(ocrResult, reply?.let { SmartScanParser.parse(it, today) }, c.brands.matcher) }
                 if (previous != null) {
                     // Keep the amounts found earlier as extra choices.
                     result = result.copy(
@@ -195,13 +208,8 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         return status.settled
     }
 
-    /** Rescan: reads the same photo again with Google's text reader (ML Kit). */
-    fun rescan() = rescanWith(ScanEngine.STANDARD)
-
-    /** Advanced Rescan: reads it with Gemini Nano (on phones that have it). */
-    fun advancedRescan() = rescanWith(ScanEngine.GEMINI_NANO)
-
-    private fun rescanWith(engine: ScanEngine) {
+    /** Rescan (Standard: Google's text reader) or Advanced Rescan (Gemini Nano, on phones that have it): the same photo again. */
+    fun rescanWith(engine: ScanEngine) {
         scanJob?.cancel()
         scanJob = viewModelScope.launch { rescanNow(engine) }
     }
@@ -260,7 +268,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         // Make sure the saved copy is current: the editor falls back to it if Android closes mi. Budget
         // before the editor has saved its own "resume" (which then replaces this one).
         keep(s)
-        c.scanDrafts.put(ScanDraft(s.result.copy(kind = s.kind), s.receiptFile))
+        c.scanDraft.set(ScanDraft(s.result.copy(kind = s.kind), s.receiptFile))
         committed = true
         return s.kind
     }

@@ -65,6 +65,9 @@ class BudgetRepository(
     suspend fun savePurchase(p: PurchaseEntity) =
         purchaseDao.upsert(p.copy(updatedAt = System.currentTimeMillis()))
 
+    /** Takes back something just added (the Undo of "Logged a payment"): gone for good, not to Recently Deleted. */
+    suspend fun removePurchase(id: String) { purchaseDao.get(id)?.let { purchaseDao.delete(it) } }
+
     /** Moves it to Recently Deleted (Undo, or restore it from there). */
     suspend fun deletePurchase(p: PurchaseEntity) = purchaseDao.trash(listOf(p.id), System.currentTimeMillis())
 
@@ -106,17 +109,21 @@ class BudgetRepository(
      * Deletes for good what has been in Recently Deleted since before [before] (now: everything in it), with their
      * history periods, receipt photos and custom icons once nothing else uses them.
      */
-    suspend fun purgeTrash(before: Long) {
+    suspend fun purgeTrash(before: Long): Int {
         val ps = purchaseDao.trashedBefore(before)
         val ss = subscriptionDao.trashedBefore(before)
-        if (ps.isEmpty() && ss.isEmpty()) return
+        if (ps.isEmpty() && ss.isEmpty()) return 0
         db.withTransaction {
             purchaseDao.deleteMany(ps)
             ss.forEach { periodDao.deleteFor(it.id); subscriptionDao.delete(it) }
         }
         (ps.map { it.receiptFile } + ss.map { it.receiptFile }).forEach { deleteReceiptIfUnused(it) }
         cleanupIcons()
+        return ps.size + ss.size
     }
+
+    /** How many things have been in Recently Deleted since before [before] (what a purge then would delete). */
+    suspend fun trashCountBefore(before: Long): Int = purchaseDao.trashedBefore(before).size + subscriptionDao.trashedBefore(before).size
 
     suspend fun setCategory(purchaseIds: List<String>, categoryId: String?) =
         purchaseDao.setCategory(purchaseIds, categoryId, System.currentTimeMillis())
@@ -232,14 +239,14 @@ class BudgetRepository(
 
     suspend fun periodsFor(subscriptionId: String) = periodDao.getFor(subscriptionId)
 
+    /** Only one auto-log pass at a time (start-up, the daily worker and a save can all ask at once). */
+    private val autoLogGate = kotlinx.coroutines.sync.Mutex()
+
     /**
      * For every live subscription with auto-log on, creates a purchase for each billing date
      * that has passed and moves nextDueDate forward. Safe to call repeatedly (idempotent per date).
      * Returns the number of purchases created.
      */
-    /** Only one auto-log pass at a time (start-up, the daily worker and a save can all ask at once). */
-    private val autoLogGate = kotlinx.coroutines.sync.Mutex()
-
     suspend fun processDueSubscriptions(today: LocalDate = LocalDate.now()): Int =
         autoLogGate.withLock {
             processDue(today, logEnabled = true)
@@ -278,7 +285,6 @@ class BudgetRepository(
             val start = Renewals.paidFrom(sub, today) ?: continue
             var due = if (sub.nextDueDate.isBefore(start)) start else sub.nextDueDate
             var guard = 0
-            val status = sub.status
             while (!due.isAfter(today) && guard++ < 400) {
                 val isTrialCharge = Renewals.isFreeTrialDate(sub, due, today)
                 if (logEnabled && sub.autoLog && !isTrialCharge && purchaseDao.countForSubscription(sub.id, due) == 0) {
@@ -303,8 +309,8 @@ class BudgetRepository(
                 }
                 due = sub.cycle.nextOnOrAfter(start, due.plusDays(1))
             }
-            if (due != sub.nextDueDate || status != sub.status) {
-                subscriptionDao.upsert(sub.copy(nextDueDate = due, status = status, updatedAt = System.currentTimeMillis()))
+            if (due != sub.nextDueDate) {
+                subscriptionDao.upsert(sub.copy(nextDueDate = due, updatedAt = System.currentTimeMillis()))
             }
         }
         created
@@ -316,7 +322,7 @@ class BudgetRepository(
      * - remove auto-logged payments on dates that are no longer billing dates (start date / cycle changed),
      * - update name, price, category, payment method and icon on the payments that stay.
      * Only auto-logged payments (source = SUBSCRIPTION) are changed; manual ones are left alone.
-     * Nothing is written until [applyHistorySync] is called, so the UI can ask first.
+     * Nothing is written here, so the UI can ask first; [saveSubscriptionWithHistory] works it out again and writes it.
      */
     suspend fun planHistorySync(
         sub: SubscriptionEntity,
@@ -361,11 +367,6 @@ class BudgetRepository(
         return HistorySync(toAdd, toUpdate, toRemove)
     }
 
-    suspend fun applyHistorySync(plan: HistorySync) = db.withTransaction {
-        if (plan.toRemove.isNotEmpty()) purchaseDao.deleteMany(plan.toRemove)
-        if (plan.toUpdate.isNotEmpty() || plan.toAdd.isNotEmpty()) purchaseDao.upsertAll(plan.toUpdate + plan.toAdd)
-    }
-
     // ---------- Maintenance ----------
 
     /**
@@ -385,8 +386,10 @@ class BudgetRepository(
         if (!purchaseDao.usesReceipt(name) && !subscriptionDao.usesReceipt(name)) receipts.delete(name)
     }
 
-    /** Deletes custom icon pictures nothing uses any more (replaced or deleted items, payment methods). */
-    /** [keepKeys] = icon keys still in use elsewhere (unfinished adds). */
+    /**
+     * Deletes custom icon pictures nothing uses any more (replaced or deleted items, payment methods). [keepKeys] = icon
+     * keys still in use elsewhere (unfinished adds).
+     */
     suspend fun cleanupIcons(keepKeys: Set<String> = emptySet(), before: Long = Long.MAX_VALUE) {
         fun image(key: String?) = (com.jlees.mibudget.icons.IconRef.parse(key) as? com.jlees.mibudget.icons.IconRef.Image)?.file
         val referenced = (purchaseDao.imageIconKeys().mapNotNull { image(it) } +

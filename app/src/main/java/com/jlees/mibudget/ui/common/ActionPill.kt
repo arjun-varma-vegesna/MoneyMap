@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -178,7 +178,7 @@ fun BoxScope.ActionPillHost(h: ActionPills, barContent: @Composable () -> Unit) 
     SideEffect { h.drawn = drawing }
     if (spec == null && !h.pending) return
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val density = LocalDensity.current
     val haptics = LocalHaptics.current
     val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -255,7 +255,7 @@ internal fun Modifier.placedAt(r: Rect): Modifier = offset { IntOffset(r.left.ro
 @Composable
 private fun SearchFieldLook(text: Pair<String, Boolean>) {
     val cs = MaterialTheme.colorScheme
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     Row(
         Modifier.fillMaxWidth().height(49.dp).background(with(mi) { cs.pillField }, RoundedCornerShape(minOf(mi.radius * 1.5f, 24.5f).dp)).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -299,5 +299,6 @@ fun EditorPages(editing: Boolean, canLeave: Boolean, onLeave: () -> Unit, summar
 }
 
 // The morph between a Pill and its split Pill takes long enough to see it split (or merge), easing at both ends.
-private val MORPH_IN = androidx.compose.animation.core.tween<Float>(400, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-private val MORPH_OUT = androidx.compose.animation.core.tween<Float>(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+// (mi.'s enter and exit: the longest a move may take coming in, and quicker going back)
+private val MORPH_IN = Motion.enter<Float>(400)
+private val MORPH_OUT = Motion.exit<Float>(250)

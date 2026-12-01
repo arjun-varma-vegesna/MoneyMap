@@ -42,6 +42,6 @@ fun ScanTextDialog(sections: List<ScanTextSection>, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
 }

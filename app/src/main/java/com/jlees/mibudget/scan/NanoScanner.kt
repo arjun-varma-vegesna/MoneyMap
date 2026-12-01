@@ -44,13 +44,13 @@ class NanoScanner {
         NanoStatus.UNKNOWN
     }
 
-    /** Asks the phone to fetch Gemini Nano. Emits progress as a fraction-less byte count, then null when done. */
+    /** Asks the phone to fetch Gemini Nano. Emits progress ("12 MB downloaded"), then "done", or "failed". */
     fun download(): Flow<String> = model.download().map { s ->
         when (s) {
             is DownloadStatus.DownloadStarted -> "Starting…"
             is DownloadStatus.DownloadProgress -> "${s.totalBytesDownloaded / 1_000_000} MB downloaded"
             DownloadStatus.DownloadCompleted -> "done"
-            is DownloadStatus.DownloadFailed -> "failed: ${s.e.message}"
+            is DownloadStatus.DownloadFailed -> "failed" // AICore's own message is for developers, not shown
         }
     }
 

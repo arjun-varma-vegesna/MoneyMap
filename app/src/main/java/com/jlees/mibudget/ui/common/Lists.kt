@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jlees.mibudget.data.ListStyle
 import com.jlees.mibudget.data.Spacing
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 /** A list row's height for a spacing (dp), times the Font Size setting. Pure (unit-tested). */
 fun rowHeight(padding: Spacing, fontScale: Float): Float = fontScale * when (padding) { Spacing.COMPACT -> 48f; Spacing.NORMAL -> 58f; Spacing.AIRY -> 72f }
@@ -49,11 +49,11 @@ fun rowMargin(padding: Spacing): Float = when (padding) { Spacing.COMPACT -> 8f;
  */
 @Composable
 fun Modifier.listRow(highlight: Color? = null): Modifier {
-    val mi = LocalMi.current
+    val mi = LocalUi.current
     val cs = MaterialTheme.colorScheme
     if (mi.listStyle == ListStyle.CARDS) return padding(horizontal = 20.dp).clip(MaterialTheme.shapes.large).background(highlight ?: cs.surfaceContainerHighest)
     val line = cs.outlineVariant.copy(alpha = 0.6f)
-    // edge to edge, the line too; the row's content comes in a little more, in line with the headers (listInset)
+    // edge to edge, the line too; the row's content comes in a little more, in line with the headers (20dp in)
     return (if (highlight != null) background(highlight) else this)
         .drawBehind { drawLine(line, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1f) }
         .padding(horizontal = 5.dp)
@@ -62,22 +62,19 @@ fun Modifier.listRow(highlight: Color? = null): Modifier {
 /** What's revealed behind a swiped row takes the row's shape: the card's (Cards), or the whole row (Table). */
 @Composable
 fun Modifier.listReveal(): Modifier =
-    if (LocalMi.current.listStyle == ListStyle.CARDS) padding(horizontal = 20.dp).clip(MaterialTheme.shapes.large) else this
+    if (LocalUi.current.listStyle == ListStyle.CARDS) padding(horizontal = 20.dp).clip(MaterialTheme.shapes.large) else this
 
 /** The space between rows: the spacing's gap with Cards, none in a table. */
 @Composable
-fun listGap(): Dp = LocalMi.current.let { if (it.listStyle == ListStyle.CARDS) rowMargin(it.padding).dp else 0.dp }
+fun listGap(): Dp = LocalUi.current.let { if (it.listStyle == ListStyle.CARDS) rowMargin(it.padding).dp else 0.dp }
 
 /** The space either side of a list: the cards sit 20 in from the edges; a table runs edge to edge. */
 @Composable
-fun listSides(): Dp = if (LocalMi.current.listStyle == ListStyle.CARDS) 20.dp else 0.dp
-
-/** Headers and notes in a list keep the 20dp margin either way (rows bring their own). */
-fun Modifier.listInset(): Modifier = padding(horizontal = 20.dp)
+fun listSides(): Dp = if (LocalUi.current.listStyle == ListStyle.CARDS) 20.dp else 0.dp
 
 /** The rows' minimum height. */
 @Composable
-fun listRowHeight(): Dp = LocalMi.current.let { rowHeight(it.padding, it.fontScale).dp }
+fun listRowHeight(): Dp = LocalUi.current.let { rowHeight(it.padding, it.fontScale).dp }
 
 /**
  * Widens a row [by] on each side, past its container's padding: a list inside a page that pads its content 20dp
@@ -143,14 +140,13 @@ fun MiListRow(
 }
 
 /**
- * How many of a long list's rows to hand to its LazyColumn, as mi. Browser loads its History: [chunk] (Settings › Rows
- * Loaded at Once, 25 to begin with) at first, then
+ * How many of a long list's rows to hand to its LazyColumn, as mi. Browser loads its History: [chunk] rows at first, then
  * [chunk] more each time the list is scrolled to within 3 rows of its end; back to [chunk] when [reset] changes (a new
  * search, tab or month). Opening a page then builds only its first rows, and the rest come as they're needed.
  */
 @Composable
 fun rememberChunkedCount(list: androidx.compose.foundation.lazy.LazyListState, total: Int, reset: Any? = null): Int {
-    val chunk = LocalSettings.current.listChunk
+    val chunk = 25
     var count by androidx.compose.runtime.remember(reset, chunk) { androidx.compose.runtime.mutableIntStateOf(chunk) }
     val nearEnd by androidx.compose.runtime.remember(list) {
         androidx.compose.runtime.derivedStateOf {

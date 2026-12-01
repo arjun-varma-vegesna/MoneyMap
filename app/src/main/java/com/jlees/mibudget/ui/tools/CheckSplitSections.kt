@@ -130,7 +130,7 @@ private fun PersonRow(p: SplitPerson, index: Int, check: Check, vm: CheckSplitVi
             ClearableField(value = p.name, onChange = { vm.renamePerson(p.id, it) }, placeholder = displayName(index, p), modifier = Modifier.weight(1f), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words), singleLine = true)
             if (check.mode == SplitMode.CUSTOM) {
                 Spacer(Modifier.width(8.dp))
-                ClearableField(value = p.custom, onChange = { vm.setCustom(p.id, it) }, placeholder = "", modifier = Modifier.width(96.dp), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, prefix = if (check.customKind == CustomKind.AMOUNT) "$" else null, suffix = if (check.customKind == CustomKind.PERCENT) "%" else null)
+                ClearableField(value = p.custom, onChange = { vm.setCustom(p.id, it) }, placeholder = "", modifier = Modifier.width(96.dp), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, prefix = if (check.customKind == CustomKind.AMOUNT) Money.symbol() else null, suffix = if (check.customKind == CustomKind.PERCENT) "%" else null)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 8.dp)) {

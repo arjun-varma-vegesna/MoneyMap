@@ -31,7 +31,10 @@ class SettingsCtx(
     val askResetSettings: () -> Unit,
     val askWipe: () -> Unit,
     val askEmptyTrash: () -> Unit,
-    val askDeleteFx: () -> Unit,
+    /** The rate update pack goes at once (it can always be downloaded again: nothing to confirm). */
+    val deleteFx: () -> Unit,
+    /** Keep Deleted Items picked (a shorter time asks first when it would delete things). */
+    val chooseKeepDeleted: (com.jlees.mibudget.data.KeepDeleted) -> Unit,
     val askRestoreSafety: () -> Unit,
     val askDeleteSafety: () -> Unit,
 ) {

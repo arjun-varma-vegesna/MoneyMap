@@ -89,11 +89,11 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Home-screen widget: This Month -->
         <!-- the daily 9 AM renewal reminders check (and "check now" after an edit) -->
         <service android:name=".reminders.RenewalReminderJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
-        <!-- the optional daily exchange-rate download (Settings › Budget › Exchange Rates) -->
+        <!-- the optional daily exchange-rate download (Settings › Tools › Daily Rate Updates) -->
         <service android:name=".data.FxRatesJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <!-- Home-screen widget: This Month -->
         <receiver android:name=".widget.MonthWidget" android:exported="false" android:label="@string/widget_month">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

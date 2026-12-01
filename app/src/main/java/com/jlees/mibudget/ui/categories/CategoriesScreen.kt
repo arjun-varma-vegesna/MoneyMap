@@ -161,7 +161,7 @@ fun CategoriesScreen(
             }
 
             if (folder != null && state.subscriptionsHere.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Subscriptions here") }
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Subscriptions Here") }
                 items(state.subscriptionsHere, key = { "s-" + it.id }, span = { GridItemSpan(maxLineSpan) }) { s ->
                     // the same row the Subscriptions page shows, edge to edge in a table despite the page's padding
                     com.jlees.mibudget.ui.subscriptions.SubscriptionRow(s, state.tree.byId[s.categoryId ?: ""], onClick = { onOpenSubscription(s.id) }, modifier = Modifier.bleed())
@@ -170,7 +170,7 @@ fun CategoriesScreen(
             if (folder != null && state.recent.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("Recent purchases", Modifier.weight(1f))
+                        SectionTitle("Recent Purchases", Modifier.weight(1f))
                         TextButton(onClick = { onViewPurchases(folder.id, false) }) { Text("See All ${state.folderPurchaseCount}") }
                     }
                 }

@@ -194,7 +194,7 @@ fun SubscriptionEditScreen(
                 if (stopped && !vm.isNew) FilledTonalButton(onClick = { showResume = true }) {
                     Icon(Sym.PlayArrow, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Resume on a date…")
+                    Text("Resume on a Date…")
                 }
 
                 FormHeading("Payments")

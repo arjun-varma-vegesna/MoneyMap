@@ -16,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.util.Locale
 
 class SettingsRulesTest {
     @Test fun defaultsAreMiDefaults() {
@@ -105,5 +106,32 @@ class SettingsRulesTest {
         assertEquals(0xFF3D9BFF, hexColor("#3D9BFF"))
         assertEquals(0xFF34C759, hexColor("nonsense"))
         assertEquals(0xFF34C759, hexColor(null))
+    }
+
+    @Test fun currencyIsUsdUnlessAKnownOneIsPicked() {
+        assertEquals("USD", AppSettings().currency)
+        assertEquals("EUR", AppSettings(currency = "eur").sanitized().currency)
+        assertEquals("USD", AppSettings(currency = "XYZ").sanitized().currency) // damaged or hand-edited file
+    }
+
+    @Test fun amountsFollowTheCurrencySetting() {
+        val locale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            com.jlees.mibudget.domain.Money.currencyCode = "EUR"
+            assertEquals("€1,234.50", com.jlees.mibudget.domain.Money.format(123_450))
+            assertEquals("1234.50", com.jlees.mibudget.domain.Money.toInput(123_450))
+            // yen has no cents: whole amounts, in the field too
+            com.jlees.mibudget.domain.Money.currencyCode = "JPY"
+            assertEquals("¥1,235", com.jlees.mibudget.domain.Money.format(123_450))
+            assertEquals("¥1,235", com.jlees.mibudget.domain.Money.formatCompact(123_450))
+            assertEquals("0", com.jlees.mibudget.domain.Money.zeroInput())
+            com.jlees.mibudget.domain.Money.currencyCode = "USD"
+            assertEquals("$1,234.50", com.jlees.mibudget.domain.Money.format(123_450))
+            assertEquals("0.00", com.jlees.mibudget.domain.Money.zeroInput())
+        } finally {
+            com.jlees.mibudget.domain.Money.currencyCode = "USD"
+            Locale.setDefault(locale)
+        }
     }
 }

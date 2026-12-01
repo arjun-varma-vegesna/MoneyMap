@@ -232,7 +232,7 @@ export default function UserDocs() {
                     <GuideItem icon={<SplitSquareHorizontal size={18} />} title="Check Splitter" desc="Scan the bill to pull in every item, add people, and split evenly, by custom amounts or percentages, or by item (tap who had what; shared items split evenly). Rows like '5 Burgers' become one item each. Each person's Tip switch says who chips in for the tip, and every share rounds up to the cent. Share the result as text. Leave and come back to Continue where you were." />
                   </div>
                   <div id="tip-calculator">
-                    <GuideItem icon={<Calculator size={18} />} title="Tip Calculator" desc="The bill, a 1 to 50% slider with shortcuts, and percent and dollar boxes that follow each other. Tip After Tax adds a tax box." />
+                    <GuideItem icon={<Calculator size={18} />} title="Tip Calculator" desc="The bill, a 1 to 50% slider with shortcuts, and percent and amount boxes that follow each other. Tip After Tax adds a tax box." />
                   </div>
                   <div id="currency-converter">
                     <GuideItem icon={<ArrowLeftRight size={18} />} title="Currency Converter" desc="About 160 currencies, built in, so it works with no connection. Add Daily Rate Updates in Settings › Tools to keep them current." />

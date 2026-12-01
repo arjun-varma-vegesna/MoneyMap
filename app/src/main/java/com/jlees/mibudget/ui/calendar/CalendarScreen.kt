@@ -59,7 +59,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.sqrt
 
 private const val PAGE_COUNT = 1200
@@ -216,7 +215,7 @@ private fun WeekdayRow(data: CalendarData) {
         repeat(7) { i ->
             val dow = data.firstDayOfWeek.plus(i.toLong())
             Text(
-                dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
+                dow.getDisplayName(TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).take(3),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

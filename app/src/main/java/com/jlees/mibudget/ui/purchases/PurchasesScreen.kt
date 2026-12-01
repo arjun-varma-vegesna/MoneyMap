@@ -194,7 +194,7 @@ fun PurchasesScreen(
                 if (group.date != LocalDate.MIN) {
                     stickyHeader(key = "h-${group.date}", contentType = "day-header") {
                         // the header covers rows scrolling under it, so it takes the page's colour: a sheet's when scoped
-                        DayHeader(group.date, group.total, if (vm.isScoped) MaterialTheme.colorScheme.surfaceContainerLow else with(com.jlees.mibudget.ui.theme.LocalMi.current) { MaterialTheme.colorScheme.homeBackground })
+                        DayHeader(group.date, group.total, if (vm.isScoped) MaterialTheme.colorScheme.surfaceContainerLow else with(com.jlees.mibudget.ui.theme.LocalUi.current) { MaterialTheme.colorScheme.homeBackground })
                     }
                 }
                 items(rows, key = { it.id }, contentType = { "purchase" }) { p ->
@@ -235,9 +235,7 @@ fun PurchasesScreen(
             IconButton(onClick = { showBulkCategory = true }) { Icon(Sym.DriveFileMove, "Set Category") }
             IconButton(onClick = {
                 // at once, with Undo; they wait in Recently Deleted too
-                val batch = vm.deleteSelected(state.groups.flatMap { it.items })
-                val count = batch.size
-                com.jlees.mibudget.ui.common.Notices.undo("Deleted ${com.jlees.mibudget.domain.plural(count, "purchase")}", onGone = { vm.forgetDeleted(batch) }) { vm.undoDelete(batch) }
+                vm.deleteSelected(state.groups.flatMap { it.items })
             }) { Icon(Sym.Delete, "Delete") }
         }
     }
@@ -255,7 +253,7 @@ fun PurchasesScreen(
             actions = { filterButton() },
             pill = if (inSelection) null else pill,
         ) { padding -> list(padding) { if (inSelection) selectionBar() } }
-    } else androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = with(com.jlees.mibudget.ui.theme.LocalMi.current) { MaterialTheme.colorScheme.homeBackground }) { Box(Modifier.fillMaxSize()) {
+    } else androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = with(com.jlees.mibudget.ui.theme.LocalUi.current) { MaterialTheme.colorScheme.homeBackground }) { Box(Modifier.fillMaxSize()) {
         // the list stays below the status bar (rows never scroll up behind it); at the bottom it scrolls on behind the
         // see-through navigation bar, the last row ending clear above the main bar
         Box(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars.union(androidx.compose.foundation.layout.WindowInsets.displayCutout).only(androidx.compose.foundation.layout.WindowInsetsSides.Top)).clipToBounds()) {
@@ -404,12 +402,12 @@ private fun ItemMenuFor(
         ),
         // the tools built into the app (the same as the Library's Tools page)
         tools = listOf(
-            com.jlees.mibudget.ui.common.MenuTool(Sym.CallSplit, "Split Check", onClick = onCheckSplit),
-            com.jlees.mibudget.ui.common.MenuTool(Sym.CurrencyExchange, "Converter", onClick = onCurrency),
-            com.jlees.mibudget.ui.common.MenuTool(Sym.Percent, "Tip", onClick = onTipCalculator),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.CallSplit, "Check Splitter", onClick = onCheckSplit),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.Percent, "Tip Calculator", onClick = onTipCalculator),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.CurrencyExchange, "Currency Converter", onClick = onCurrency),
         ),
         rows = listOfNotNull(
-            com.jlees.mibudget.ui.common.MenuRow(Sym.Autorenew, if (renewalsSoon > 0) "Renewals · $renewalsSoon soon" else "Renewals", onClick = onSubscriptions),
+            com.jlees.mibudget.ui.common.MenuRow(Sym.Autorenew, if (renewalsSoon > 0) "Subscriptions · $renewalsSoon renewing soon" else "Subscriptions", onClick = onSubscriptions),
             com.jlees.mibudget.ui.common.MenuRow(Sym.CreditCard, "Payment Methods", onClick = onPaymentMethods),
             if (canClear) com.jlees.mibudget.ui.common.MenuRow(Sym.Close, "Clear Filters", onClick = onClear) else null,
         ),

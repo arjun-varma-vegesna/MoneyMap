@@ -116,14 +116,14 @@ class CategoriesViewModel(private val c: AppContainer, handle: SavedStateHandle)
         runCatching { c.repository.saveCategory(category) }.onFailure { onError(it.readable("Couldn't save")) }
     }
 
-    fun delete(cat: CategoryEntity) = viewModelScope.launch {
+    fun delete(cat: CategoryEntity) = viewModelScope.launch(c.failures) {
         val undo = c.repository.deleteCategory(cat.id) ?: return@launch
         com.jlees.mibudget.ui.common.Notices.undo("Deleted ${cat.name}") { c.appScope.launch { undo() } }
     }
 
-    fun addTemplates(keys: Set<String>) = viewModelScope.launch { c.repository.addTemplates(keys) }
+    fun addTemplates(keys: Set<String>) = viewModelScope.launch(c.failures) { c.repository.addTemplates(keys) }
 
-    fun setBudget(category: CategoryEntity, cents: Long?, period: BudgetPeriod) = viewModelScope.launch {
+    fun setBudget(category: CategoryEntity, cents: Long?, period: BudgetPeriod) = viewModelScope.launch(c.failures) {
         c.repository.saveCategory(category.copy(budgetCents = cents, budgetPeriod = period))
     }
 }

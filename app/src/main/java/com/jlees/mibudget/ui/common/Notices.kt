@@ -54,7 +54,12 @@ object Notices {
     /** Something just happened that can be put back: "Deleted Target · Undo". [onGone] runs if it isn't undone. */
     fun undo(message: String, onGone: () -> Unit = {}, undo: () -> Unit) = post(Notice(message, "Undo", ms = 4000, onAction = undo, onGone = onGone))
 
-    fun post(n: Notice) { current?.onGone?.invoke(); current = n }
+    /** Callable from any thread (a background write that failed): the notice is shown from the main thread. */
+    fun post(n: Notice) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { main.post { post(n) }; return }
+        current?.onGone?.invoke(); current = n
+    }
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     internal fun clear(n: Notice, acted: Boolean) {
         if (current !== n) return

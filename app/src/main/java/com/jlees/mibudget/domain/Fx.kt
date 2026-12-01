@@ -70,9 +70,6 @@ data class FxTable(val base: String, val date: String, val rates: Map<String, Do
                 else -> null
             }
         }.getOrNull()?.takeIf { it.rates.isNotEmpty() }
-
-        /** Formats a converted amount with sensible precision (more decimals for tiny rates). */
-        fun plain(x: BigDecimal, decimals: Int = 2): String = x.setScale(decimals, RoundingMode.HALF_UP).toPlainString()
     }
 }
 

@@ -86,19 +86,16 @@ fun CheckSplitScreen(
     var showScanText by rememberSaveable { mutableStateOf(false) }
     val rescan by vm.rescanState.collectAsStateWithLifecycle()
     val resumeOffer by vm.resumeOffer.collectAsStateWithLifecycle()
-    // "std" / "adv": a rescan waiting for "replace the items?" confirmation.
-    var confirmRescan by rememberSaveable { mutableStateOf<String?>(null) }
+    // A rescan waiting for "replace the items?" confirmation.
+    var confirmRescan by rememberSaveable { mutableStateOf<com.jlees.mibudget.scan.ScanEngine?>(null) }
     // Re-check the rescan options while this screen is in view, until Gemini Nano is ready or known missing.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (!vm.refreshRescan()) delay(5_000L) }
     }
     val assigned = check.items.any { it.people.isNotEmpty() }
-    fun runRescan(kind: String) {
-        if (kind == "std") vm.rescan() else vm.advancedRescan()
-    }
-    fun requestRescan(kind: String) {
-        if (assigned) confirmRescan = kind else runRescan(kind)
+    fun requestRescan(engine: com.jlees.mibudget.scan.ScanEngine) {
+        if (assigned) confirmRescan = engine else vm.rescanWith(engine)
     }
 
     com.jlees.mibudget.ui.common.MiScaffold(
@@ -123,8 +120,8 @@ fun CheckSplitScreen(
                 ScanSection(
                     scanning, scanSummary, image, rescan,
                     onScan = pickImage,
-                    onRescan = { requestRescan("std") },
-                    onAdvancedRescan = { requestRescan("adv") },
+                    onRescan = { requestRescan(com.jlees.mibudget.scan.ScanEngine.STANDARD) },
+                    onAdvancedRescan = { requestRescan(com.jlees.mibudget.scan.ScanEngine.GEMINI_NANO) },
                     onViewText = if (scanText.isNotEmpty()) ({ showScanText = true }) else null,
                 )
             }
@@ -190,7 +187,7 @@ fun CheckSplitScreen(
             title = "Replace the Items?",
             text = "Rescanning replaces the item list, so who-had-what will need to be picked again. People and the bill settings stay.",
             confirmLabel = "Rescan",
-            onConfirm = { runRescan(kind) },
+            onConfirm = { vm.rescanWith(kind) },
             onDismiss = { confirmRescan = null },
         )
     }

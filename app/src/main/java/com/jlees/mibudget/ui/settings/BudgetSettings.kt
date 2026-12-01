@@ -3,13 +3,25 @@ package com.jlees.mibudget.ui.settings
 
 import androidx.compose.foundation.layout.size
 
+import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.WeekStart
 import com.jlees.mibudget.scan.ScanEngine
 import com.jlees.mibudget.ui.common.Sym
 
 fun budgetingSection(c: SettingsCtx): SettingsSection {
     val s = c.s
-    return SettingsSection("budgeting", "Budgeting", Sym.Savings, "How budgets and weeks work", listOf(
+    return SettingsSection("budgeting", "Budgeting", Sym.Savings, "How budgets, weeks and amounts work", listOf(
+        SettingsRow("Currency", "money dollar euro pound yen symbol " + AppSettings.CURRENCIES.joinToString(" ")) {
+            val names = AppSettings.CURRENCIES.associateWith { code -> runCatching { java.util.Currency.getInstance(code) }.getOrNull() }
+            ExpandItem(Sym.Payments, "Currency", "Shown on every amount, without converting", s.currency) { close ->
+                AppSettings.CURRENCIES.forEach { code ->
+                    val cur = names[code]
+                    OptionRow(
+                        cur?.displayName ?: code, detail = "$code · ${cur?.symbol ?: code}" + if (code == s.currency) " · in use" else "",
+                    ) { c.set { it.copy(currency = code) }; close() }
+                }
+            }
+        },
         SettingsRow("Week Starts On", "sunday monday first day") {
             ChoiceItem(Sym.CalendarViewWeek, "Week Starts On", null, WeekStart.entries.map { it to it.label }, s.weekStart) { d -> c.set { it.copy(weekStart = d) } }
         },
@@ -86,7 +98,7 @@ fun toolsSection(c: SettingsCtx): SettingsSection {
             }, trailing = {
                 when {
                     c.fxBusy -> androidx.compose.material3.CircularProgressIndicator(androidx.compose.ui.Modifier.size(androidx.compose.ui.unit.Dp(24f)), strokeWidth = androidx.compose.ui.unit.Dp(2f))
-                    hasPack -> androidx.compose.material3.IconButton(onClick = c.askDeleteFx) { androidx.compose.material3.Icon(Sym.DeleteOutline, "Delete Update Pack") }
+                    hasPack -> androidx.compose.material3.IconButton(onClick = c.deleteFx) { androidx.compose.material3.Icon(Sym.DeleteOutline, "Delete Update Pack") }
                     else -> androidx.compose.material3.IconButton(onClick = { c.vm.downloadFxPack() }) { androidx.compose.material3.Icon(Sym.Download, "Download Update Pack") }
                 }
             })

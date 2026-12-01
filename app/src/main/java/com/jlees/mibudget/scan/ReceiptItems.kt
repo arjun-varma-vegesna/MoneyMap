@@ -172,7 +172,8 @@ object ReceiptItems {
 
         // "5 @ 10.00" / "x 10.00 ea": the unit price must multiply up to the row total.
         unitPrice.find(name)?.let { u ->
-            val unit = u.groupValues[2].toLong() * 100 + u.groupValues[3].toLong()
+            // a long misread number ("4111111111111111111.00") is no unit price: the row is just left as one item
+            val unit = (u.groupValues[2].toLongOrNull() ?: return@let) * 100 + u.groupValues[3].toLong()
             val n = u.groupValues[1].toIntOrNull() ?: if (unit > 0 && amount % unit == 0L) (amount / unit).toInt() else 1
             if (plausible(n) && unit > 0 && kotlin.math.abs(unit * n - kotlin.math.abs(amount)) <= n) qty = n
             name = name.substring(0, u.range.first)
@@ -180,7 +181,7 @@ object ReceiptItems {
         // "5 10.00" before the row total: a count column, then a unit-price column.
         if (qty == 1) countThenUnit.find(name)?.let { u ->
             val n = u.groupValues[1].toInt()
-            val unit = u.groupValues[2].toLong() * 100 + u.groupValues[3].toLong()
+            val unit = (u.groupValues[2].toLongOrNull() ?: return@let) * 100 + u.groupValues[3].toLong()
             if (plausible(n) && kotlin.math.abs(unit * n - kotlin.math.abs(amount)) <= n) {
                 qty = n
                 name = name.substring(0, u.range.first)

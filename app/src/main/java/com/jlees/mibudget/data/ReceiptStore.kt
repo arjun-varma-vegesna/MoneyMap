@@ -26,7 +26,8 @@ class ReceiptStore(
 ) {
     val dir: File = File(context.filesDir, folder).apply { mkdirs() }
 
-    fun file(name: String): File = File(dir, name)
+    /** The picture called [name], always inside this store's folder (only the name's last part counts). */
+    fun file(name: String): File = File(dir, File(name).name)
 
     /** Copies an image into private storage, downscaled and compressed. Returns the file name. */
     suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {

@@ -1,6 +1,6 @@
 // The "This Month" home-screen widget: spent so far, what's left of your monthly budgets, and the next renewal. Its
 // numbers come from the same rules as the start screen; it refreshes when purchases change (while the app runs) and
-// every few hours.
+// with the daily reminders check.
 package com.jlees.mibudget.widget
 
 import android.app.PendingIntent

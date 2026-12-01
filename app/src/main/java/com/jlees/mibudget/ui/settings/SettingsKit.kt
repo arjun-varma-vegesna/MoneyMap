@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -48,7 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.jlees.mibudget.ui.common.ConnectedChoice
 import com.jlees.mibudget.ui.common.MiSwitch
 import com.jlees.mibudget.ui.common.Motion
-import com.jlees.mibudget.ui.theme.LocalMi
+import com.jlees.mibudget.ui.theme.LocalUi
 
 /** A setting row: [label] and [keywords] are what search matches; [content] draws it. [header]: a heading inside a section. */
 class SettingsRow(val label: String, val keywords: String = "", val header: Boolean = false, val content: @Composable () -> Unit)
@@ -97,7 +98,7 @@ fun searchSettings(sections: List<SettingsSection>, query: String): List<Pair<Se
 /** Row [i] of [count] in a segmented card: a 2dp gap below, big outer corners (the Corners setting), small inner ones. */
 @Composable
 fun Modifier.segment(i: Int, count: Int): Modifier {
-    val big = LocalMi.current.radius.coerceAtLeast(4).dp
+    val big = LocalUi.current.radius.coerceAtLeast(4).dp
     val small = 4.dp
     val shape = RoundedCornerShape(
         topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
@@ -129,18 +130,23 @@ fun SectionBar(icon: ImageVector, title: String, onBack: () -> Unit) {
 
 /**
  * The one row layout every setting uses: its icon in a tonal circle, title, optional explanation, optional trailing
- * control, and optional content underneath (choices, swatches). [onClick] makes the whole row the target.
+ * control, and optional content underneath (choices, swatches). [onClick] makes the whole row the target; with
+ * [toggled] set the row is a switch, and screen readers say whether it's on.
  */
 @Composable
 fun Item(
     icon: ImageVector, title: String, subtitle: String? = null, danger: Boolean = false,
     onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, below: (@Composable () -> Unit)? = null,
-    leading: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null, toggled: Boolean? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            Modifier.fillMaxWidth().then(when {
+                onClick == null -> Modifier
+                toggled != null -> Modifier.toggleable(toggled, role = Role.Switch) { onClick() }
+                else -> Modifier.clickable(onClick = onClick)
+            })
                 .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -161,7 +167,7 @@ fun Item(
 
 @Composable
 fun SwitchItem(icon: ImageVector, title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit) =
-    Item(icon, title, subtitle, onClick = { onChange(!value) }, trailing = { MiSwitch(value, null) })
+    Item(icon, title, subtitle, onClick = { onChange(!value) }, trailing = { MiSwitch(value, null) }, toggled = value)
 
 /** A row that opens something: the whole row is the target, with › at its end. */
 @Composable

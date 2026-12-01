@@ -54,8 +54,8 @@ class PaymentMethodsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun save(m: PaymentMethodEntity) = viewModelScope.launch { c.repository.savePaymentMethod(m) }
-    fun delete(m: PaymentMethodEntity) = viewModelScope.launch {
+    fun save(m: PaymentMethodEntity) = viewModelScope.launch(c.failures) { c.repository.savePaymentMethod(m) }
+    fun delete(m: PaymentMethodEntity) = viewModelScope.launch(c.failures) {
         val undo = c.repository.deletePaymentMethod(m.id) ?: return@launch
         com.jlees.mibudget.ui.common.Notices.undo("Deleted ${m.displayName}") { c.appScope.launch { undo() } }
     }

@@ -32,6 +32,9 @@ data class ImportUiState(
     val importing: Boolean = false,
     val result: ImportResult? = null,
 ) {
+    /** The backup carries settings: mi. Budget's whole ones, or the few an older Budgey backup had. */
+    val backupHasSettings: Boolean get() = backup?.file?.let { it.appSettings != null || it.settings != null } == true
+
     /** Is anything picked to bring in? (Import is disabled otherwise.) */
     val hasSelection: Boolean
         get() = plan.categoryIds.isNotEmpty() || plan.includeSettings ||
