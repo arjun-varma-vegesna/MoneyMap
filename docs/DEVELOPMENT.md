@@ -41,8 +41,10 @@ Nothing goes to a bank or a server. The only network use is update checks and th
      wins (ready, being fetched, fetchable). A phone without the AICore app is unsupported without asking. A check that
      fails is retried once (15 s each) and counts as "couldn't check", never "unsupported": the row then says so and
      tapping it asks again. Every answer is written to the phone's log under the tag `mi-budget`
-     (`adb logcat -s mi-budget`), so "Gemini Nano isn't offered" can be diagnosed. The release build keeps the whole
-     GenAI library unshrunk (`proguard-rules.pro`).
+     (`adb logcat -s mi-budget`), so "Gemini Nano isn't offered" can be diagnosed. Gemini Nano worked in the debug build but not the
+     shrunk release, so the release keeps Google's code (ML Kit, Play services, Firebase components, Guava futures,
+     coroutines) unshrunk (`proguard-rules.pro`, about 1.3 MB). When AICore can't be asked, the row says why
+     (`nanoProblemLine`) with Android's answer in its details (`nanoProblemDetail`).
 
 > If `./gradlew` says "permission denied", run `chmod +x gradlew` once.
 

@@ -3,6 +3,18 @@
 All notable changes to mi. Budget (called Budgey before 1.0.0). Versions follow [semantic versioning](https://semver.org). Full release notes for each version live in
 [docs/releases/](docs/releases/).
 
+## [1.0.2] — 2026-12-01
+
+Gemini Nano in the release, and a smoother gesture walkthrough ([release notes](docs/releases/v1.0.2.md)).
+
+- **Gemini Nano**: worked in the debug build but not the release; the release now keeps Google's ML Kit, Play
+  services, Firebase components, Guava futures and coroutines unshrunk (about 1.3 MB). When AICore can't be asked,
+  Settings › Scanner says why in plain words, with Android's answer in the details (`nanoProblemLine`).
+- **Gesture walkthrough**: the practice purchase uses the app's own swipe row, so swiping it right (refund) or left
+  (delete) feels exactly like the real list: a refund marks it refunded, a delete slides it away and it comes back
+  for the other swipe. The Pill now morphs smoothly as Library, Settings and the Calendar slide in, the edge buttons
+  fade under them, and the sample amounts follow your currency.
+
 ## [1.0.1] — 2026-11-30
 
 Gemini Nano on more phones ([release notes](docs/releases/v1.0.1.md)).

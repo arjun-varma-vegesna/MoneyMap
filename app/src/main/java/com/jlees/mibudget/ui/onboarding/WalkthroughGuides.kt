@@ -33,10 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +53,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -65,11 +63,11 @@ import androidx.compose.ui.zIndex
 import com.jlees.mibudget.ui.common.MainBarPillLook
 import com.jlees.mibudget.ui.common.MiListRow
 import com.jlees.mibudget.ui.common.Sym
-import com.jlees.mibudget.ui.common.listReveal
 import com.jlees.mibudget.ui.common.popScale
 import com.jlees.mibudget.ui.settings.Item
 import com.jlees.mibudget.ui.settings.segment
 import com.jlees.mibudget.ui.theme.LocalUi
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -79,49 +77,73 @@ internal fun GuideEdge(icon: ImageVector, modifier: Modifier) {
     Box(modifier.size(52.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface) }
 }
 
-/** The copy's purchases, as the start screen's table rows; the first one can be swiped like the real ones. */
+/** One sample purchase on the copy's start screen. */
+private data class GuideBuy(val name: String, val cents: Long, val category: String, val icon: ImageVector)
+
+/**
+ * The copy's purchases, as the start screen's table rows. The first is the app's own swipe row ([SwipeRow]), so it
+ * moves exactly as the real ones do: right refunds it (it shows as refunded), left deletes it (it slides away). A
+ * deleted one comes back a moment later, so the other swipe can still be tried. Nothing real changes, and no notice
+ * shows: the checklist ticking is the feedback.
+ */
 @Composable
-internal fun GuidePurchases(onRow: (Rect) -> Unit, onSwiped: (right: Boolean) -> Unit, swipeable: Boolean) {
+internal fun GuidePurchases(onRow: (Rect) -> Unit, swipeable: Boolean, onRefunded: () -> Unit, onDeleted: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val rows = listOf(
-        Triple("Corner Market", "$42.18", "Groceries" to Sym.ShoppingCart),
-        Triple("Blue Bottle", "$6.50", "Coffee & Snacks" to Sym.LocalCafe),
-        Triple("Noodle Bar", "$18.75", "Restaurants" to Sym.Restaurant),
-    )
-    rows.forEachIndexed { i, (name, amount, cat) ->
+    val haptics = com.jlees.mibudget.ui.common.LocalHaptics.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val rows = remember {
+        listOf(
+            GuideBuy("Corner Market", 4218, "Groceries", Sym.ShoppingCart),
+            GuideBuy("Blue Bottle", 650, "Coffee & Snacks", Sym.LocalCafe),
+            GuideBuy("Noodle Bar", 1875, "Restaurants", Sym.Restaurant),
+        )
+    }
+    var refunded by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
+    var version by remember { androidx.compose.runtime.mutableIntStateOf(0) } // a fresh swipe row each time it comes back
+    fun comeBack() { version++; gone = false }
+    rows.forEachIndexed { i, b ->
         val row: @Composable () -> Unit = {
+            val amount = com.jlees.mibudget.domain.Money.format(b.cents)
+            val isRefunded = i == 0 && refunded
             MiListRow(
-                title = name, lead = AnnotatedString(amount), details = AnnotatedString(cat.first), gap = false,
-                leading = { Box(Modifier.size(44.dp).clip(CircleShape).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) { Icon(cat.second, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) } },
+                title = b.name,
+                // as the app's rows: the amount, crossed out with "Refunded" after it once refunded
+                lead = androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = cs.primary,
+                        textDecoration = if (isRefunded) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)) { append(amount) }
+                    if (isRefunded) withStyle(androidx.compose.ui.text.SpanStyle(color = cs.primary)) { append("  Refunded") }
+                },
+                details = AnnotatedString(b.category), gap = false,
+                leading = { Box(Modifier.size(44.dp).clip(CircleShape).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) { Icon(b.icon, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) } },
                 modifier = Modifier.background(with(LocalUi.current) { cs.homeBackground }),
             )
         }
-        if (i == 0) {
-            // the app's swipe row: right refunds, left deletes (here they only spring back)
-            val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * com.jlees.mibudget.ui.common.SwipeRules.ARM_AT })
-            LaunchedEffect(state.currentValue) {
-                if (state.currentValue != SwipeToDismissBoxValue.Settled) { onSwiped(state.currentValue == SwipeToDismissBoxValue.StartToEnd); state.reset() }
+        if (i == 0) androidx.compose.animation.AnimatedVisibility(
+            !gone,
+            enter = androidx.compose.animation.expandVertically(com.jlees.mibudget.ui.common.Motion.enter(250)) + androidx.compose.animation.fadeIn(com.jlees.mibudget.ui.common.Motion.enter(200)),
+            exit = androidx.compose.animation.shrinkVertically(com.jlees.mibudget.ui.common.Motion.exit(200)) + androidx.compose.animation.fadeOut(com.jlees.mibudget.ui.common.Motion.exit(150)),
+        ) {
+            androidx.compose.runtime.key(version) {
+                com.jlees.mibudget.ui.purchases.SwipeRow(
+                    canRefund = !refunded, enabled = swipeable,
+                    onRefund = { refunded = true; onRefunded() },
+                    onDelete = {
+                        gone = true; onDeleted()
+                        // back a moment after, so the other swipe can still be tried
+                        scope.launch { kotlinx.coroutines.delay(1_200); comeBack() }
+                    },
+                    tick = { haptics?.tick() },
+                    modifier = Modifier.onGloballyPositioned { onRow(it.boundsInRoot()) },
+                ) { row() }
             }
-            SwipeToDismissBox(
-                state = state, gesturesEnabled = swipeable, modifier = Modifier.onGloballyPositioned { onRow(it.boundsInRoot()) },
-                backgroundContent = {
-                    val dir = state.dismissDirection
-                    if (dir == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
-                    val refund = dir == SwipeToDismissBoxValue.StartToEnd
-                    Row(
-                        Modifier.fillMaxSize().listReveal().background(if (refund) cs.primaryContainer else cs.errorContainer).padding(horizontal = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = if (refund) Arrangement.Start else Arrangement.End,
-                    ) { Icon(if (refund) Sym.Undo else Sym.Delete, null, tint = if (refund) cs.onPrimaryContainer else cs.onErrorContainer) }
-                },
-            ) { row() }
         } else row()
     }
 }
 
 /** A copy of the Library, Settings or the Calendar, [p] of the way in from its side, with its search Pill at the bottom. */
 @Composable
-internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: Modifier) {
+internal fun GuidePage(page: Page, p: Float, pillSwipe: Modifier) {
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
     Box(
@@ -143,8 +165,9 @@ internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: 
             }
             when (page) {
                 Page.LIBRARY -> Column(Modifier.padding(top = 16.dp, end = 12.dp)) {
-                    listOf(Triple("Music Service", "$10.99/mo", "renews in 3 days"), Triple("Cloud Storage", "$2.99/mo", "renews in 9 days"), Triple("Streaming", "$15.49/mo", "renews in 12 days"))
-                        .forEach { (name, price, due) ->
+                    listOf(Triple("Music Service", 1099L, "renews in 3 days"), Triple("Cloud Storage", 299L, "renews in 9 days"), Triple("Streaming", 1549L, "renews in 12 days"))
+                        .forEach { (name, cents, due) ->
+                            val price = com.jlees.mibudget.domain.Money.format(cents) + "/mo"
                             MiListRow(
                                 title = name, lead = AnnotatedString(due), details = AnnotatedString(""), gap = false,
                                 leading = { Box(Modifier.size(44.dp).clip(CircleShape).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) { Icon(Sym.Autorenew, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) } },
@@ -154,7 +177,7 @@ internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: 
                 }
                 Page.SETTINGS -> Column(Modifier.padding(top = 16.dp, end = 12.dp)) {
                     // Settings' own rows, in their rounded block
-                    listOf(Triple(Sym.Savings, "Budgeting", "How budgets and weeks work"), Triple(Sym.Palette, "Look & Feel", "Colors, UI and haptics"), Triple(Sym.Vibration, "Gestures", "How gestures work throughout mi. Budget"))
+                    listOf(Triple(Sym.Savings, "Budgeting", "How budgets, weeks and amounts work"), Triple(Sym.Palette, "Look & Feel", "Colors, UI and haptics"), Triple(Sym.Vibration, "Gestures", "How gestures work throughout mi. Budget"))
                         .forEachIndexed { i, (icon, title, sub) ->
                             Box(Modifier.segment(i, 3)) { Item(icon, title, sub, trailing = { Icon(Sym.ChevronRight, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) }) }
                         }
@@ -180,7 +203,7 @@ internal fun GuidePage(page: Page, p: Float, onPill: (Rect) -> Unit, pillSwipe: 
         // its search Pill, where the real one sits
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).height(70.dp)
-                .onGloballyPositioned { onPill(it.boundsInRoot()) }.then(pillSwipe)
+                .then(pillSwipe)
                 .graphicsLayer { alpha = if (p < 0.999f) 0f else 1f } // the morphing Pill stands in while it moves
                 .shadow(10.dp, RoundedCornerShape(35.dp)).clip(RoundedCornerShape(35.dp)).background(with(mi) { cs.pillBar }).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,

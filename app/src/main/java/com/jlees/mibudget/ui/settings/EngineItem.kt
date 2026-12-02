@@ -49,7 +49,8 @@ internal fun EngineItem(
                 ?.let { "Setup didn't finish · select it to try again" }
                 ?: "Supported · Android sets it up when you select it"
             NanoStatus.DOWNLOADING -> "Android is setting it up… " + (nanoMessage?.takeIf { it != "done" } ?: "")
-            NanoStatus.UNKNOWN -> "Couldn't check with Android right now · tap to check again"
+            // in plain words what Android said, and what to do (the raw answer is in the details)
+            NanoStatus.UNKNOWN -> com.jlees.mibudget.scan.nanoProblemLine(row.problem)
             else -> "Not available on this phone"
         }
     }
@@ -89,6 +90,7 @@ internal fun EngineItem(
                         val facts = buildList {
                             add("Speed: ${e.speed}")
                             add(if (e == ScanEngine.STANDARD) "Reads: text, from 3 cleaned-up copies of the photo" else "Reads: the original photo")
+                            if (row.nano == NanoStatus.UNKNOWN) com.jlees.mibudget.scan.nanoProblemDetail(row.problem)?.let(::add)
                         }
                         facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp) }
                     }

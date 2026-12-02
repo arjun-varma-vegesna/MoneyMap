@@ -28,6 +28,34 @@ enum class NanoStatus {
 }
 
 /**
+ * Why AICore couldn't be asked about Gemini Nano, as it answered: its [code] (a `GenAiException.ErrorCode`), its own
+ * [aiCore] code, or [timedOut] when it didn't answer at all; [other] names any other failure.
+ */
+data class NanoProblem(val code: Int? = null, val aiCore: Int? = null, val timedOut: Boolean = false, val other: String? = null)
+
+/** What Settings › Scanner says when Gemini Nano couldn't be checked: plain words, and what to do. Pure. */
+fun nanoProblemLine(p: NanoProblem?): String = when {
+    p == null -> "Couldn't check with Android right now · tap to check again"
+    p.timedOut -> "Android's AI service didn't answer · tap to check again"
+    p.code == -101 -> "Android's AI service needs an update · update AICore from the Play Store, then tap here"
+    p.code == 604 -> "Your phone needs a system update first · then tap to check again"
+    p.code == 9 -> "Android's AI service is busy · tap to check again"
+    p.code == 30 -> "Android answers only while mi. Budget is open · tap to check again"
+    p.code == 501 -> "Not enough free space for Gemini Nano · free some up, then tap here"
+    p.code == 27 -> "Android paused AI use to save battery · try again later"
+    else -> "Couldn't check with Android right now · tap to check again"
+}
+
+/** The raw answer, for the row's details and a bug report ("Android's answer: error 8, AICore 3"), or null. Pure. */
+fun nanoProblemDetail(p: NanoProblem?): String? = when {
+    p == null -> null
+    p.timedOut -> "Android's answer: none in 15 seconds"
+    p.code != null -> "Android's answer: error ${p.code}" + (p.aiCore?.let { ", AICore $it" } ?: "")
+    p.other != null -> "Android's answer: ${p.other}"
+    else -> null
+}
+
+/**
  * Which model to use, from AICore's answer about each (in the order asked, best model first; null = couldn't ask):
  * the best answer wins (ready, then being fetched, then fetchable), the earlier model on a tie. "Unsupported" counts
  * only when every model was answered: with any unanswered, it's [NanoStatus.UNKNOWN]. Returns the status and the index
@@ -59,6 +87,9 @@ class NanoScanner(private val context: android.content.Context) {
     @Volatile private var chosen = 0
     /** Whether [status] has found which model to use yet. */
     @Volatile private var checked = false
+    /** Why the last check couldn't ask AICore (shown in Settings › Scanner), or null once one was answered. */
+    @Volatile var problem: NanoProblem? = null
+        private set
     private val model get() = clients[chosen].second.value
 
     /**
@@ -99,14 +130,17 @@ class NanoScanner(private val context: android.content.Context) {
                         else -> null
                     }
                     android.util.Log.i(TAG, "Gemini Nano ($name model): AICore says $code")
+                    problem = null
                     return s
                 }
                 android.util.Log.w(TAG, "Gemini Nano ($name model): AICore didn't answer in 15 s")
+                problem = NanoProblem(timedOut = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 val g = e as? GenAiException
                 android.util.Log.w(TAG, "Gemini Nano ($name model): check failed (error ${g?.errorCode}, AICore ${g?.aiCoreErrorCode})", e)
+                problem = if (g != null) NanoProblem(g.errorCode, g.aiCoreErrorCode) else NanoProblem(other = e.javaClass.simpleName)
             }
             if (attempt == 0) kotlinx.coroutines.delay(500)
         }

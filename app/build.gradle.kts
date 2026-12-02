@@ -21,8 +21,8 @@ plugins {
 // ===== Release version: bump both for every release =====
 // versionName is what people see ("0.1.1") and names the APK. versionCode must go up by at least 1
 // every release, or Android won't install the new APK over the old one.
-val appVersionName = "1.0.1"
-val appVersionCode = 5
+val appVersionName = "1.0.2"
+val appVersionCode = 6
 
 // ===== Release signing =====
 // Put a keystore.properties file in the project root (it's git-ignored, never commit it) with:

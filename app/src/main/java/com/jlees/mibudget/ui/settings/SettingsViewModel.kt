@@ -27,6 +27,8 @@ data class EngineRow(
     val engine: ScanEngine,
     /** Gemini Nano only. */
     val nano: NanoStatus? = null,
+    /** Gemini Nano only: why Android couldn't be asked, while [nano] is UNKNOWN. */
+    val problem: com.jlees.mibudget.scan.NanoProblem? = null,
 ) {
     val ready: Boolean
         get() = when (engine) {
@@ -89,7 +91,8 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
                 ScanEngine.STANDARD -> EngineRow(e)
                 // Detected automatically: left out only where Android says the phone can't run it. While Android
                 // couldn't be asked, it's listed with that said, rather than silently missing.
-                ScanEngine.GEMINI_NANO -> if (nano == NanoStatus.UNSUPPORTED) null else EngineRow(e, nano = nano)
+                ScanEngine.GEMINI_NANO -> if (nano == NanoStatus.UNSUPPORTED) null
+                    else EngineRow(e, nano = nano, problem = if (nano == NanoStatus.UNKNOWN) c.nanoScanner.problem else null)
             }
         }
     }

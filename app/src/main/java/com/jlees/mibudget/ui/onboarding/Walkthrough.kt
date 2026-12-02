@@ -174,13 +174,13 @@ fun Walkthrough(onDone: () -> Unit) {
                     .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 12.dp),
             ) {
                 Text(if (earlier) "October" else "November", color = cs.onSurface, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (earlier) "$1,512.04" else "$1,248.30", Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally),
+                Text(com.jlees.mibudget.domain.Money.format(if (earlier) 151_204 else 124_830), Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally),
                     color = cs.onSurface, fontSize = 48.sp, fontWeight = FontWeight.SemiBold)
                 Text("spent ${if (earlier) "in October" else "this month"} · ${if (earlier) 41 else 4} purchases", Modifier.align(Alignment.CenterHorizontally),
                     color = cs.onSurfaceVariant, fontSize = 14.sp)
             }
             Text("Today", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), color = cs.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            GuidePurchases(onRow = { rects["row"] = it }, onSwiped = { right -> light(if (right) Task.REFUND else Task.DELETE) }, swipeable = step == Step.ROWS)
+            GuidePurchases(onRow = { rects["row"] = it }, swipeable = step == Step.ROWS, onRefunded = { light(Task.REFUND) }, onDeleted = { light(Task.DELETE) })
         }
 
         // ---- the main bar, where it always is: Library · ( calendar  +  ⋮ ) · Settings
@@ -191,8 +191,9 @@ fun Walkthrough(onDone: () -> Unit) {
         ) {
             val s = search.value
             val away = pageP.value
-            GuideEdge(Sym.LibraryBooks, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (1f - s) })
-            GuideEdge(Sym.Settings, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = (1f - s) })
+            // as in the app: the edge buttons go while a page comes over them, and while the Pill searches
+            GuideEdge(Sym.LibraryBooks, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (1f - s) * (1f - away) })
+            GuideEdge(Sym.Settings, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = (1f - s) * (1f - away) })
             Box(
                 Modifier.onGloballyPositioned { rects["bar"] = it.boundsInRoot() }
                     // while a page's Pill (morphing out of it) stands in for it, the bar's own Pill hides
@@ -232,7 +233,7 @@ fun Walkthrough(onDone: () -> Unit) {
         // ---- the step's page, coming in from its side with the finger
         val page = step.page
         if (page != null && pageP.value > 0f) GuidePage(
-            page, pageP.value, onPill = { rects["pagePill"] = it },
+            page, pageP.value,
             pillSwipe = Modifier.panGesture(
                 enabled = true,
                 onMove = { x, y -> val back = pullOf(page.side, -x, -y, screenW); scope.launch { pageP.snapTo((1f - back).coerceIn(0f, 1f)) } },
@@ -246,8 +247,12 @@ fun Walkthrough(onDone: () -> Unit) {
             ),
         )
 
+        // where a page's search Pill sits once it's in (measured here, never drawn): the morph runs between this and the
+        // bar's Pill. The page's own Pill can't be used: it's measured while the page slides, so it moves with it
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars)
+            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp).height(70.dp).onGloballyPositioned { rects["rest"] = it.boundsInRoot() })
         // ---- one Pill, always: as a page comes in (or goes), its search Pill grows out of the bar's and back
-        if (page != null && pageP.value > 0f && pageP.value < 0.999f) GuideMorph(from = rects["pagePill"], to = rects["bar"], m = 1f - pageP.value)
+        if (page != null && pageP.value > 0f && pageP.value < 0.999f) GuideMorph(from = rects["rest"], to = rects["bar"], m = 1f - pageP.value)
 
         // ---- dim everything but what to try
         val pageOpen = page != null && pageP.value > 0f
@@ -277,7 +282,7 @@ fun Walkthrough(onDone: () -> Unit) {
                 else -> when {
                     page == null -> null to Move.HOLD
                     !pageOpen -> rects["bar"] to when (page.side) { Side.LEFT -> Move.RIGHT; Side.RIGHT -> Move.LEFT; Side.UP -> Move.UP }
-                    else -> rects["pagePill"] to when (page.side) { Side.LEFT -> Move.LEFT; Side.RIGHT -> Move.RIGHT; Side.UP -> Move.DOWN }
+                    else -> rects["rest"] to when (page.side) { Side.LEFT -> Move.LEFT; Side.RIGHT -> Move.RIGHT; Side.UP -> Move.DOWN }
                 }
             }
             hint.first?.let { FingerHint(hint.second, it) }
