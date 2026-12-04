@@ -52,6 +52,7 @@ import com.jlees.mibudget.ui.components.AmountField
 import com.jlees.mibudget.ui.components.CategoryPickerSheet
 import com.jlees.mibudget.ui.components.MediumDate
 import java.time.LocalDate
+import com.jlees.mibudget.ui.components.toLocalDate
 import java.time.ZoneOffset
 
 /** Advanced filters. Edits a local copy; nothing changes until "Show results". */
@@ -206,13 +207,14 @@ fun FilterSheet(
 }
 
 private fun LocalDate.toMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-private fun Long.toLocalDate() = LocalDate.ofEpochDay(this / 86_400_000L)
 
 fun sourceLabel(s: PurchaseSource) = when (s) {
     PurchaseSource.MANUAL -> "Manual"
     PurchaseSource.SCAN -> "Scanned"
     PurchaseSource.SUBSCRIPTION -> "Subscription"
     PurchaseSource.IMPORT -> "Imported"
+    PurchaseSource.SMS -> "From Messages"
+    PurchaseSource.STATEMENT -> "From a Statement"
 }
 
 /** A heading (as every mi. form's) over its choices. */

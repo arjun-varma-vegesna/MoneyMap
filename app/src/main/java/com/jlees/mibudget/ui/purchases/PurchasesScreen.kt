@@ -66,6 +66,9 @@ fun PurchasesScreen(
     onOpenSubscription: (String) -> Unit,
     /** Reopen the unfinished new purchase (null = nothing to resume). */
     onResume: (() -> Unit)? = null,
+    /** The + menu's From Messages and From a Statement (the start screen's; a scoped list leaves them out). */
+    onMessages: (() -> Unit)? = null,
+    onStatement: (() -> Unit)? = null,
     /** The main bar's pages (null on a filtered list, which has no main bar). */
     sheets: com.jlees.mibudget.ui.common.BarSheets? = null,
     /** A shortcut card's place: a Library page, or the Calendar. */
@@ -118,6 +121,10 @@ fun PurchasesScreen(
         onForgetSuggestion = vm::forgetSearch,
     )
 
+    // new payment texts are counted each time the start screen comes back (rules only: quick, nothing kept)
+    val foundTexts by vm.foundTexts.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.refreshFoundTexts() }
+
     val list: @Composable (PaddingValues, @Composable () -> Unit) -> Unit = { padding, header ->
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         // the purchases come a chunk at a time, as the browser's History (a month, or a long search, can hold hundreds)
@@ -150,6 +157,14 @@ fun PurchasesScreen(
                     onClearAll = { vm.clearFilters() },
                 )
             }
+            if (foundTexts > 0 && onMessages != null) item(key = "found-texts") {
+                // as the nudge below: something to look at, with its button; it opens the same list as From Messages
+                com.jlees.mibudget.ui.common.FormBanner(
+                    com.jlees.mibudget.ui.common.Sym.Sms, "Found in Messages",
+                    "${com.jlees.mibudget.domain.plural(foundTexts, "payment text")} to add as ${if (foundTexts == 1) "a purchase" else "purchases"}.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp), action = "Review", onAction = onMessages,
+                )
+            }
             if (state.settings.nudgeUncategorized && state.uncategorizedCount > 0 && !f.uncategorizedOnly) {
                 item(key = "nudge") {
                     UncategorizedNudge(state.uncategorizedCount) {
@@ -160,8 +175,10 @@ fun PurchasesScreen(
             val o = state.overview
             if (!vm.isScoped && o.trialsEndingSoon.isNotEmpty()) item(key = "trials") {
                 // ended trials (now being charged) come first; the subscription's page has keep or cancel
-                val ended = o.trialsEndingSoon.filter { com.jlees.mibudget.domain.Renewals.trialEnded(it, java.time.LocalDate.now()) }
-                val soon = o.trialsEndingSoon - ended.toSet()
+                val today = java.time.LocalDate.now()
+                val trials = com.jlees.mibudget.domain.Renewals.endedTrialsFirst(o.trialsEndingSoon, today)
+                val ended = trials.filter { com.jlees.mibudget.domain.Renewals.trialEnded(it, today) }
+                val soon = trials - ended.toSet()
                 com.jlees.mibudget.ui.common.FormBanner(
                     Sym.HourglassBottom, if (ended.isNotEmpty()) "Free Trial Ended" else "Free Trial Ending Soon",
                     listOfNotNull(
@@ -169,7 +186,7 @@ fun PurchasesScreen(
                         soon.takeIf { it.isNotEmpty() }?.let { l -> "Ending soon: " + l.joinToString { it.name } },
                     ).joinToString(" · "),
                     Modifier.padding(horizontal = 20.dp, vertical = 6.dp), action = "View", warning = true,
-                    onAction = { onOpenSubscription(o.trialsEndingSoon.first().id) },
+                    onAction = { onOpenSubscription(trials.first().id) }, // the trial the banner leads with
                 )
             }
             if (!vm.isScoped && !searching) item(key = "shortcuts", contentType = "shortcuts") {
@@ -308,6 +325,7 @@ fun PurchasesScreen(
         com.jlees.mibudget.ui.common.AddPrompt(
             open = addOpen, origin = addAnchor, onDismiss = { addOpen = false }, title = "Add a Purchase",
             onScan = onScan, onManual = { onAdd(f.categoryIds.singleOrNull()) }, onResume = onResume,
+            onMessages = onMessages, onStatement = onStatement,
         )
         // the ⋮: everything about this month, in the item menu growing from it
         val o = state.overview

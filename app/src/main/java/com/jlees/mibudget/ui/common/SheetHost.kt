@@ -176,7 +176,7 @@ fun BarSheetHost(sheets: BarSheets, morphContent: @Composable () -> Unit, conten
                 shadowElevation = 8.dp.toPx()
             }.background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            CompositionLocalProvider(LocalSheetMorph provides morph, LocalSheetClose provides { sheets.close(); Unit }) { content(page) }
+            CompositionLocalProvider(LocalSheetMorph provides morph, LocalSheetClose provides { sheets.close() }) { content(page) }
         }
     }
 }

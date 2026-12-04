@@ -9,7 +9,7 @@ import { slug } from "@/lib/site";
 import { motion } from "framer-motion";
 import {
   ArrowLeftRight, Bell, Bot, Calculator, CalendarDays, ChevronRight, CircleDollarSign, CreditCard, FileUp, Filter,
-  FolderTree, Hand, History, Landmark, LayoutGrid, Lock, MousePointer2, Navigation, PieChart, Plus, Receipt,
+  FolderTree, Hand, History, Landmark, LayoutGrid, Lock, MessageSquare, MousePointer2, Navigation, PieChart, Plus, Receipt,
   RefreshCw, Repeat, RotateCcw, ScanLine, Search, Settings2, Share2, ShieldCheck, Smartphone, Sparkles, SplitSquareHorizontal,
   Tag, Timer, Trash2, Undo2, Wallet, Wrench,
 } from "lucide-react";
@@ -50,7 +50,7 @@ export default function UserDocs() {
                     mi. Budget opens on this month: its chart, the total you&apos;ve spent and your purchases. Everything else is in one bar at the bottom of the screen, made for your thumb.
                   </p>
                   <div className="space-y-4 inline-block text-left w-full">
-                    <GuideItem icon={<Plus size={18} />} title="The + Button" desc="Adds a purchase: choose Scan to read a receipt, or Add Manually to type it in." />
+                    <GuideItem icon={<Plus size={18} />} title="The + Button" desc="Adds a purchase: Scan Receipt, From Messages (your payment texts), From a Statement, or Add Manually to type it in." />
                     <GuideItem icon={<CalendarDays size={18} />} title="Calendar" desc="The button left of + opens the calendar." />
                     <GuideItem icon={<LayoutGrid size={18} />} title="The ⋮ Menu" desc="Search and filters, the tools (the check splitter, currency converter and tip calculator), and links to your renewals and payment methods." />
                     <GuideItem icon={<Wallet size={18} />} title="Library and Settings" desc="The buttons at either end: your Library (subscriptions, budgets and tools) at the left, Settings at the right." />
@@ -141,6 +141,23 @@ export default function UserDocs() {
                   <div className="p-4 rounded-xl border border-outline-variant bg-surface-container-high text-[10px] sm:text-xs text-on-surface-variant text-left">
                     <p><strong>Small photos:</strong> attached receipts are resized and saved as WebP, about 100 to 250 KB instead of 3 to 5 MB.</p>
                   </div>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* 4b. Payment texts and statements - no image */}
+            <motion.div id="payment-texts" {...fadeInUp} className="space-y-12">
+              <SectionTitle icon={<MessageSquare size={24} />} title="Texts & Statements" tone="primary" />
+              <p className="text-base sm:text-lg text-on-surface-variant leading-relaxed font-medium text-center sm:text-left">
+                Two more ways to add purchases without typing: from the payment texts your bank sends, and from a statement file. Both are read on your phone, and nothing is added until you say so.
+              </p>
+              <div className="grid sm:grid-cols-2 gap-4 text-left">
+                <GuideItem icon={<MessageSquare size={18} />} title="From Messages" desc="+ › From Messages lists the bank, card and UPI texts on your phone for the last 7 days, 30 days or 3 months. Tap one to check it in the editor, filled in; × hides it. Ones you've already added are marked. A text in another currency is converted at the built-in rates, with what it said beside it." />
+                <GuideItem icon={<Bell size={18} />} title="Found in Messages" desc="With Settings › Payment Texts on, the start screen shows a card when new payment texts are waiting. There are no notifications. You can also share a text from Messages to mi. Budget." />
+                <GuideItem icon={<CreditCard size={18} />} title="Cards Matched" desc="The card or account's last 4 digits pick the payment method. One you haven't added yet is offered as New Card or Account, added with one tap." />
+                <GuideItem icon={<RotateCcw size={18} />} title="Refunds, Not Income" desc="Money that comes in is offered only when it refunds an earlier purchase from the same place, and then it's applied as a refund of that purchase, with Undo." />
+                <div id="statements" className="sm:col-span-2">
+                  <GuideItem icon={<FileUp size={18} />} title="From a Statement" desc="+ › From a Statement opens any statement file: CSV, Excel (.xlsx), OFX, QFX, QIF, PDF or a picture. Spreadsheet columns are guessed and shown for you to check, then remembered for that bank. PDFs and pictures are read by the text reader, or by Gemini Nano when it's your scanner (Advanced Rescan reads them with it). Every purchase is ticked except ones you already have; Add adds them, with Undo. A password-protected PDF asks for its password on Android 15 and newer." />
                 </div>
               </div>
             </motion.div>

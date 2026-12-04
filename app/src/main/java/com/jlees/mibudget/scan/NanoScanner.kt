@@ -77,6 +77,10 @@ internal fun pickNano(answers: List<NanoStatus?>): Pair<NanoStatus, Int> {
  * haven't fetched it yet, AICore downloads it itself.
  */
 class NanoScanner(private val context: android.content.Context) {
+    /** Gemini Nano reads for the app: it's the scanner picked in Settings › Scanner, and ready on this phone. */
+    suspend fun readyAsScanner(settings: com.jlees.mibudget.data.SettingsRepository): Boolean =
+        settings.current().scanEngine == ScanEngine.GEMINI_NANO && status() == NanoStatus.READY
+
     /**
      * One client per model AICore may offer: the full model first (it reads best), then the fast one, since a phone (or
      * a newer Gemini Nano) can offer only one of them. The best one the phone has is used ([chosen]).
@@ -160,6 +164,22 @@ class NanoScanner(private val context: android.content.Context) {
     suspend fun warmUp() {
         if (!checked) status()
         runCatching { model.warmup() }
+    }
+
+    /** Asks Gemini Nano about text alone (a payment text the rules couldn't read); its reply, or null. */
+    suspend fun askText(prompt: String): String? {
+        if (!checked) status()
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                model.generateContent(generateContentRequest(TextPart(prompt)) { temperature = 0.1f; topK = 1; maxOutputTokens = 256 })
+                    .candidates.firstOrNull()?.text
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Gemini Nano couldn't read the text", e)
+            null
+        }
     }
 
     /**

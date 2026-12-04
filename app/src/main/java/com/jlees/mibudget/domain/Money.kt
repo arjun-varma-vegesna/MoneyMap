@@ -22,24 +22,35 @@ object Money {
         val locale = Locale.getDefault()
         val key = "$currencyCode/$locale"
         formatters.get()?.let { (k, f) -> if (k == key) return f }
-        val f = NumberFormat.getCurrencyInstance(locale).apply {
-            currency = runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("USD"))
-            // the currency's own decimals (none for yen): setting the currency doesn't always change them
-            val digits = currency!!.defaultFractionDigits.takeIf { it >= 0 } ?: 2
-            minimumFractionDigits = digits; maximumFractionDigits = digits
-            roundingMode = RoundingMode.HALF_UP // ¥1,234.50 is ¥1,235, as everywhere else here
-        }
+        val f = formatterFor(runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("USD")))
         formatters.set(key to f)
         return f
+    }
+
+    private fun formatterFor(c: Currency): NumberFormat = NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+        currency = c
+        // the currency's own decimals (none for yen, nor for the rupiah, whose cents aren't used): setting the
+        // currency doesn't always change them
+        val digits = Currencies.fractionDigits(c.currencyCode)
+        minimumFractionDigits = digits; maximumFractionDigits = digits
+        roundingMode = RoundingMode.HALF_UP // ¥1,234.50 is ¥1,235, as everywhere else here
     }
 
     /** Digits after the decimal point in the chosen currency (2 for dollars, 0 for yen). */
     private val fractionDigits: Int get() = formatter().maximumFractionDigits
 
+    /** The chosen currency is written without cents (the rupiah, the yen): amounts are whole, "15.000" is 15,000. */
+    val wholeAmounts: Boolean get() = fractionDigits == 0
+
     /** The chosen currency's symbol, as the phone writes it ("$", "€", "£"). */
     fun symbol(): String = formatter().currency?.getSymbol(Locale.getDefault()) ?: currencyCode
 
     fun format(cents: Long): String = formatter().format(BigDecimal.valueOf(cents, 2))
+
+    /** [cents] in another currency [code], as a text from abroad said it ("₹1,299.00" beside its converted amount). */
+    fun formatIn(cents: Long, code: String): String =
+        runCatching { Currency.getInstance(code) }.getOrNull()?.let { formatterFor(it).format(BigDecimal.valueOf(cents, 2)) }
+            ?: "${BigDecimal.valueOf(cents, 2).toPlainString()} $code"
 
     /** "$1.2k" style for chart labels and tight spaces. Rounds to the nearest whole unit (or 0.1k / 0.1M). */
     fun formatCompact(cents: Long): String {
@@ -65,26 +76,38 @@ object Money {
 
     private val minusSigns = "-−–"
 
+    // built once: parse runs for every amount on a receipt and every cell of a statement
+    private val symbolsAndSpaces = Regex("""(?i)usd|us\$|[$€£¥\s\u00A0]""")
+    private val groupingSpaces = Regex("""(?<=\d)[\s\u00A0\u202F'’](?=\d{3}\b)""")
+    private val prefixSeparator = Regex("""(?<=[A-Za-z])[.,]""")
+    private val notNumber = Regex("[^0-9.,]")
+
     /**
      * Parses typed or scanned text into cents. Understands:
      * - "$1,234.56", "1234", "12.5", "12,50" / "4,5" (decimal comma), "1.234,56" and "1 234,56"
      *   (European grouping), "1'234.56" (Swiss): when both "." and "," appear, the last one is the
      *   decimal point; a lone "," followed by 1–2 digits is a decimal comma, by 3 digits a thousands
      *   separator ("1,234" = 1234);
-     * - negatives: "-5", "−5", "$-5", "(5.00)", and a trailing minus as on receipts ("5.00-").
+     * - negatives: "-5", "−5", "$-5", "(5.00)", and a trailing minus as on receipts ("5.00-");
+     * - [wholeAmounts] (the chosen currency has no cents in use, as the rupiah or yen): a "." or "," followed by exactly
+     *   three digits is a thousands separator, so "15.000" and "15,000" are both fifteen thousand;
+     * - a separator right after letters belongs to a prefix ("Rs.500", "Rp.15.000"), never a decimal point; one
+     *   before the digits otherwise is (".50" is fifty cents).
      * Returns null if no number can be read (or it's absurdly large).
      */
-    fun parse(text: String): Long? {
+    fun parse(text: String, wholeAmounts: Boolean = fractionDigits == 0): Long? {
         var t = text.trim()
         if (t.isEmpty()) return null
         // Currency symbols / codes don't matter here; signs and brackets do.
-        val core = t.replace(Regex("""(?i)usd|us\$|[$€£¥\s\u00A0]"""), "")
+        val core = t.replace(symbolsAndSpaces, "")
         val negative = (core.isNotEmpty() && core.first() in minusSigns) ||
             (core.startsWith("(") && core.endsWith(")")) ||
             (core.length > 1 && core.last() in minusSigns && core[core.length - 2].isDigit())
         // Grouping spaces / apostrophes between digits ("1 234,56", "1'234.56").
-        t = t.replace(Regex("""(?<=\d)[\s\u00A0\u202F'’](?=\d{3}\b)"""), "")
-        t = t.replace(Regex("[^0-9.,]"), "")
+        t = t.replace(groupingSpaces, "")
+        // a separator right after letters ends a prefix ("Rs.500", "Rp.15.000"); one before the digits is a decimal (".50")
+        t = t.replace(prefixSeparator, " ")
+        t = t.replace(notNumber, "")
         if (t.isEmpty() || t.none { it.isDigit() }) return null
         val lastDot = t.lastIndexOf('.')
         val lastComma = t.lastIndexOf(',')
@@ -100,7 +123,7 @@ object Money {
                 if (t.count { it == '.' } > 1 && after == 3) -1 else lastDot
             }
             else -> -1
-        }
+        }.let { at -> if (wholeAmounts && at >= 0 && t.length - at - 1 == 3) -1 else at }
         val whole = (if (decimalAt >= 0) t.substring(0, decimalAt) else t).filter { it.isDigit() }
         val frac = if (decimalAt >= 0) t.substring(decimalAt + 1).filter { it.isDigit() } else ""
         if (whole.length > 13) return null // more than a trillion dollars: a misread, not money

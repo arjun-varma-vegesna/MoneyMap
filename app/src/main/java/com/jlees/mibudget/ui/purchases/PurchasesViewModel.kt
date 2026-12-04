@@ -93,6 +93,27 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     private val route = handle.toRoute<PurchasesRoute>()
     val isScoped = route.categoryId != null || route.uncategorized || route.paymentMethodId != null
 
+    /** Payment texts since the list was last opened that aren't purchases yet (the start screen's "Found in Messages"). */
+    val foundTexts = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private var countedAt = 0L
+    private var countedFor: FoundTextsKey? = null
+
+    /**
+     * Counts again on coming back to the start screen, at most once a minute (it reads the inbox), but always when what
+     * it depends on changed: the list was opened (that clears the card), or reading was turned on or allowed.
+     */
+    fun refreshFoundTexts() {
+        if (isScoped) return
+        viewModelScope.launch(c.failures) {
+            val s = c.settings.current()
+            val key = FoundTextsKey(s.paymentTextsSeenAt, s.readPaymentTexts, c.paymentTexts.hasPermission())
+            val now = System.currentTimeMillis()
+            if (!foundTextsDue(countedFor, countedAt, key, now)) return@launch
+            countedAt = now; countedFor = key
+            foundTexts.value = c.paymentTexts.newCount()
+        }
+    }
+
     /** What this screen was opened for: "Clear all" and "Reset" come back here, not to everything. */
     val baseFilter = PurchaseFilter(
         categoryIds = setOfNotNull(route.categoryId),
@@ -148,7 +169,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         subs: List<SubscriptionEntity>,
     ): PurchasesUiState {
         val today = LocalDate.now()
-        val list = f.apply(purchases, tree, today, settings.firstDayOfWeek) { p -> c.brands.resolve(p.brandKey, p.merchant)?.id }
+        val list = f.apply(purchases, tree, today, settings.firstDayOfWeek)
         val groups = if (f.sort == com.jlees.mibudget.domain.SortOrder.DATE_DESC || f.sort == com.jlees.mibudget.domain.SortOrder.DATE_ASC) {
             list.groupBy { it.date }.map { (d, items) -> DayGroup(d, items.sumOf { it.spentCents }, items) }
         } else {
@@ -328,3 +349,10 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         }
     }
 }
+
+/** What the start screen's "Found in Messages" count depends on: when the list was last opened, the setting, the permission. */
+data class FoundTextsKey(val seenAt: Long, val on: Boolean, val permitted: Boolean)
+
+/** Whether to count payment texts again: anything [key] holds changed since [last], else at most once a minute. */
+fun foundTextsDue(last: FoundTextsKey?, lastAt: Long, key: FoundTextsKey, now: Long): Boolean =
+    key != last || now - lastAt >= 60_000L

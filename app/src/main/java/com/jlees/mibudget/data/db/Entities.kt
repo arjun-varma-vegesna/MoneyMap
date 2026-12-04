@@ -40,7 +40,8 @@ data class CategoryEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 ) : java.io.Serializable
 
-enum class PurchaseSource { MANUAL, SCAN, SUBSCRIPTION, IMPORT }
+/** How a purchase was added. Room keeps the name: new ones read as an older app's fallback only through backups (enumOr). */
+enum class PurchaseSource { MANUAL, SCAN, SUBSCRIPTION, IMPORT, SMS, STATEMENT }
 
 @Entity(
     tableName = "purchases",

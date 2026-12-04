@@ -2,16 +2,12 @@ package com.jlees.mibudget.scan
 
 import com.jlees.mibudget.domain.BillingCycle
 import com.jlees.mibudget.domain.CycleUnit
-import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.icons.BrandMatcher
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import java.time.LocalDate
 
 /** What the on-device AI model read off the picture. Any field may be missing. */
@@ -58,34 +54,20 @@ Reply with ONLY one JSON object, no other text:
 Use null for anything you can't find.
 """.trim()
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** Parses the model's reply. Tolerates code fences, chatter around the JSON, and strings for numbers. */
     fun parse(reply: String, today: LocalDate = LocalDate.now()): SmartFields? {
-        // Some models "think" first (<think>…</think>); only look at what comes after.
-        val body = reply.substringAfterLast("</think>")
-        val start = body.indexOf('{')
-        val end = body.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        val obj = runCatching { json.parseToJsonElement(body.substring(start, end + 1)) as? JsonObject }.getOrNull() ?: return null
-
-        fun str(key: String): String? = (obj[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.trim()
-            ?.takeIf { it.isNotEmpty() && !it.equals("null", true) && !it.equals("unknown", true) }
+        val obj = AiReply.objectIn(reply) ?: return null
 
         /** [allowZero]: the total may really be 0 (fully discounted); other amounts never are. */
-        fun money(e: JsonElement?, allowZero: Boolean = false): Long? {
-            val p = e as? JsonPrimitive ?: return null
-            if (p is JsonNull) return null
-            p.doubleOrNull?.let { d -> return Math.round(kotlin.math.abs(d) * 100).takeIf { it > 0 || (allowZero && it == 0L) } }
-            return p.contentOrNull?.let { Money.parse(it.replace("$", "").replace("−", "-")) }?.let { kotlin.math.abs(it) }
-                ?.takeIf { it > 0 || (allowZero && it == 0L) }
-        }
+        fun money(e: JsonElement?, allowZero: Boolean = false): Long? =
+            e.cents()?.let { kotlin.math.abs(it) }?.takeIf { it > 0 || (allowZero && it == 0L) }
 
-        fun date(key: String): LocalDate? = str(key)?.let { s ->
+        fun date(key: String): LocalDate? = obj.text(key)?.let { s ->
             com.jlees.mibudget.data.isoDate(s.take(10))?.takeIf { it.year in 2000..(today.year + 5) }
         }
 
-        val cycle = when (str("billing_cycle")?.lowercase()) {
+        val cycle = when (obj.text("billing_cycle")?.lowercase()) {
             "weekly" -> BillingCycle(CycleUnit.WEEK, 1)
             "monthly" -> BillingCycle(CycleUnit.MONTH, 1)
             "quarterly" -> BillingCycle(CycleUnit.MONTH, 3)
@@ -94,12 +76,12 @@ Use null for anything you can't find.
         }
         val others = (obj["other_amounts"] as? JsonArray)?.mapNotNull { money(it) }.orEmpty()
         val fields = SmartFields(
-            kind = when (str("kind")?.lowercase()) {
+            kind = when (obj.text("kind")?.lowercase()) {
                 "subscription" -> ScanKind.SUBSCRIPTION
                 "purchase" -> ScanKind.PURCHASE
                 else -> null
             },
-            merchant = str("merchant")?.takeUnless { it.startsWith("<") || it == "..." },
+            merchant = obj.text("merchant")?.takeUnless { it.startsWith("<") || it == "..." },
             totalCents = money(obj["total"], allowZero = true),
             date = date("date")?.takeIf { !it.isAfter(today.plusDays(1)) },
             cycle = cycle,

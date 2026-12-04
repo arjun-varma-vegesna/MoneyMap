@@ -29,6 +29,13 @@ class RenewalsTest {
         nextDueDate = next, status = status, reminderDays = reminderDays, trialEndDate = trialEnd,
     )
 
+    @Test fun theTrialBannerOpensAnEndedTrialFirst() {
+        // re-audit B14: "Free Trial Ended" → View opens the one that ended, whatever order they were listed in
+        val soon = sub(today, today.plusDays(5), status = SubscriptionStatus.TRIAL, trialEnd = today.plusDays(5)).copy(id = "soon")
+        val ended = sub(today.minusDays(20), today, status = SubscriptionStatus.TRIAL, trialEnd = today.minusDays(2)).copy(id = "ended")
+        assertEquals(listOf("ended", "soon"), Renewals.endedTrialsFirst(listOf(soon, ended), today).map { it.id })
+    }
+
     @Test fun autoNextPaymentFromStartDate() {
         // Started Feb 20 2026, monthly, today Oct 1 2026 -> next payment Oct 20 2026.
         assertEquals(LocalDate.of(2026, 10, 20), BillingCycle.MONTHLY.nextOnOrAfter(LocalDate.of(2026, 2, 20), today))

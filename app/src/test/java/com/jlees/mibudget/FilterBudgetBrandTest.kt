@@ -45,7 +45,7 @@ class FilterBudgetBrandTest {
         PurchaseEntity(merchant = "Refund", amountCents = -200, date = today, categoryId = coffee.id),
     )
 
-    private fun run(f: PurchaseFilter) = f.apply(purchases, tree, today, DayOfWeek.SUNDAY) { null }.map { it.merchant }
+    private fun run(f: PurchaseFilter) = f.apply(purchases, tree, today, DayOfWeek.SUNDAY).map { it.merchant }
 
     @Test fun treeBasics() {
         assertTrue(coffee.id in tree.subtreeIds(food.id))

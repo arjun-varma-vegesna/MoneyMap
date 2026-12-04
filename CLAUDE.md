@@ -11,15 +11,17 @@ worked on. The developer guide (`docs/DEVELOPMENT.md`) describes every feature.
 | Package | Owns |
 |---|---|
 | `data/` | `BudgetRepository` (every write), the Room database (`db/`), backups (`backup/`), `Settings`/`SettingsRepository`, unfinished adds (`PendingAdds`), receipt and icon pictures (`ReceiptStore`, `ReceiptSession`), exchange rates (`FxRepository`), `TempFiles`, `SafetyCopy` |
-| `domain/` | the pure rules: `Money`, billing cycles and budget periods (`Periods`), renewals and reminders (`Renewals`), filters and budgets (`PurchaseFilter`), `CategoryTree`, `Refunds`, `Trash`, `MonthNav`, charts (`ChartGeometry`, `ChartBuckets`), the check splitter (`CheckSplit`), subscription prices (`PriceMath`), rates and tips (`Fx`) |
+| `domain/` | the pure rules: `Money`, `Currencies`, matching found payments to saved purchases (`PurchaseMatch`), billing cycles and budget periods (`Periods`), renewals and reminders (`Renewals`), filters and budgets (`PurchaseFilter`), `CategoryTree`, `Refunds`, `Trash`, `MonthNav`, charts (`ChartGeometry`, `ChartBuckets`), the check splitter (`CheckSplit`), subscription prices (`PriceMath`), rates and tips (`Fx`) |
 | `scan/` | on-device OCR (`OcrEngine`), Gemini Nano (`NanoScanner`), the receipt parser and its dates (`ReceiptParser`, `ReceiptDates`), the AI reply (`SmartScanParser`), check items (`ReceiptItems`, `ItemScanner`) |
+| `sms/` | payment texts: the inbox reader (`PaymentTextsFinder`), the rules and currency conversion (`PaymentTextRules`), Gemini Nano's reply (`PaymentTextAi`) |
+| `statements/` | statement files: reading any kind (`StatementReader`), CSV/OFX/QIF/columns/dates/merchants (`StatementFiles`), the checklist (`StatementReview`), Excel (`Xlsx`), Gemini Nano's reply (`StatementAi`) |
 | `icons/` | the offline brand catalog and matcher, and icon settings (`IconRef`) |
 | `reminders/` | renewal reminders and auto-logging, as JobScheduler jobs |
 | `widget/` | the This Month widget |
 | `launcher/` | the Dark and Light launcher entries, `LaunchActivity` they open, and the Add Purchase shortcut |
 | `update/` | GitHub release checks and installs, What's New |
 | `logic/` | the GitHub feedback links (`Feedback`) |
-| `ui/` | one package per screen area (`purchases/`, `subscriptions/`, `categories/`, `calendar/`, `scan/`, `settings/`, `tools/`, `trash/`, `onboarding/`, `navigation/`), plus `common/` (the kit), `components/` (shared pieces) and `theme/` |
+| `ui/` | one package per screen area (`purchases/`, `subscriptions/`, `categories/`, `calendar/`, `scan/`, `sms/`, `statements/`, `settings/`, `tools/`, `trash/`, `onboarding/`, `navigation/`), plus `common/` (the kit), `components/` (shared pieces) and `theme/` |
 
 At the top level: `MainActivity`, `MiApp` (start-up work and the launch sweep) and `AppContainer` (builds the stores;
 no DI framework).
@@ -31,7 +33,8 @@ no DI framework).
   `ignoreUnknownKeys` and `coerceInputValues`, so older and newer files load (`BackupTest`). A backup is a file from
   anywhere: sizes are capped, and every file name in it must be a plain name (`plainName`, `safeIcon`), never a path.
 - `settings.json` (`AppSettings`): new fields with defaults; defaults change only through `migrated()` with a test.
-- `pending/adds.json` (Resume) and `tools/check_split.json` (the check splitter) follow the same rules.
+- `pending/adds.json` (Resume), `tools/check_split.json` (the check splitter) and `statements/layouts.json` (each bank's
+  statement columns) follow the same rules.
 - Every file has an owner: a picture goes when its purchase, subscription or unfinished add does, and the launch sweep
   (`MiApp.cleanupStorage`) removes what a crash left behind.
 
@@ -50,7 +53,8 @@ The app's own connections are GitHub (update checks and release notes, `update/`
 daily rate pack, Frankfurter (`data/FxRepository`). Nothing personal is sent. ML Kit runs on the phone and its usage
 reporting is removed in the manifest (the `datatransport` services and `ACCESS_NETWORK_STATE`): keep it removed, and
 check the merged manifest after an ML Kit update. The rate job has no "needs network" constraint for that reason.
-PRIVACY.md lists every connection and permission: keep it true.
+Payment texts (`READ_SMS`) are read on the phone only when asked for, and nothing from them is kept but the purchases
+added: no receiver, no notifications. PRIVACY.md lists every connection and permission: keep it true.
 
 ## Deliberate exceptions to the mi. standard
 - **Room**, not JSON stores: the data needs queries (mi-brand §8 names it).

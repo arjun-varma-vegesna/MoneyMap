@@ -63,7 +63,6 @@ data class PurchaseFilter(
     val sources: Set<PurchaseSource> = emptySet(),
     /** Saved payment method ids. */
     val paymentMethodIds: Set<String> = emptySet(),
-    val brandIds: Set<String> = emptySet(),
     val hasReceipt: Boolean? = null,
     val sort: SortOrder = SortOrder.DATE_DESC,
 ) : java.io.Serializable {
@@ -71,7 +70,7 @@ data class PurchaseFilter(
     val activeCount: Int
         get() = listOf(
             query.isNotBlank(), categoryIds.isNotEmpty(), uncategorizedOnly, minCents != null || maxCents != null,
-            amountKind != AmountKind.ALL, sources.isNotEmpty(), paymentMethodIds.isNotEmpty(), brandIds.isNotEmpty(),
+            amountKind != AmountKind.ALL, sources.isNotEmpty(), paymentMethodIds.isNotEmpty(),
             hasReceipt != null,
         ).count { it }
 
@@ -86,7 +85,6 @@ data class PurchaseFilter(
         tree: CategoryTree,
         today: LocalDate,
         firstDayOfWeek: DayOfWeek,
-        brandOf: (PurchaseEntity) -> String?,
     ): List<PurchaseEntity> {
         val range = datePreset.range(today, firstDayOfWeek, customRange)
         val cats: Set<String> = if (includeSubcategories) categoryIds.flatMap { tree.subtreeIds(it) }.toSet() else categoryIds
@@ -101,7 +99,6 @@ data class PurchaseFilter(
                 (sources.isEmpty() || p.source in sources) &&
                 (paymentMethodIds.isEmpty() || p.paymentMethodId in paymentMethodIds) &&
                 (hasReceipt == null || (p.receiptFile != null) == hasReceipt) &&
-                (brandIds.isEmpty() || brandOf(p) in brandIds) &&
                 (q.isEmpty() || p.merchant.lowercase().contains(q) || p.note.lowercase().contains(q) ||
                     p.paymentMethod.lowercase().contains(q) ||
                     (p.categoryId?.let { tree.byId[it]?.name?.lowercase()?.contains(q) } == true) ||

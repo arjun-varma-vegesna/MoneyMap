@@ -26,7 +26,7 @@ export default function Home() {
               Your money, <span className="text-primary italic">at a glance</span>.
             </h1>
             <p className="text-base sm:text-xl text-on-surface-variant mb-8 max-w-lg mx-auto lg:mx-0 leading-relaxed font-medium">
-              mi. Budget shows you this month at a glance: what you&apos;ve spent, where it went and what&apos;s left of your budgets. Scan a receipt or type a purchase in, swipe between months, and keep an eye on subscriptions and free trials before they charge you. Everything stays on your phone: no accounts, no ads, no tracking.
+              mi. Budget shows you this month at a glance: what you&apos;ve spent, where it went and what&apos;s left of your budgets. Scan a receipt, pick up your bank's payment texts or a statement, or type a purchase in; swipe between months, and keep an eye on subscriptions and free trials before they charge you. Everything stays on your phone: no accounts, no ads, no tracking.
             </p>
             <div className="flex flex-col sm:flex-row justify-center lg:justify-start gap-4">
               <a href="#download" className="flex items-center justify-center gap-2 bg-primary text-on-primary px-8 py-4 rounded-2xl font-bold text-lg hover:shadow-xl hover:shadow-primary/25 transition-all active:scale-95">
@@ -104,6 +104,7 @@ export default function Home() {
           description="Snap a receipt, or share a banking screenshot or a pump screen from any app. mi. Budget reads the merchant, total and date on your phone, tells a purchase from a subscription, and opens an editor ready to check."
           bullets={[
             "Receipts, banking screenshots and pump screens",
+            "Your bank's payment texts and statement files, read on your phone",
             "Merchant logos for about 950 brands",
             "On-device AI with Gemini Nano, on supported phones",
             "Photos kept small: about 100 to 250 KB each",
@@ -142,6 +143,22 @@ export default function Home() {
           ]}
           imageSide="right"
           glow="tertiary"
+        />
+
+        <FeatureDetail
+          image="/images/texts.jpg" label="Payment Texts"
+          tag="Texts & Statements"
+          tagColor="text-secondary bg-secondary-container border-secondary/20"
+          title="Your bank already told you."
+          description="Turn the payment texts your bank sends into purchases, or add a whole statement at once. Everything is read on your phone, the card is matched to your payment methods, and nothing is added until you say so."
+          bullets={[
+            "Bank, card and UPI texts, for the last week, month or three months",
+            "Statements as CSV, Excel, OFX, QIF, PDF or a picture",
+            "Texts in another currency converted, with the original beside it",
+            "Money in only as a refund of what it refunds",
+          ]}
+          imageSide="left"
+          glow="secondary"
         />
 
         <Tools />

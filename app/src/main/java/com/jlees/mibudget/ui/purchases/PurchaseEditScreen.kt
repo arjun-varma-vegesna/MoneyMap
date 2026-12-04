@@ -82,7 +82,6 @@ fun PurchaseEditScreen(
     val leaveEditing: () -> Unit = { vm.reload(); editing = false }
     val afterSave: () -> Unit = {
         if (vm.isNew) onBack() else editing = false
-        Unit
     }
 
     fun save() {
@@ -110,7 +109,9 @@ fun PurchaseEditScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (form.scanText != null) com.jlees.mibudget.ui.common.FormBanner(
-                    Sym.DocumentScanner, "Filled In From Your Scan", "Check it over before you save.",
+                    if (form.source == PurchaseSource.SMS) Sym.Sms else Sym.DocumentScanner,
+                    if (form.source == PurchaseSource.SMS) "Filled In From Your Text" else "Filled In From Your Scan",
+                    "Check it over before you save.",
                     action = "View Text", onAction = { showScanText = true },
                 )
 
@@ -153,6 +154,14 @@ fun PurchaseEditScreen(
                 }
 
                 com.jlees.mibudget.ui.common.FormHeading("Payment")
+                // a payment text's card or account that isn't saved yet: one tap makes it a payment method
+                form.methodHint?.takeIf { form.paymentMethodId == null }?.let { h ->
+                    com.jlees.mibudget.ui.common.FormBanner(
+                        Sym.CreditCard, "New Card or Account",
+                        "${h.bank?.let { "$it " } ?: ""}ending ${h.last4} isn't one of your payment methods.",
+                        action = "Add It", onAction = { vm.addHintedMethod() },
+                    )
+                }
                 com.jlees.mibudget.ui.common.FormGroup {
                     DateField("Date", form.date, { it?.let(vm::setDate) }, Modifier.fillMaxWidth())
                     PaymentMethodField(
@@ -230,7 +239,7 @@ fun PurchaseEditScreen(
         onSelect = { id -> pickThenSave = false; vm.setCategory(id); vm.save(afterSave) },
     )
     if (showScanText) com.jlees.mibudget.ui.components.ScanTextDialog(
-        listOf(com.jlees.mibudget.ui.components.ScanTextSection("Google's text reader", form.scanText ?: "")),
+        listOf(com.jlees.mibudget.ui.components.ScanTextSection(if (form.source == PurchaseSource.SMS) "The text" else "Google's text reader", form.scanText ?: "")),
         onDismiss = { showScanText = false },
     )
 }
@@ -277,6 +286,8 @@ private fun PurchasePreview(
             when {
                 form.subscriptionId != null -> DetailRow(Sym.Autorenew, "Added by", "A subscription payment")
                 form.source == PurchaseSource.SCAN -> DetailRow(Sym.DocumentScanner, "Added by", "Scanning a picture")
+                form.source == PurchaseSource.SMS -> DetailRow(Sym.Sms, "Added by", "A payment text")
+                form.source == PurchaseSource.STATEMENT -> DetailRow(Sym.UploadFile, "Added by", "A bank statement")
                 else -> Unit
             }
         }

@@ -127,7 +127,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         val readable = uri != null && withContext(Dispatchers.IO) {
             runCatching { c.context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
         }
-        if (readable) process(uri!!) else { reset(); pickAnotherEvents.trySend(Unit) }
+        if (readable) process(uri) else { reset(); pickAnotherEvents.trySend(Unit) }
     }
 
     /**

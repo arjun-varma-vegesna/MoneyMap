@@ -158,6 +158,8 @@ class ReceiptParser(
         RegexOption.IGNORE_CASE,
     )
     private val dollarWholeRegex = Regex("""\$\s?(\d{1,6})(?![\d.,])""")
+    /** A currency without cents (rupiah, yen, won): whole amounts with thousands separators, "Rp 15.000", "¥1,200". */
+    private val groupedWholeRegex = Regex("""(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+)(?![\d]|[.,]\d)""")
     /** Fuel pumps and LCD screens often lose the decimal point: "SALE $ 4567" = $45.67. */
     private val bareDigitsRegex = Regex("""(?<![\d.,])(\d{3,5})(?![\d.,])""")
 
@@ -174,6 +176,9 @@ class ReceiptParser(
             val negative = m.groupValues[1].isNotEmpty() || m.groupValues[2].isNotEmpty() ||
                 m.groupValues[4].isNotEmpty() || m.groupValues[5].isNotEmpty()
             out += v to negative
+        }
+        if (out.isEmpty() && Money.wholeAmounts) groupedWholeRegex.findAll(line).forEach { m ->
+            Money.parse(m.groupValues[1], wholeAmounts = true)?.let { out += it to false }
         }
         if (out.isEmpty()) dollarWholeRegex.findAll(line).forEach { m ->
             m.groupValues[1].toLongOrNull()?.let { out += it * 100 to false }
@@ -344,7 +349,7 @@ class ReceiptParser(
         var s = raw.trim().trim('"', '\'', '•', '·', '-', ':')
         s = s.replace(noisePrefix, "")
         if (s.split(' ').size > 2) s = s.replace(trailingNoise, "")
-        return titleCase(s.trim())
+        return s.trim().unshouted()
     }
 
     private fun isPaymentBrand(line: String): Boolean {
@@ -406,7 +411,14 @@ class ReceiptParser(
         val brand = best.brand ?: brands?.match(cleanMerchantName(best.text))?.takeIf { !it.payment }
         return MerchantPick(brand?.name ?: cleanMerchantName(best.text), brand)
     }
+}
 
-    private fun titleCase(s: String): String =
-        if (s == s.uppercase() && s.length > 3) s.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } else s
+/**
+ * A name as people write it: one in capitals ("STARBUCKS STORE") or all lower case ("swiggy") in title case; short
+ * capitals ("KFC", "BP") and mixed case ("REWE Markt", "iPhone") kept as written. Receipts, payment texts and statements.
+ */
+fun String.unshouted(): String {
+    val shouting = length > 3 && none { it.isLowerCase() } && any { it.isLetter() }
+    val quiet = none { it.isUpperCase() } && any { it.isLetter() }
+    return if (shouting || quiet) lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } } else this
 }

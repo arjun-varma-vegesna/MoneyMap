@@ -36,5 +36,7 @@ object AppViewModels {
         initializer { com.jlees.mibudget.ui.tools.CheckSplitViewModel(container()) }
         initializer { com.jlees.mibudget.ui.tools.CurrencyViewModel(container()) }
         initializer { com.jlees.mibudget.ui.trash.RecentlyDeletedViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.sms.PaymentTextsViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.statements.StatementImportViewModel(container(), createSavedStateHandle()) }
     }
 }

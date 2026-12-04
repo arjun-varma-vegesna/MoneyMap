@@ -43,6 +43,10 @@ class AppContainer(val context: Context) {
     val nanoScanner: NanoScanner = NanoScanner(context)
     /** The scan screen's hand-off to an editor (in memory: it can hold a lot of text), taken once. */
     val scanDraft = java.util.concurrent.atomic.AtomicReference<ScanDraft?>()
+    /** Bank statements read on the phone (From a Statement). */
+    val statements: com.jlees.mibudget.statements.StatementReader by lazy { com.jlees.mibudget.statements.StatementReader(context, ocr, nanoScanner) }
+    /** Payment texts in the phone's messages (Settings › Payment Texts, From Messages). */
+    val paymentTexts: com.jlees.mibudget.sms.PaymentTextsFinder by lazy { com.jlees.mibudget.sms.PaymentTextsFinder(context, repository, nanoScanner, settings, fx) }
     /** Unfinished purchase / subscription adds ("Resume"). */
     val pendingAdds: com.jlees.mibudget.data.PendingAdds = com.jlees.mibudget.data.PendingAdds(context, receipts)
     val itemScanner: com.jlees.mibudget.scan.ItemScanner = com.jlees.mibudget.scan.ItemScanner(ocr, nanoScanner, settings)

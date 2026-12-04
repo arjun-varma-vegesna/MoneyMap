@@ -32,7 +32,7 @@ object Renewals {
     fun paidFrom(anchor: LocalDate, trialEnd: LocalDate?, status: SubscriptionStatus, today: LocalDate): LocalDate? {
         if (status == SubscriptionStatus.TRIAL && trialEnd == null) return null
         val trialCounts = trialEnd != null && (status == SubscriptionStatus.TRIAL || !trialEnd.isAfter(today))
-        return if (trialCounts && trialEnd!!.isAfter(anchor)) trialEnd else anchor
+        return if (trialCounts && trialEnd.isAfter(anchor)) trialEnd else anchor
     }
 
     fun paidFrom(sub: SubscriptionEntity, today: LocalDate): LocalDate? = paidFrom(sub.anchorDate, sub.trialEndDate, sub.status, today)
@@ -46,6 +46,10 @@ object Renewals {
     /** Is [sub] a free trial that has reached its end date but is still marked as a trial (needs a look)? */
     fun trialEnded(sub: SubscriptionEntity, today: LocalDate): Boolean =
         sub.status == SubscriptionStatus.TRIAL && sub.trialEndDate != null && !sub.trialEndDate.isAfter(today)
+
+    /** Free trials for the start screen's banner: ended ones (being charged now) first, then the ones ending soon. */
+    fun endedTrialsFirst(trials: List<SubscriptionEntity>, today: LocalDate): List<SubscriptionEntity> =
+        trials.sortedBy { !trialEnded(it, today) }
 
     /**
      * Billing dates of [sub] that fall inside [range], from today onward only (past charges

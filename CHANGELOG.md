@@ -3,6 +3,23 @@
 All notable changes to mi. Budget (called Budgey before 1.0.0). Versions follow [semantic versioning](https://semver.org). Full release notes for each version live in
 [docs/releases/](docs/releases/).
 
+## [1.1.0] — 2026-12-04
+
+Every currency, payment texts and statements ([release notes](docs/releases/v1.1.0.md)); issues #1, #2 and #3.
+
+- **Currencies**: Settings › Budgeting › Currency is a searchable page of every converter currency Android can format
+  (`Currencies.ALL`, about 150). IDR, HUF, COP, TWD and PKR show no cents (`Currencies.WHOLE`), and amounts typed or
+  scanned in a no-cents currency read "15.000" as fifteen thousand (`Money.parse(wholeAmounts)`).
+- **Payment texts** (`sms/`): + › From Messages and the start screen's Found in Messages read the SMS inbox on the phone
+  (`READ_SMS`, asked when wanted; Settings › Payment Texts, off by default). Rules for India UPI/bank, US/UK/EU card
+  and Romanian formats, Gemini Nano for the rest; texts in another currency converted at the built-in rates; the card
+  matched by its last 4, or offered as a new payment method; money in only as a refund. Share a text in, too.
+- **Statements** (`statements/`): CSV, XLSX, OFX/QFX and QIF read exactly; PDF pages (`PdfRenderer`) and pictures by ML
+  Kit or Gemini Nano, page by page; columns guessed, checked and remembered per bank (`statements/layouts.json`); a
+  checklist with duplicates unticked and Undo. Real exports checked: Chase, Amex, Mint, YNAB, Copilot, Quicken, Revolut,
+  Monzo, Wise, SBI, Kotak, Axis, ICICI and HDFC (dates with a time, Dr/Cr columns, merchant columns, declined rows).
+- Version code now follows mi-brand §9 (`110`); debug builds show "-dev".
+
 ## [1.0.2] — 2026-12-01
 
 Gemini Nano in the release, and a smoother gesture walkthrough ([release notes](docs/releases/v1.0.2.md)).

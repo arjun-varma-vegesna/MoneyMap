@@ -158,7 +158,7 @@ fun BoxScope.MiPill(
             }
             .then(if (!sheetBack || focused) Modifier else Modifier.panGesture(
                 enabled = true,
-                onStart = { back = 0f; level = morph!!.inner; levelSkip = false; levelDecided = false },
+                onStart = { back = 0f; level = morph.inner; levelSkip = false; levelDecided = false },
                 onMove = { x, y ->
                     val l = level
                     if (l != null) {
@@ -169,7 +169,7 @@ fun BoxScope.MiPill(
                         back = p; l.drag(p)
                         return@panGesture
                     }
-                    val toward = when (morph!!.page) { BarPage.LEFT -> -x; BarPage.RIGHT -> x; BarPage.UP -> y }
+                    val toward = when (morph.page) { BarPage.LEFT -> -x; BarPage.RIGHT -> x; BarPage.UP -> y }
                     val p = (toward * density / morph.extent()).coerceIn(0f, 1f)
                     if ((p > 0.25f) != (back > 0.25f)) haptics?.tick() // past here, letting go goes back
                     back = p; morph.drag(p)
@@ -182,7 +182,7 @@ fun BoxScope.MiPill(
                         back = 0f; level = null
                         return@panGesture
                     }
-                    val toward = when (morph!!.page) { BarPage.LEFT -> -vx; BarPage.RIGHT -> vx; BarPage.UP -> vy } // dp/ms
+                    val toward = when (morph.page) { BarPage.LEFT -> -vx; BarPage.RIGHT -> vx; BarPage.UP -> vy } // dp/ms
                     val speed = toward * 1000f * density / morph.extent() // sheet fractions a second, outward
                     morph.release(back > 0.25f || (toward > 0.5f && back > 0.02f), speed)
                     back = 0f

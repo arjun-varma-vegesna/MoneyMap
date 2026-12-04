@@ -27,8 +27,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+/** A card or account a payment text named that isn't one of the payment methods yet. */
+data class MethodHint(val bank: String?, val last4: String)
 
 data class PurchaseForm(
     val id: String? = null,
@@ -58,10 +62,17 @@ data class PurchaseForm(
     /** How much of it was refunded, and when (kept through edits; changed with Refund). */
     val refundedCents: Long = 0,
     val refundedOn: LocalDate? = null,
+    /** From a payment text or statement: a card or account none of the payment methods has (offered as "Add It"). */
+    val methodHint: MethodHint? = null,
 ) {
     val amountCents: Long? get() = Money.parse(amountText)
     /** $0 is allowed (a freebie, or a fully discounted receipt). */
     val canSave: Boolean get() = merchant.isNotBlank() && (amountCents ?: -1) >= 0
+    /**
+     * The method last used at this merchant may be filled in: not once the user picked one, nor when a payment text named
+     * a card of its own (that card, offered as "Add It", beats the merchant's usual one).
+     */
+    val suggestsPaymentMethod: Boolean get() = !paymentTouched && methodHint == null
 }
 
 @OptIn(FlowPreview::class)
@@ -165,7 +176,8 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         categoryId = categoryId, categoryTouched = categoryTouched, note = note,
         paymentMethod = paymentMethod, paymentMethodId = paymentMethodId, paymentTouched = paymentTouched,
         brandKey = brandKey, receiptFile = receiptFile, source = source.name,
-        amountCandidates = amountCandidates, scanText = scanText,
+        amountCandidates = amountCandidates, scanText = scanText.takeIf { source != PurchaseSource.SMS },
+        hintBank = methodHint?.bank, hintLast4 = methodHint?.last4,
     )
 
     private fun com.jlees.mibudget.data.PendingPurchase.toForm() = PurchaseForm(
@@ -176,6 +188,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         brandKey = brandKey, receiptFile = receiptFile,
         source = com.jlees.mibudget.data.enumOr(source, PurchaseSource.MANUAL),
         amountCandidates = amountCandidates, scanText = scanText, loaded = true,
+        methodHint = hintLast4?.let { MethodHint(hintBank, it) },
     )
 
     /** The item this editor was opened for doesn't exist (any more). */
@@ -217,9 +230,9 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         _form.update {
             if (!it.categoryTouched) it.copy(categoryId = s, suggestedCategoryId = s) else it.copy(suggestedCategoryId = s)
         }
-        if (!_form.value.paymentTouched) {
+        if (_form.value.suggestsPaymentMethod) {
             val pm = c.repository.suggestPaymentMethod(f.merchant)
-            if (pm != null) _form.update { if (!it.paymentTouched) it.copy(paymentMethodId = pm) else it }
+            if (pm != null) _form.update { if (it.suggestsPaymentMethod) it.copy(paymentMethodId = pm) else it }
         }
     }
 
@@ -231,6 +244,21 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     fun setPaymentMethodId(id: String?) = _form.update { it.copy(paymentMethodId = id, paymentTouched = true, paymentMethod = if (id == null) "" else it.paymentMethod) }
 
     suspend fun createPaymentMethod(m: PaymentMethodEntity) = c.repository.savePaymentMethod(m)
+
+    /**
+     * "Add It": the card or account a payment text named becomes a payment method ("HDFC ••1234", its icon matched
+     * from the bank's name) and is picked for this purchase.
+     */
+    fun addHintedMethod() = viewModelScope.launch(c.failures) {
+        val h = _form.value.methodHint ?: return@launch
+        val name = h.bank ?: "Card"
+        val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            c.brands.matchPayment(name)?.takeIf { c.brands.hasIcon(it) }?.let { "brand:${it.id}" } ?: "generic:card"
+        }
+        val m = PaymentMethodEntity(name = name, icon = icon, last4 = h.last4, sortOrder = paymentMethods.value.size)
+        c.repository.savePaymentMethod(m)
+        _form.update { it.copy(paymentMethodId = m.id, paymentMethod = m.name, paymentTouched = true, methodHint = null) }
+    }
     suspend fun importPaymentIcon(uri: Uri): String = c.paymentIcons.importImage(uri)
     /** Icon picked in the icon sheet. Picking a logo also fills an empty name and the category. */
     fun setIcon(ref: String?, brand: Brand?) {
@@ -353,12 +381,20 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
                             isRefund = r.isRefund,
                             date = r.date ?: LocalDate.now(),
                             receiptFile = d.receiptFile,
-                            source = if (scanned) PurchaseSource.SCAN else PurchaseSource.MANUAL,
+                            source = d.source ?: if (scanned) PurchaseSource.SCAN else PurchaseSource.MANUAL,
                             amountCandidates = r.amountCandidates,
                             scanText = r.rawText.ifBlank { null },
                             categoryTouched = false, // the scan's category is only suggested
                             loaded = true,
                         )
+                    }
+                    // a payment text names its card or account: picked when it's one of yours, else offered to add
+                    d.last4?.let { last4 ->
+                        val mine = c.repository.paymentMethods.first().firstOrNull { !it.archived && it.last4 == last4 }
+                        _form.update {
+                            if (mine != null) it.copy(paymentMethodId = mine.id, paymentMethod = mine.name, paymentTouched = true)
+                            else it.copy(methodHint = MethodHint(d.bank, last4))
+                        }
                     }
                     suggest()
                 } else _form.update { it.copy(loaded = true) }

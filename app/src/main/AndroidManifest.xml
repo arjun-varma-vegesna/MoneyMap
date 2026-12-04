@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Updates come from GitHub releases (Settings › About); Android asks before installing. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Settings › Payment Texts (off until asked for): reads bank and UPI payment texts on the phone to offer them as
+         purchases. Only payment texts are read for amounts, nothing is kept or sent anywhere. Never asked at launch. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- (reading texts doesn't make a phone line necessary: tablets install it too) -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Settings › About › More mi. Apps opens the other mi. apps when they're installed (Android 11+ needs them named). -->
     <queries>
@@ -48,6 +53,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <!-- Share a payment text from Messages to add it as a purchase (no SMS permission needed) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

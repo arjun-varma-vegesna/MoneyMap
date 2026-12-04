@@ -77,7 +77,7 @@ fun FollowStatusBar() {
     val window = remember(view) {
         var p: Any? = view
         while (p != null && p !is DialogWindowProvider) p = (p as? android.view.View)?.parent ?: (p as? android.view.ViewParent)?.parent
-        (p as? DialogWindowProvider)?.window
+        p?.window
     }
     androidx.compose.runtime.DisposableEffect(window, show) { window?.let { applyStatusBar(it, show) }; onDispose { } }
 }
@@ -210,6 +210,8 @@ fun ClearableField(
     large: Boolean = false,
     /** Settings' row layout (in a [FormGroup]): this label inside the box over the text, and a line under it. */
     label: String? = null, note: String? = null, noteColor: Color = Color.Unspecified,
+    /** A password: masked as it's typed, the Password keyboard, nothing learned or suggested. */
+    password: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val size = if (large) 22.sp else 16.sp
@@ -229,7 +231,9 @@ fun ClearableField(
                 Box(Modifier.weight(1f).padding(vertical = if (singleLine || row) 0.dp else 16.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, color = cs.onSurfaceVariant, fontSize = size, maxLines = if (singleLine) 1 else minLines)
                     BasicTextField(
-                        value, onChange, Modifier.fillMaxWidth(), singleLine = singleLine, minLines = minLines, keyboardOptions = keyboard,
+                        value, onChange, Modifier.fillMaxWidth(), singleLine = singleLine, minLines = minLines,
+                        keyboardOptions = if (password) keyboard.copy(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false) else keyboard,
+                        visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                         textStyle = TextStyle(color = cs.onSurface, fontSize = size, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily),
                         cursorBrush = SolidColor(cs.primary),
                     )
@@ -257,19 +261,20 @@ fun LabeledField(
     note: String? = null,
     /** In a [FormGroup]: the row's symbol (a 40dp tonal circle), or something of its own there instead ([leading]). */
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null, leading: (@Composable () -> Unit)? = null,
+    password: Boolean = false,
 ) {
     if (LocalInGroup.current) {
         ClearableField(
             value, onChange, placeholder, modifier, keyboard = keyboard, singleLine = singleLine, minLines = minLines, isError = isError,
             prefix = prefix, suffix = suffix, large = large, label = label, note = note,
             noteColor = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
-            leading = leading ?: icon?.let { ic -> @Composable { RowIcon(ic) } },
+            leading = leading ?: icon?.let { ic -> @Composable { RowIcon(ic) } }, password = password,
         )
         return
     }
     Column(modifier.fillMaxWidth()) {
         Text(label, Modifier.padding(bottom = 5.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-        ClearableField(value, onChange, placeholder, keyboard = keyboard, singleLine = singleLine, minLines = minLines, isError = isError, prefix = prefix, suffix = suffix, large = large)
+        ClearableField(value, onChange, placeholder, keyboard = keyboard, singleLine = singleLine, minLines = minLines, isError = isError, prefix = prefix, suffix = suffix, large = large, password = password)
         if (note != null) Text(note, Modifier.padding(start = 16.dp, top = 4.dp), color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
     }
 }

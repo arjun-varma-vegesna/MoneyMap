@@ -58,7 +58,11 @@ data class PendingPurchase(
     val receiptFile: String? = null,
     val source: String = "MANUAL",
     val amountCandidates: List<Long> = emptyList(),
+    /** The scan's text; never a payment text's (the message itself isn't kept, PRIVACY.md). */
     val scanText: String? = null,
+    /** A payment text's card or account that isn't a payment method yet ("Add It" after Resume). */
+    val hintBank: String? = null,
+    val hintLast4: String? = null,
 )
 
 @Serializable

@@ -22,6 +22,7 @@ class SettingsCtx(
     val trashCount: Int,
     // where rows lead
     val openPaymentMethods: () -> Unit,
+    val openCurrency: () -> Unit,
     val openImport: () -> Unit,
     val openRecentlyDeleted: () -> Unit,
     val replayWalkthrough: () -> Unit,

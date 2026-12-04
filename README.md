@@ -29,9 +29,11 @@
 - **A purchase's own buttons**: open a purchase or subscription and the bar becomes its buttons (Delete, Refund, Edit). Swipe it right to go back, with the page following your finger.
 - **Charts that read at any size**: donut, pie, rings, bars or trend. Small categories still get a proper segment; touch and hold a slice to preview it.
 - **Scanning on the phone**: receipts, banking screenshots and pump screens, read on-device, with Gemini Nano on phones that have it.
+- **From your payment texts**: bank and UPI texts on your phone become purchases to check and add, the card matched to your payment methods. Read on the phone, only when you turn it on.
+- **From a statement**: open any statement file (CSV, Excel, OFX, QIF, PDF or a picture) and tick the purchases to add. Duplicates are left unticked, and money back is matched to what it refunds.
 - **Subscriptions and trials**: monthly and yearly totals, renewal reminders, payments that log themselves, and a warning before a free trial starts charging.
 - **Budgets and categories** you can nest as deep as you like, with weekly to yearly budgets that roll up.
-- **Your currency**: US dollars or any of 20 common currencies, written the way your phone writes them.
+- **Your currency**: any of about 150 currencies, written the way your phone writes them (no cents for the rupiah, yen and others that don't use them).
 - **Refunds**, in full or in part: only what you kept counts. Swipe a purchase right to refund it or left to delete it, with Undo for both.
 - **Nothing is lost**: deleting shows Undo, and deleted purchases and subscriptions wait in Recently Deleted for 30 days.
 - **Tools**: check splitter, tip calculator, an offline currency converter, and a This Month widget.

@@ -29,8 +29,8 @@ object Sym {
     val ArrowForward: ImageVector by lazy { sym(R.drawable.sym_arrow_forward) }
     val ArrowUpward: ImageVector by lazy { sym(R.drawable.sym_arrow_upward) }
     val AutoAwesome: ImageVector by lazy { sym(R.drawable.sym_auto_awesome) }
-    val AutoStories: ImageVector by lazy { sym(R.drawable.sym_auto_stories) }
     val Autorenew: ImageVector by lazy { sym(R.drawable.sym_autorenew) }
+    val AutoStories: ImageVector by lazy { sym(R.drawable.sym_auto_stories) }
     val BarChart: ImageVector by lazy { sym(R.drawable.sym_bar_chart) }
     val BatteryChargingFull: ImageVector by lazy { sym(R.drawable.sym_battery_charging_full) }
     val BeachAccess: ImageVector by lazy { sym(R.drawable.sym_beach_access) }
@@ -48,6 +48,8 @@ object Sym {
     val Celebration: ImageVector by lazy { sym(R.drawable.sym_celebration) }
     val Chair: ImageVector by lazy { sym(R.drawable.sym_chair) }
     val Check: ImageVector by lazy { sym(R.drawable.sym_check) }
+    val CheckBox: ImageVector by lazy { sym(R.drawable.sym_check_box) }
+    val CheckBoxOutlineBlank: ImageVector by lazy { sym(R.drawable.sym_check_box_outline_blank) }
     val Checkroom: ImageVector by lazy { sym(R.drawable.sym_checkroom) }
     val ChevronRight: ImageVector by lazy { sym(R.drawable.sym_chevron_right) }
     val ChildCare: ImageVector by lazy { sym(R.drawable.sym_child_care) }
@@ -117,6 +119,7 @@ object Sym {
     val LocalPharmacy: ImageVector by lazy { sym(R.drawable.sym_local_pharmacy) }
     val LocalPizza: ImageVector by lazy { sym(R.drawable.sym_local_pizza) }
     val LocalTaxi: ImageVector by lazy { sym(R.drawable.sym_local_taxi) }
+    val Lock: ImageVector by lazy { sym(R.drawable.sym_lock) }
     val MoreVert: ImageVector by lazy { sym(R.drawable.sym_more_vert) }
     val Movie: ImageVector by lazy { sym(R.drawable.sym_movie) }
     val MusicNote: ImageVector by lazy { sym(R.drawable.sym_music_note) }
@@ -161,6 +164,7 @@ object Sym {
     val ShoppingBag: ImageVector by lazy { sym(R.drawable.sym_shopping_bag) }
     val ShoppingCart: ImageVector by lazy { sym(R.drawable.sym_shopping_cart) }
     val ShowChart: ImageVector by lazy { sym(R.drawable.sym_show_chart) }
+    val Sms: ImageVector by lazy { sym(R.drawable.sym_sms) }
     val Sort: ImageVector by lazy { sym(R.drawable.sym_sort) }
     val Spa: ImageVector by lazy { sym(R.drawable.sym_spa) }
     val SportsBasketball: ImageVector by lazy { sym(R.drawable.sym_sports_basketball) }
@@ -180,6 +184,7 @@ object Sym {
     val Undo: ImageVector by lazy { sym(R.drawable.sym_undo) }
     val Update: ImageVector by lazy { sym(R.drawable.sym_update) }
     val Upload: ImageVector by lazy { sym(R.drawable.sym_upload) }
+    val UploadFile: ImageVector by lazy { sym(R.drawable.sym_upload_file) }
     val Vibration: ImageVector by lazy { sym(R.drawable.sym_vibration) }
     val VisibilityOff: ImageVector by lazy { sym(R.drawable.sym_visibility_off) }
     val VolunteerActivism: ImageVector by lazy { sym(R.drawable.sym_volunteer_activism) }

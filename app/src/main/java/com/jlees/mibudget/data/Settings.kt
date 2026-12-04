@@ -112,6 +112,11 @@ data class AppSettings(
     val keepDeleted: KeepDeleted = KeepDeleted.MONTH,
     // ---- Privacy & Security
     val hideFromScreenshots: Boolean = false,
+    /**
+     * Settings › Budget › Payment Texts: bank and payment texts on this phone are read and offered as purchases. Needs
+     * SMS permission, so it's off until asked for (the switch, or From Messages in the + menu).
+     */
+    val readPaymentTexts: Boolean = false,
 
     // ---- Not settings you see (state kept with them; the ones that belong to one phone stay out of backups)
     val settingsVersion: Int = SETTINGS_VERSION,
@@ -125,6 +130,10 @@ data class AppSettings(
     val defaultsSeeded: Boolean = false,
     /** Keys of renewal reminders already shown (so each fires once). */
     val sentReminders: Set<String> = emptySet(),
+    /** When the Payment Texts list was last opened: the start screen's "Found in Messages" counts texts since. */
+    val paymentTextsSeenAt: Long = 0,
+    /** Payment texts dismissed from the list (one id per text), so they aren't offered again; the most recent 500. */
+    val paymentTextsDismissed: Set<String> = emptySet(),
 ) {
     val firstDayOfWeek: DayOfWeek get() = weekStart.day
 
@@ -137,6 +146,7 @@ data class AppSettings(
         currency = currency.uppercase().takeIf { it in CURRENCIES } ?: "USD",
         searchHistory = searchHistory.filter { it.isNotBlank() }.take(MAX_SEARCHES),
         sentReminders = sentReminders.toList().takeLast(300).toSet(),
+        paymentTextsDismissed = paymentTextsDismissed.toList().takeLast(500).toSet(),
     )
 
     /** Upgrades settings saved by an older version (each step bumps [settingsVersion]). */
@@ -153,12 +163,14 @@ data class AppSettings(
     fun forBackup() = copy(
         lastWhatsNew = "", walkthroughDone = false, lastUpdateCheck = 0,
         defaultsSeeded = false, sentReminders = emptySet(),
+        readPaymentTexts = false, paymentTextsSeenAt = 0, paymentTextsDismissed = emptySet(),
     )
 
     /** An imported backup's settings, keeping this phone's own state. */
     fun restoredFrom(b: AppSettings) = b.sanitized().migrated().copy(
         lastWhatsNew = lastWhatsNew, walkthroughDone = walkthroughDone, lastUpdateCheck = lastUpdateCheck,
         defaultsSeeded = defaultsSeeded, sentReminders = sentReminders,
+        readPaymentTexts = readPaymentTexts, paymentTextsSeenAt = paymentTextsSeenAt, paymentTextsDismissed = paymentTextsDismissed,
     )
 
     /** Reset All Settings: defaults, keeping what isn't a setting you see. */
@@ -166,6 +178,7 @@ data class AppSettings(
         searchHistory = searchHistory, lastWhatsNew = lastWhatsNew,
         walkthroughDone = walkthroughDone, lastUpdateCheck = lastUpdateCheck, defaultsSeeded = defaultsSeeded,
         sentReminders = sentReminders, scanEngine = scanEngine,
+        paymentTextsSeenAt = paymentTextsSeenAt, paymentTextsDismissed = paymentTextsDismissed,
     )
 
     companion object {
@@ -174,11 +187,8 @@ data class AppSettings(
         val ACCENT_NAMES = listOf("Gray", "Blue", "Green", "Red", "Orange", "Yellow", "Purple")
         const val GRAY_ACCENT = "#8E8E93"
         const val MAX_SEARCHES = 10
-        /** The currencies Settings › Budgeting › Currency offers (ISO codes), the default first. */
-        val CURRENCIES = listOf(
-            "USD", "EUR", "GBP", "CAD", "AUD", "NZD", "CHF", "JPY", "CNY", "HKD", "SGD", "INR", "KRW",
-            "MXN", "BRL", "ZAR", "SEK", "NOK", "DKK", "PLN",
-        )
+        /** The currencies Settings › Budgeting › Currency offers (ISO codes): every one in [com.jlees.mibudget.domain.Currencies]. */
+        val CURRENCIES = com.jlees.mibudget.domain.Currencies.ALL
     }
 }
 

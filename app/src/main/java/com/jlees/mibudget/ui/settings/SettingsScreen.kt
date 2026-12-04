@@ -69,6 +69,7 @@ import com.jlees.mibudget.ui.components.rememberNotificationPermission
 fun SettingsScreen(
     onImport: () -> Unit,
     onPaymentMethods: () -> Unit,
+    onCurrencySetting: () -> Unit,
     onRecentlyDeleted: () -> Unit = {},
     onReplayWalkthrough: () -> Unit = {},
     vm: SettingsViewModel = viewModel(factory = AppViewModels.Factory),
@@ -137,7 +138,7 @@ fun SettingsScreen(
 
     val ctx = SettingsCtx(
         s, vm, permission, engines, nanoMessage, nanoSupported, fx, fxBusy, counts, safety, trashCount,
-        openPaymentMethods = onPaymentMethods, openImport = onImport, openRecentlyDeleted = onRecentlyDeleted,
+        openPaymentMethods = onPaymentMethods, openCurrency = onCurrencySetting, openImport = onImport, openRecentlyDeleted = onRecentlyDeleted,
         replayWalkthrough = onReplayWalkthrough, exportBackup = { exporter.launch(vm.exportFileName()) },
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         askResetSettings = { confirmReset = true }, askWipe = { confirmWipe = true }, askEmptyTrash = { confirmEmptyTrash = true },
@@ -148,13 +149,13 @@ fun SettingsScreen(
     // every section, each in its own file, and the main page's headings over them: mi. Budget's own first, then the
     // same places every mi. app has (Appearance, Protection, Navigation, Saved, General)
     val sections = listOf(
-        budgetingSection(ctx), notificationsSection(ctx), scannerSection(ctx), toolsSection(ctx),
+        budgetingSection(ctx), notificationsSection(ctx), scannerSection(ctx), paymentTextsSection(ctx), toolsSection(ctx),
         lookAndFeelSection(ctx), pillSection(ctx), startScreenSection(ctx), gesturesSection(ctx),
         recentlyDeletedSection(ctx), privacySection(ctx), backupSection(ctx), aboutSection(ctx, updates::checkNow),
     )
     val byId = sections.associateBy { it.id }
     val headings = listOf(
-        "Budget" to listOf("budgeting", "notifications", "scanner", "tools"),
+        "Budget" to listOf("budgeting", "notifications", "scanner", "texts", "tools"),
         "Appearance" to listOf("look", "pill", "home"),
         "Protection" to listOf("privacy"),
         "Navigation" to listOf("gestures"),

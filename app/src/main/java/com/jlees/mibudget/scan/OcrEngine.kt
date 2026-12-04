@@ -96,6 +96,9 @@ class OcrEngine(private val context: Context) {
         out
     }
 
+    /** One picture's text, as rows (a statement's PDF page, drawn by the caller, which recycles it). */
+    suspend fun readBitmap(bitmap: Bitmap): OcrPage = read(InputImage.fromBitmap(bitmap, 0))
+
     private suspend fun read(image: InputImage): OcrPage {
         // ML Kit keeps reading the bitmap until its task finishes, even if we stop waiting. So the wait
         // isn't cancellable: the caller recycles the bitmap only once ML Kit is done with it (a pass

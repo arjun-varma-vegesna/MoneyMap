@@ -20,6 +20,8 @@ import com.jlees.mibudget.reminders.RenewalReminders
 
 class MainActivity : ComponentActivity() {
     private var sharedImage by mutableStateOf<String?>(null)
+    /** A text shared in from Messages (a payment text to add as a purchase). */
+    private var sharedText by mutableStateOf<String?>(null)
     private var openSubscriptionId by mutableStateOf<String?>(null)
     private var openLibrary by mutableStateOf(false)
     private var addPurchase by mutableStateOf(false)
@@ -79,6 +81,8 @@ class MainActivity : ComponentActivity() {
                     AppNav(
                         sharedImage = sharedImage,
                         onSharedImageConsumed = { sharedImage = null },
+                        sharedText = sharedText,
+                        onSharedTextConsumed = { sharedText = null },
                         openSubscriptionId = openSubscriptionId,
                         onOpenSubscriptionConsumed = { openSubscriptionId = null },
                         openLibrary = openLibrary,
@@ -109,6 +113,12 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra(RenewalReminders.EXTRA_SUBSCRIPTION_ID)?.let {
                 openSubscriptionId = it
                 intent.removeExtra(RenewalReminders.EXTRA_SUBSCRIPTION_ID)
+                return
+            }
+            // a text from Messages: read as a payment text (bounded: a payment text is short)
+            if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+                sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(2_000)?.takeIf { it.isNotBlank() }
+                intent.action = null
                 return
             }
             if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("image/") != true) return

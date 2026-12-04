@@ -37,3 +37,19 @@ fun isoDate(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it)
 fun Throwable.readable(fallback: String): String =
     if (this is kotlinx.serialization.SerializationException || this is NumberFormatException) fallback
     else (this as? IllegalStateException ?: this as? IllegalArgumentException)?.message ?: fallback
+
+/**
+ * Copies [input] to [out], a chunk at a time, failing with [tooBig] past [limit] bytes: a file from outside (a backup,
+ * a statement, a zip's part) can be far bigger than it says, and is never read whole first.
+ */
+fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream, limit: Long, tooBig: String): Long {
+    val buf = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) return total
+        total += n
+        if (total > limit) error(tooBig)
+        out.write(buf, 0, n)
+    }
+}

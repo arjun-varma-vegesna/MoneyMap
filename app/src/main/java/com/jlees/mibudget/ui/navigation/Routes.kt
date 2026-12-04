@@ -55,3 +55,15 @@ data object ImportRoute
 
 @Serializable
 data object PaymentMethodsRoute
+
+/** Settings › Budgeting › Currency: every currency, searchable (not the converter tool, [CurrencyRoute]). */
+@Serializable
+data object CurrencySettingRoute
+
+/** From Messages: payment texts on this phone. */
+@Serializable
+data object PaymentTextsRoute
+
+/** From a Statement: the statement file picked ([uri]; [name] as the picker gave it). */
+@Serializable
+data class StatementRoute(val uri: String, val name: String? = null)

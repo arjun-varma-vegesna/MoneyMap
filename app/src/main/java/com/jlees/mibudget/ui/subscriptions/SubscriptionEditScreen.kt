@@ -87,7 +87,6 @@ fun SubscriptionEditScreen(
     // After saving an existing one, go back to its (refreshed) preview.
     val afterSave: () -> Unit = {
         if (vm.isNew) onBack() else { vm.reload(); editing = false }
-        Unit
     }
     val currentAfterSave by androidx.compose.runtime.rememberUpdatedState(afterSave)
     androidx.compose.runtime.LaunchedEffect(vm) { vm.saved.collect { currentAfterSave() } }

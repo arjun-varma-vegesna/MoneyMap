@@ -182,8 +182,6 @@ class BudgetRepository(
 
     // ---------- Categories ----------
 
-    suspend fun category(id: String) = categoryDao.get(id)
-
     suspend fun saveCategory(c: CategoryEntity) {
         val tree = CategoryTree(categoryDao.getAll())
         require(!tree.wouldCycle(c.id, c.parentId)) { "A category can't be moved inside itself." }

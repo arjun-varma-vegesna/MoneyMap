@@ -1,15 +1,11 @@
 package com.jlees.mibudget.scan
 
 import com.jlees.mibudget.domain.Money
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import java.math.BigDecimal
-import java.math.RoundingMode
 
 /** One line on a receipt. [priceCents] is the line total (all units). */
 data class ReceiptItem(val name: String, val priceCents: Long, val qty: Int = 1)
@@ -221,13 +217,8 @@ Rules:
 - Use null for any summary value that isn't printed. Never copy the placeholders above.
 """.trim()
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private fun money(e: kotlinx.serialization.json.JsonElement?): Long? {
-        val p = e as? JsonPrimitive ?: return null
-        val d = p.doubleOrNull ?: p.contentOrNull?.replace("$", "")?.replace(",", "")?.trim()?.toDoubleOrNull() ?: return null
-        return BigDecimal(d.toString()).multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).toLong()
-    }
+    private fun money(e: kotlinx.serialization.json.JsonElement?): Long? = e.cents()
 
     private val itemObject = Regex("""\{[^{}]*"name"\s*:[^{}]*\}""")
 
@@ -238,7 +229,7 @@ Rules:
      */
     private fun salvage(partial: String): ItemizedReceipt? {
         val items = itemObject.findAll(partial).mapNotNull { m ->
-            runCatching { json.parseToJsonElement(m.value) as? JsonObject }.getOrNull()
+            runCatching { AiReply.json.parseToJsonElement(m.value) as? JsonObject }.getOrNull()
         }.toList()
         if (items.isEmpty()) return null
         return fromAiReply("""{"items":[${items.joinToString(",")}]}""")
@@ -246,12 +237,7 @@ Rules:
 
     /** Parses the model's reply (tolerates code fences, thinking text, extra prose). */
     fun fromAiReply(reply: String): ItemizedReceipt? {
-        val text = reply.substringAfter("</think>")
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        val obj = runCatching { json.parseToJsonElement(text.substring(start, end + 1)) as? JsonObject }.getOrNull()
-            ?: return salvage(text.substring(start)) // a long check's answer cut off mid-way
+        val obj = AiReply.objectIn(reply) ?: return salvage(AiReply.answer(reply)) // a long check's answer cut off mid-way
         var items = (obj["items"] as? JsonArray).orEmpty().mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val rawName = (o["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()

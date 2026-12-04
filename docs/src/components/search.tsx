@@ -31,6 +31,8 @@ const GUIDE: SearchResult[] = [
   { title: "Scanning Receipts", type: "User Guide", href: "/user#scanning", excerpt: "Receipts, banking screenshots and pump screens, read on your phone." },
   { title: "Share to mi. Budget", type: "User Guide", href: "/user#scanning", excerpt: "Share a screenshot or photo from any app to scan it." },
   { title: "AI Scanners", type: "User Guide", href: "/user#scanning", excerpt: "Gemini Nano, on supported phones: reads the photo itself." },
+  { title: "From Messages", type: "User Guide", href: "/user#payment-texts", excerpt: "Bank and UPI payment texts on your phone, offered as purchases to check and add." },
+  { title: "From a Statement", type: "User Guide", href: "/user#statements", excerpt: "CSV, Excel, OFX, QIF, PDF or a picture: tick the purchases to add." },
   { title: "Calendar", type: "User Guide", href: "/user#calendar", excerpt: "Days shaded by spending, purchase counts and renewal marks." },
   { title: "Subscriptions", type: "User Guide", href: "/user#subscriptions", excerpt: "Monthly and yearly totals, coming up, and Active, Paused and Cancelled tabs." },
   { title: "Free Trials", type: "User Guide", href: "/user#free-trials", excerpt: "Nothing is billed during a trial, and you're warned before it ends." },

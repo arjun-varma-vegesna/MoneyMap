@@ -161,26 +161,15 @@ class BackupManager(
      */
     private fun readCapped(input: java.io.InputStream): ByteArray {
         val out = java.io.ByteArrayOutputStream()
-        copyCapped(input, out)
+        com.jlees.mibudget.data.copyCapped(input, out, MAX_ENTRY, TOO_BIG_ENTRY)
         return out.toByteArray()
     }
 
     private fun unpack(input: java.io.InputStream, to: File) {
-        to.outputStream().use { copyCapped(input, it) }
+        to.outputStream().use { com.jlees.mibudget.data.copyCapped(input, it, MAX_ENTRY, TOO_BIG_ENTRY) }
         if (to.parentFile!!.usableSpace < MIN_FREE) error("This backup is too big for the space on this phone")
     }
 
-    private fun copyCapped(input: java.io.InputStream, out: java.io.OutputStream) {
-        val buf = ByteArray(64 * 1024)
-        var total = 0L
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) return
-            total += n
-            if (total > MAX_ENTRY) error("This backup has a file too big to be from mi. Budget")
-            out.write(buf, 0, n)
-        }
-    }
 
     suspend fun import(backup: LoadedBackup, plan: ImportPlan): ImportResult = withContext(Dispatchers.IO) {
         val db = repository.database

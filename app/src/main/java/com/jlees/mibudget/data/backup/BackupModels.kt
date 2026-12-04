@@ -27,6 +27,7 @@ const val BACKUP_SCHEMA_VERSION = 1
 
 /** The most one file inside a backup may hold (the data, or one photo), and the space a restore always leaves free. */
 const val MAX_ENTRY = 50L * 1024 * 1024
+const val TOO_BIG_ENTRY = "This backup has a file too big to be from mi. Budget"
 const val MIN_FREE = 200L * 1024 * 1024
 
 @Serializable

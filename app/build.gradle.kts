@@ -18,12 +18,6 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// ===== Release version: bump both for every release =====
-// versionName is what people see ("0.1.1") and names the APK. versionCode must go up by at least 1
-// every release, or Android won't install the new APK over the old one.
-val appVersionName = "1.0.2"
-val appVersionCode = 6
-
 // ===== Release signing =====
 // Put a keystore.properties file in the project root (it's git-ignored, never commit it) with:
 //   storeFile=/absolute/path/to/mi-budget-release.jks
@@ -46,8 +40,10 @@ android {
         // Android 8.0+, as every mi. app (newer features check the version: Adaptive colours on 12+, and so on)
         minSdk = 26
         targetSdk = 36
-        versionCode = appVersionCode
-        versionName = appVersionName
+        // Release version, bumped for every release (mi-brand §9): versionName is what people see and names the APK;
+        // versionCode = MAJOR × 100 + MINOR × 10 + PATCH, so it always goes up (Android won't install a lower one)
+        versionCode = 110
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -74,6 +70,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev" // About shows "1.1.0-dev"
         }
     }
     compileOptions {
@@ -101,7 +98,7 @@ android {
 
 // APKs are named after the release: mi-budget-0.2.0-release.apk (and mi-budget-0.2.0-debug.apk).
 base {
-    archivesName.set("mi-budget-$appVersionName")
+    archivesName.set("mi-budget-${android.defaultConfig.versionName}")
 }
 
 kotlin {
@@ -130,11 +127,9 @@ dependencies {
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
     // The mi. colour scheme: a whole Material 3 scheme from one seed accent.
     implementation(libs.materialkolor)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)

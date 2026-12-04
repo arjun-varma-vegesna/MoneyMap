@@ -83,6 +83,8 @@ fun ItemMenu(
     tiles: List<MenuTile> = emptyList(),
     tools: List<MenuTool> = emptyList(),
     rows: List<MenuRow> = emptyList(),
+    /** Tiles per row: four in one row (the item menu), or two (the + menu's ways to add, two by two). */
+    tileColumns: Int = 4,
 ) {
     val shown = remember { MutableTransitionState(false) }
     shown.targetState = open
@@ -124,9 +126,10 @@ fun ItemMenu(
                                 if (subtitle != null) Text(subtitle, color = cs.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
                             }
                         }
-                        // the main actions, up to four
-                        if (tiles.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tiles.take(4).forEach { t ->
+                        // the main actions: up to four in a row, or two by two
+                        if (tiles.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                          tiles.take(if (tileColumns >= 4) 4 else tiles.size).chunked(tileColumns).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            line.forEach { t ->
                                 val corner by animateDpAsState(if (t.on) 28.dp else 18.dp, Motion.spatial(), label = "tile")
                                 val press = remember { MutableInteractionSource() }
                                 Column(
@@ -141,6 +144,7 @@ fun ItemMenu(
                                     Text(t.label, Modifier.padding(top = 4.dp), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
                                 }
                             }
+                        } }
                         }
                         if (tools.isNotEmpty()) {
                             MenuHeading("Tools")
@@ -199,11 +203,18 @@ private fun MenuHeading(text: String) =
 fun AddPrompt(
     open: Boolean, origin: Rect?, onDismiss: () -> Unit, title: String,
     onScan: () -> Unit, onManual: () -> Unit, onResume: (() -> Unit)? = null,
+    /** Purchases only: from a payment text, or from a bank statement. */
+    onMessages: (() -> Unit)? = null, onStatement: (() -> Unit)? = null,
 ) = ItemMenu(
-    open = open, origin = origin, onDismiss = onDismiss, icon = Sym.Add, title = title, subtitle = "Scan a receipt, or type it in",
+    open = open, origin = origin, onDismiss = onDismiss, icon = Sym.Add, title = title,
+    subtitle = if (onMessages != null || onStatement != null) "Scan, read a text or statement, or type it in" else "Scan a receipt, or type it in",
     tiles = listOfNotNull(
         MenuTile(Sym.PhotoCamera, "Scan Receipt", onClick = onScan),
+        onMessages?.let { MenuTile(Sym.Sms, "From Messages", onClick = it) },
+        onStatement?.let { MenuTile(Sym.UploadFile, "From a Statement", onClick = it) },
         MenuTile(Sym.Edit, "Add Manually", onClick = onManual),
         onResume?.let { MenuTile(Sym.History, "Resume", onClick = it) },
     ),
+    // more than two ways in: two by two (with Resume under them)
+    tileColumns = if (onMessages != null || onStatement != null) 2 else 4,
 )

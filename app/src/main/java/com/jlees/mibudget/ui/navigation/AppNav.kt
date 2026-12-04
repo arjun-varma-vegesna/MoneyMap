@@ -67,6 +67,7 @@ import com.jlees.mibudget.ui.tools.CurrencyScreen
 import com.jlees.mibudget.ui.tools.TipCalculatorScreen
 import com.jlees.mibudget.ui.tools.ToolsScreen
 import kotlinx.coroutines.launch
+import com.jlees.mibudget.sms.toScanDraft
 
 /** Places the start screen's shortcuts lead to: the Library's pages (in the order of its chips), and the Calendar. */
 enum class LibraryPage(val label: String, val icon: ImageVector) {
@@ -139,6 +140,8 @@ private fun LibrarySheet(sheets: com.jlees.mibudget.ui.common.BarSheets, content
 fun AppNav(
     sharedImage: String?,
     onSharedImageConsumed: () -> Unit,
+    sharedText: String? = null,
+    onSharedTextConsumed: () -> Unit = {},
     openSubscriptionId: String?,
     onOpenSubscriptionConsumed: () -> Unit,
     openLibrary: Boolean = false,
@@ -188,6 +191,19 @@ fun AppNav(
             onSharedImageConsumed()
         }
     }
+    // A payment text shared from Messages → the purchase editor, filled in (or a notice when it isn't a payment).
+    // (read in the screen's own scope: clearing sharedText must not cancel the read, as it would inside a keyed effect)
+    val sharedScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(sharedText) {
+        val body = sharedText ?: return@LaunchedEffect
+        onSharedTextConsumed()
+        sharedScope.launch(container.failures) {
+            val p = container.paymentTexts.readShared(body)
+            if (p == null || !p.out) { com.jlees.mibudget.ui.common.Notices.show("Couldn't find a payment in that text"); return@launch }
+            container.scanDraft.set(p.toScanDraft(body, container.brands))
+            nav.navigate(PurchaseEditRoute(fromScan = true))
+        }
+    }
     // Tapped a renewal notification → open that subscription.
     LaunchedEffect(openSubscriptionId) {
         if (openSubscriptionId != null) {
@@ -214,6 +230,15 @@ fun AppNav(
 
     // Scanning opens Android's camera-or-files chooser right away; the scan screen appears once a picture is picked.
     var scanTarget by rememberSaveable { mutableStateOf("auto") }
+    // From a Statement: Android's file picker, any file (the reader works out what it is)
+    val pickStatement = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                container.context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            nav.navigate(StatementRoute(uri.toString(), name))
+        }
+    }
     val pickForScan = rememberImageSource { uri ->
         if (uri != null) nav.navigate(ScanRoute(mode = "shared", target = scanTarget, sharedUri = uri.toString()))
     }
@@ -274,6 +299,8 @@ fun AppNav(
                         onScan = { scanTarget = "purchase"; pickForScan() },
                         onOpenSubscription = { id -> if (scoped) plain(SubscriptionEditRoute(id = id)) else fromBar(SubscriptionEditRoute(id = id)) },
                         onResume = resumeFor(ScanKind.PURCHASE),
+                        onMessages = if (scoped) null else ({ fromBar(PaymentTextsRoute) }),
+                        onStatement = if (scoped) null else ({ pickStatement.launch(arrayOf("*/*")) }),
                         sheets = if (scoped) null else sheets,
                         onLibrary = ::openLibrary,
                         onPaymentMethods = { go(PaymentMethodsRoute) },
@@ -323,7 +350,7 @@ fun AppNav(
                             }
                             com.jlees.mibudget.ui.common.BarPage.RIGHT -> SettingsScreen(
                                 onImport = { go(ImportRoute) },
-                                onPaymentMethods = { go(PaymentMethodsRoute) },
+                                onPaymentMethods = { go(PaymentMethodsRoute) }, onCurrencySetting = { go(CurrencySettingRoute) },
                                 onRecentlyDeleted = { go(RecentlyDeletedRoute) },
                                 onReplayWalkthrough = { sheets.close(); replayWalkthrough = true },
                             )
@@ -359,6 +386,9 @@ fun AppNav(
             composable<TipCalculatorRoute> { TipCalculatorScreen(onBack = goBack) }
             composable<CurrencyRoute> { CurrencyScreen(onBack = goBack) }
             composable<ImportRoute> { ImportScreen(onBack = goBack) }
+            composable<CurrencySettingRoute> { com.jlees.mibudget.ui.settings.CurrencyScreen(onBack = goBack) }
+            composable<StatementRoute> { com.jlees.mibudget.ui.statements.StatementImportScreen(onBack = goBack) }
+            composable<PaymentTextsRoute> { com.jlees.mibudget.ui.sms.PaymentTextsScreen(onBack = goBack, onEdit = { go(PurchaseEditRoute(fromScan = true)) }) }
             composable<PaymentMethodsRoute> {
                 PaymentMethodsScreen(onBack = goBack, onViewPurchases = { id -> go(PurchasesRoute(paymentMethodId = id)) })
             }

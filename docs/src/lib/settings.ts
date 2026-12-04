@@ -9,7 +9,7 @@ export interface SettingsGroup { title: string; settings: Setting[] }
 export const SETTINGS: SettingsGroup[] = [
   {
     title: "Budgeting", settings: [
-      { title: "Currency", desc: "Shown on every amount, without converting. US dollars unless you pick another." },
+      { title: "Currency", desc: "Shown on every amount, without converting. About 150 to pick from, searchable by name, code or symbol. US dollars unless you pick another." },
       { title: "Week Starts On", desc: "Sunday or Monday: where weeks start in the calendar and in weekly budgets." },
       { title: "Uncategorized Reminder", desc: "A banner on the start screen when purchases need a category." },
       { title: "Payment Methods", desc: "Your cards, bank accounts and wallets: a name, the last 4 digits if you like, and an icon." },
@@ -25,6 +25,11 @@ export const SETTINGS: SettingsGroup[] = [
     title: "Scanner", settings: [
       { title: "Standard", desc: "The built-in reader (Google's ML Kit). Reads receipts, banking screenshots and pump screens on your phone. Nothing to download." },
       { title: "Gemini Nano", desc: "Google's on-device AI, built into Android on supported phones. Looks at the photo itself. Listed only where it works." },
+    ],
+  },
+  {
+    title: "Payment Texts", settings: [
+      { title: "Read Payment Texts", desc: "Find bank and payment texts on this phone and offer them as purchases (+ › From Messages, and a card on the start screen). Off until you turn it on; mi. asks for permission first. Nothing leaves your phone." },
     ],
   },
   {

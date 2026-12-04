@@ -1,7 +1,17 @@
 // Settings › Budgeting, Notifications, Scanner and Tools: mi. Budget's own sections.
 package com.jlees.mibudget.ui.settings
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.WeekStart
@@ -11,16 +21,16 @@ import com.jlees.mibudget.ui.common.Sym
 fun budgetingSection(c: SettingsCtx): SettingsSection {
     val s = c.s
     return SettingsSection("budgeting", "Budgeting", Sym.Savings, "How budgets, weeks and amounts work", listOf(
-        SettingsRow("Currency", "money dollar euro pound yen symbol " + AppSettings.CURRENCIES.joinToString(" ")) {
-            val names = AppSettings.CURRENCIES.associateWith { code -> runCatching { java.util.Currency.getInstance(code) }.getOrNull() }
-            ExpandItem(Sym.Payments, "Currency", "Shown on every amount, without converting", s.currency) { close ->
-                AppSettings.CURRENCIES.forEach { code ->
-                    val cur = names[code]
-                    OptionRow(
-                        cur?.displayName ?: code, detail = "$code · ${cur?.symbol ?: code}" + if (code == s.currency) " · in use" else "",
-                    ) { c.set { it.copy(currency = code) }; close() }
+        SettingsRow("Currency", "money dollar euro pound yen rupiah leu symbol " + AppSettings.CURRENCIES.joinToString(" ")) {
+            // every currency, on its own searchable page; the row shows the one in use
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            val name = runCatching { java.util.Currency.getInstance(s.currency).getDisplayName(locale) }.getOrDefault(s.currency)
+            Item(Sym.Payments, "Currency", "$name · amounts aren't converted", onClick = c.openCurrency, trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.currency, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(Sym.ChevronRight, null, Modifier.padding(start = 4.dp).size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
+            })
         },
         SettingsRow("Week Starts On", "sunday monday first day") {
             ChoiceItem(Sym.CalendarViewWeek, "Week Starts On", null, WeekStart.entries.map { it to it.label }, s.weekStart) { d -> c.set { it.copy(weekStart = d) } }
@@ -93,7 +103,7 @@ fun toolsSection(c: SettingsCtx): SettingsSection {
         add(SettingsRow("Daily Rate Updates", "currency download pack frankfurter") {
             Item(Sym.Update, "Daily Rate Updates", when {
                 c.fxBusy -> "Downloading…"
-                hasPack && f != null -> "From ${fxDate(f.table.date)} · updates daily when you're online"
+                hasPack -> "From ${fxDate(f.table.date)} · updates daily when you're online"
                 else -> "Keep rates current with a 10 KB download"
             }, trailing = {
                 when {

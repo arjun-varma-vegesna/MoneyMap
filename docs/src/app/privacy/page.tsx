@@ -41,8 +41,8 @@ export default function Privacy() {
             </p>
             <p>
               Backups are files you make yourself (Settings → Backup &amp; Reset › Back Up) and keep wherever you choose. Deleted things
-              wait in Recently Deleted on the phone until they&apos;re purged. Receipts are read on the phone, including by Gemini
-              Nano on phones that have it.
+              wait in Recently Deleted on the phone until they&apos;re purged. Receipts, statements and payment texts are read on the
+              phone, including by Gemini Nano on phones that have it.
             </p>
           </Section>
 
@@ -65,6 +65,7 @@ export default function Privacy() {
           <Section title="Permissions">
             <ul className="list-disc pl-6 space-y-2">
               <li><strong>Notifications</strong>: asked the first time you turn on renewal reminders (with a plain question first, then Android&apos;s prompt). Used only for the reminders you asked for.</li>
+              <li><strong>SMS (read only)</strong>: asked only when you turn on Settings → Payment Texts or open From Messages (a plain question first, then Android&apos;s prompt). mi. Budget reads your inbox on the phone, only for the period you pick, and keeps only the purchases you add; other messages are skipped without being stored or sent anywhere. It never sends texts. Turning the setting off stops all reading.</li>
               <li><strong>Camera</strong>: used through Android&apos;s own camera app when you scan a receipt; mi. Budget never opens the camera itself.</li>
               <li><strong>Internet</strong>: for the connections above.</li>
               <li><strong>Install apps</strong>: lets Android install an update you chose to install; Android asks you first.</li>

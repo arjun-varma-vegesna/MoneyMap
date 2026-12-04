@@ -145,7 +145,7 @@ fun CurrencyScreen(onBack: () -> Unit, vm: CurrencyViewModel = viewModel(factory
                     if (result != null) IconButton(onClick = {
                         // Plain digits with a "." (e.g. 1234.56), whatever the phone's number style.
                         val digits = runCatching { Currency.getInstance(s.to).defaultFractionDigits }.getOrDefault(2).let { if (it < 0) 2 else it }
-                        clipboard.setText(AnnotatedString(converted!!.setScale(digits, java.math.RoundingMode.HALF_UP).toPlainString()))
+                        clipboard.setText(AnnotatedString(converted.setScale(digits, java.math.RoundingMode.HALF_UP).toPlainString()))
                         copied = true
                     }) { Icon(if (copied) Sym.Check else Sym.ContentCopy, "Copy result", tint = cs.onSurfaceVariant) }
                 }

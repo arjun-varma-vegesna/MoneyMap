@@ -112,7 +112,7 @@ fun DateField(
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { onDateChange(LocalDate.ofEpochDay(it / 86_400_000L)) }
+                    state.selectedDateMillis?.let { onDateChange(it.toLocalDate()) }
                     open = false
                 }) { Text("Choose") }
             },
@@ -327,3 +327,6 @@ fun ItemNotFound(text: String, onBack: () -> Unit) {
             action = { androidx.compose.material3.FilledTonalButton(onClick = onBack) { Text("Go Back") } })
     }
 }
+
+/** The date pickers' answer (UTC midnight, in milliseconds) as a date. */
+fun Long.toLocalDate(): java.time.LocalDate = java.time.LocalDate.ofEpochDay(this / 86_400_000L)

@@ -134,4 +134,16 @@ class SettingsRulesTest {
             Locale.setDefault(locale)
         }
     }
+
+    /** 1.1.0: reading payment texts needs SMS permission, so it's off until asked; a backup never turns it on elsewhere. */
+    @Test fun paymentTextsAreOffAndStayOnThisPhone() {
+        assertFalse(AppSettings().readPaymentTexts)
+        val mine = AppSettings(readPaymentTexts = true, paymentTextsSeenAt = 5, paymentTextsDismissed = setOf("a"))
+        val backedUp = mine.forBackup()
+        assertFalse(backedUp.readPaymentTexts); assertTrue(backedUp.paymentTextsDismissed.isEmpty())
+        // restoring onto a phone keeps that phone's own reading and list
+        val restored = AppSettings(readPaymentTexts = false).restoredFrom(mine)
+        assertFalse(restored.readPaymentTexts)
+        assertEquals(setOf("x"), AppSettings(paymentTextsDismissed = setOf("x")).restoredFrom(mine).paymentTextsDismissed)
+    }
 }
