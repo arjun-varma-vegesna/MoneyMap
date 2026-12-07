@@ -51,7 +51,7 @@ fun ImportScreen(onBack: () -> Unit, vm: ImportViewModel = viewModel(factory = A
 
     com.jlees.mibudget.ui.common.MiScaffold(
         title = "Restore",
-        onBack = onBack,
+        onBack = { if (!state.importing) onBack() },
         actions = { if (state.backup != null) TextButton(onClick = openFile, enabled = !state.importing) { Text("Other File") } },
         bottomBar = {
             val b = state.backup

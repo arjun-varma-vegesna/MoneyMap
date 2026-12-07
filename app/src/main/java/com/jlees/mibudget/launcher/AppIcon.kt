@@ -42,18 +42,32 @@ private fun shownEntry(ctx: Context): ComponentName {
     return if (ctx.packageManager.getComponentEnabledSetting(light) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) light else entryOf(ctx, AppIconStyle.DARK)
 }
 
+/** Whether [style]'s launcher entry is effectively enabled right now (DEFAULT is enabled for DARK, disabled for LIGHT). */
+private fun isEffectivelyEnabled(pm: PackageManager, ctx: Context, style: AppIconStyle): Boolean =
+    when (pm.getComponentEnabledSetting(entryOf(ctx, style))) {
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+        else -> style == AppIconStyle.DARK
+    }
+
 /**
  * Turns on [style]'s launcher entry and off the other's. The new one goes on first, so mi. Budget always has an icon.
- * Run off the main thread, once the settings have loaded (so a restored backup's pick applies too).
+ * Skips redundant PackageManager writes when the effective state already matches (e.g. DARK on first launch).
  */
 fun applyAppIcon(ctx: Context, style: AppIconStyle) {
     val pm = ctx.packageManager
-    // Android ignores a setting that's already in place, so there's no need to read each one first
     AppIconStyle.entries.sortedBy { it != style }.forEach { s ->
-        pm.setComponentEnabledSetting(entryOf(ctx, s), if (s == style) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        val want = s == style
+        if (isEffectivelyEnabled(pm, ctx, s) != want) {
+            pm.setComponentEnabledSetting(
+                entryOf(ctx, s),
+                if (want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
     }
     // and the Add Purchase shortcut, under whichever entry is on (Android drops it with the entry it was under)
-    ctx.addPurchaseShortcut()
+    ctx.addPurchaseShortcut(style)
 }
 
 /** [style]'s icon colours: its background, and its foreground drawable (the wallet, its cut-outs in that background). */
@@ -75,9 +89,9 @@ fun AppIconPreview(foreground: Int, background: Color, size: Dp, modifier: Modif
 
 /** "Add Purchase" on the app icon (long-press it, or drag it to the home screen as an icon of its own), under the
  *  entry the launcher shows. */
-fun Context.addPurchaseShortcut() {
+fun Context.addPurchaseShortcut(style: AppIconStyle? = null) {
     val sm = getSystemService(ShortcutManager::class.java) ?: return
-    val on = shownEntry(this)
+    val on = style?.let { entryOf(this, it) } ?: shownEntry(this)
     if (sm.dynamicShortcuts.any { it.id == "add_purchase" && it.activity == on }) return
     runCatching {
         sm.dynamicShortcuts = listOf(

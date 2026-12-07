@@ -46,12 +46,12 @@ object ReceiptItems {
     // A minus counts only when it touches the number ("-2.00", "$-2.00", "2.00-", "2.00 CR"):
     // in "Burger - 12.99" the dash is just a separator. Grouped thousands work either way round.
     private val trailingPrice = Regex(
-        """(?<![\d.,])(?:([-−–])(?=\$|\d))?\$?\s?(?:([-−–])(?=\d))?""" +
+        """(?<![\d.,])(?:([-−–])(?=[$€£₹¥]|\d))?[$€£₹¥]?\s?(?:([-−–])(?=\d))?""" +
             """(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,7}[.,]\d{2})""" +
             """(?:(-)|\s?(CR)\b)?\s*(?:[A-Z]{1,2})?\s*$""",
     )
-    // A whole-dollar price at the end of a row: "5 Burgers ...... $50".
-    private val trailingDollars = Regex("""(?<![\d.,])\$\s?(\d{1,5})\s*$""")
+    // A whole-unit price at the end of a row: "5 Burgers ...... $50", "Credit -$5".
+    private val trailingDollars = Regex("""(?<![\d.,])([-−–])?[$€£₹¥]\s?([-−–])?(\d{1,6})\s*$""")
 
     // How many of an item one row stands for. "5 Burgers", "5x Burgers", "5 X Burgers"…
     private val leadingQty = Regex("""^(\d{1,2})\s*(?:x|×)?\s+(?=[A-Za-z])""", RegexOption.IGNORE_CASE)
@@ -116,7 +116,11 @@ object ReceiptItems {
                 val negative = m.groupValues[1].isNotEmpty() || m.groupValues[2].isNotEmpty() ||
                     m.groupValues[4].isNotEmpty() || m.groupValues[5].isNotEmpty()
                 cents(m.groupValues[3], negative) ?: continue
-            } else dollars!!.groupValues[1].toLong() * 100
+            } else {
+                val dNeg = dollars!!.groupValues[1].isNotEmpty() || dollars.groupValues[2].isNotEmpty()
+                val v = (dollars.groupValues[3].toLongOrNull() ?: continue) * 100
+                if (dNeg) -v else v
+            }
             val priceStart = m?.range?.first ?: dollars!!.range.first
             // Dot / dash / underscore leaders between the name and the price ("Burgers ...... $50").
             var label = line.substring(0, priceStart).trim().trimEnd(':', '.', '-', '_', '·', '…', ' ')
@@ -168,16 +172,20 @@ object ReceiptItems {
 
         // "5 @ 10.00" / "x 10.00 ea": the unit price must multiply up to the row total.
         unitPrice.find(name)?.let { u ->
-            // a long misread number ("4111111111111111111.00") is no unit price: the row is just left as one item
-            val unit = (u.groupValues[2].toLongOrNull() ?: return@let) * 100 + u.groupValues[3].toLong()
-            val n = u.groupValues[1].toIntOrNull() ?: if (unit > 0 && amount % unit == 0L) (amount / unit).toInt() else 1
-            if (plausible(n) && unit > 0 && kotlin.math.abs(unit * n - kotlin.math.abs(amount)) <= n) qty = n
+            val wholeStr = u.groupValues[2]
+            // Bound digit length so unit * 100 and unit * n can never overflow Long.
+            val whole = wholeStr.takeIf { it.length <= 10 }?.toLongOrNull() ?: return@let
+            val unit = whole * 100 + u.groupValues[3].toLong()
+            val absAmt = kotlin.math.abs(amount)
+            val n = u.groupValues[1].toIntOrNull() ?: if (unit > 0 && absAmt % unit == 0L) (absAmt / unit).toInt() else 1
+            if (plausible(n) && unit > 0 && kotlin.math.abs(unit * n - absAmt) <= n) qty = n
             name = name.substring(0, u.range.first)
         }
         // "5 10.00" before the row total: a count column, then a unit-price column.
         if (qty == 1) countThenUnit.find(name)?.let { u ->
             val n = u.groupValues[1].toInt()
-            val unit = (u.groupValues[2].toLongOrNull() ?: return@let) * 100 + u.groupValues[3].toLong()
+            val whole = u.groupValues[2].takeIf { it.length <= 10 }?.toLongOrNull() ?: return@let
+            val unit = whole * 100 + u.groupValues[3].toLong()
             if (plausible(n) && kotlin.math.abs(unit * n - kotlin.math.abs(amount)) <= n) {
                 qty = n
                 name = name.substring(0, u.range.first)
@@ -245,11 +253,13 @@ Rules:
             val unit = money(o["unit_price"])
             var qty = ((o["qty"] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull()?.toInt() } ?: 1)
                 .coerceIn(1, 99)
-            // The model sometimes leaves the count in the name ("5 Burgers") with qty 1.
-            val (countInName, name) = quantityOf(rawName, 0)
+            val rawPrice = money(o["price"])
+            val price = rawPrice ?: unit?.times(qty) ?: return@mapNotNull null
+            // The model sometimes leaves the count in the name ("5 Burgers" or "Tacos 3 @ 4.00") with qty 1.
+            val (countInName, name) = quantityOf(rawName, price)
             if (qty == 1 && countInName > 1) qty = countInName
-            val price = money(o["price"]) ?: unit?.times(qty) ?: return@mapNotNull null
-            ReceiptItem(name.ifEmpty { rawName }.take(60), price, qty)
+            val finalPrice = rawPrice ?: unit?.times(qty) ?: return@mapNotNull null
+            ReceiptItem(name.ifEmpty { rawName }.take(60), finalPrice, qty)
         }
         val subtotal = money(obj["subtotal"])
         // Some models give the price of ONE unit for a multi-unit row. If treating those prices as unit

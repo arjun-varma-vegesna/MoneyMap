@@ -98,6 +98,8 @@ fun SettingsScreen(
     var confirmDeleteSafety by rememberSaveable { mutableStateOf(false) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) vm.export(uri) }
+    val csvExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) vm.exportCsv(uri) }
+    val qifExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) vm.exportQif(uri) }
 
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -140,6 +142,8 @@ fun SettingsScreen(
         s, vm, permission, engines, nanoMessage, nanoSupported, fx, fxBusy, counts, safety, trashCount,
         openPaymentMethods = onPaymentMethods, openCurrency = onCurrencySetting, openImport = onImport, openRecentlyDeleted = onRecentlyDeleted,
         replayWalkthrough = onReplayWalkthrough, exportBackup = { exporter.launch(vm.exportFileName()) },
+        exportCsv = { csvExporter.launch(vm.exportCsvFileName()) },
+        exportQif = { qifExporter.launch(vm.exportQifFileName()) },
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         askResetSettings = { confirmReset = true }, askWipe = { confirmWipe = true }, askEmptyTrash = { confirmEmptyTrash = true },
         deleteFx = { vm.deleteFxPack() },

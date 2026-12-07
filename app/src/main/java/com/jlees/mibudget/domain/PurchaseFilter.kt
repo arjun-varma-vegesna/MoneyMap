@@ -1,5 +1,7 @@
 package com.jlees.mibudget.domain
 
+import com.jlees.mibudget.data.db.fullyRefunded
+import com.jlees.mibudget.data.db.isRefunded
 import com.jlees.mibudget.data.db.spentCents
 import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
@@ -95,7 +97,11 @@ data class PurchaseFilter(
                 (cats.isEmpty() || p.categoryId in cats) &&
                 (minCents == null || kotlin.math.abs(p.amountCents) >= minCents) &&
                 (maxCents == null || kotlin.math.abs(p.amountCents) <= maxCents) &&
-                (amountKind == AmountKind.ALL || (amountKind == AmountKind.EXPENSES) == (p.amountCents >= 0)) &&
+                when (amountKind) {
+                    AmountKind.ALL -> true
+                    AmountKind.EXPENSES -> p.amountCents >= 0L && !p.fullyRefunded
+                    AmountKind.REFUNDS -> p.amountCents < 0L || p.isRefunded
+                } &&
                 (sources.isEmpty() || p.source in sources) &&
                 (paymentMethodIds.isEmpty() || p.paymentMethodId in paymentMethodIds) &&
                 (hasReceipt == null || (p.receiptFile != null) == hasReceipt) &&
@@ -122,14 +128,19 @@ data class BudgetStatus(
     val today: LocalDate,
 ) {
     val remaining: Long get() = budgetCents - spentCents
-    val fraction: Float get() = if (budgetCents <= 0) 0f else spentCents.toFloat() / budgetCents
+    val fraction: Float get() = when {
+        budgetCents <= 0L -> if (spentCents > 0L) 1f else 0f
+        else -> spentCents.toFloat() / budgetCents
+    }
     val over: Boolean get() = spentCents > budgetCents
 
     /** Fraction of the period that has elapsed — used to show "on pace" vs "ahead of pace". */
     val elapsed: Float
         get() {
+            val totalDays = range.days
+            if (totalDays <= 0L) return 0f
             val d = java.time.temporal.ChronoUnit.DAYS.between(range.start, today) + 1
-            return (d.toFloat() / range.days).coerceIn(0f, 1f)
+            return (d.toFloat() / totalDays).coerceIn(0f, 1f)
         }
 
     val aheadOfPace: Boolean get() = !over && fraction > elapsed + 0.1f

@@ -70,6 +70,30 @@ fun notificationsSection(c: SettingsCtx): SettingsSection {
                 )
             })
         }
+        add(SettingsRow("Budget Alerts", "budget limit threshold overspend warning notify") {
+            SwitchItem(Sym.Savings, "Budget Alerts", "Notify when a category nears or reaches its budget", s.budgetAlerts) { v ->
+                c.set { it.copy(budgetAlerts = v) }
+                if (v) {
+                    if (!c.permission.granted) c.permission.request()
+                    c.vm.checkRemindersNow()
+                }
+            }
+        })
+        if (s.budgetAlerts) {
+            if (!s.renewalReminders && !c.permission.granted) add(SettingsRow("Notifications Are Blocked", "permission allow") {
+                Item(Sym.NotificationsOff, "Notifications Are Blocked", "Tap to allow notifications", danger = true, onClick = c.permission::request)
+            })
+            add(SettingsRow("Alert Threshold", "budget percentage 75 80 90 100") {
+                ChoiceItem(
+                    Sym.Warning, "Alert Threshold", "Warn before reaching 100% of a budget",
+                    listOf(75 to "75%", 80 to "80%", 90 to "90%", 100 to "100% only"),
+                    s.budgetAlertThresholdPct.let { if (it in setOf(75, 80, 90, 100)) it else 80 },
+                ) { pct ->
+                    c.set { it.copy(budgetAlertThresholdPct = pct) }
+                    c.vm.checkRemindersNow()
+                }
+            })
+        }
     })
 }
 

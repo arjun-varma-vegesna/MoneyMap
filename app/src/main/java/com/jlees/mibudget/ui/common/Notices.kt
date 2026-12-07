@@ -73,9 +73,15 @@ object Notices {
 fun NoticeHost(modifier: Modifier = Modifier) {
     val notice = Notices.current
     LaunchedEffect(notice) { if (notice != null) { delay(notice.ms); Notices.clear(notice, acted = false) } }
-    // what it says stays while it shrinks away
+    // what it says stays while it shrinks away, then is released so Undo closures don't retain cleared ViewModels
     var shown by remember { mutableStateOf(notice) }
     if (notice != null) shown = notice
+    LaunchedEffect(notice) {
+        if (notice == null && shown != null) {
+            delay(200)
+            if (Notices.current == null) shown = null
+        }
+    }
     val cs = MaterialTheme.colorScheme
     Box(modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(

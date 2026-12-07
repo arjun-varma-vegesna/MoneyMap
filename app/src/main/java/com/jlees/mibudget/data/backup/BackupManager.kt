@@ -8,6 +8,9 @@ import com.jlees.mibudget.BuildConfig
 import com.jlees.mibudget.data.BudgetRepository
 import com.jlees.mibudget.data.SettingsRepository
 import com.jlees.mibudget.data.db.CategoryEntity
+import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtSettlementEntity
+import com.jlees.mibudget.data.db.IncomeEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -51,12 +54,14 @@ class BackupManager(
         data class Snapshot(
             val categories: List<CategoryEntity>, val purchases: List<PurchaseEntity>, val subs: List<SubscriptionEntity>,
             val methods: List<PaymentMethodEntity>, val periods: List<SubscriptionPeriodEntity>,
+            val incomes: List<IncomeEntity>, val debts: List<DebtEntity>, val debtSettlements: List<DebtSettlementEntity>,
         )
         val snap = db.withTransaction {
             Snapshot(
                 db.categoryDao().getAll(), db.purchaseDao().getAll(), db.subscriptionDao().getAll(),
                 // Recently Deleted stays on this phone: a deleted subscription's history periods stay out too
                 db.paymentMethodDao().getAll(), db.subscriptionPeriodDao().getAll(),
+                db.incomeDao().getAll(), db.debtDao().getAll(), db.debtDao().getAllSettlements(),
             )
         }
         val categories = snap.categories
@@ -65,6 +70,10 @@ class BackupManager(
         val subs = snap.subs
         val methods = snap.methods
         val periods = snap.periods.filter { p -> subs.any { it.id == p.subscriptionId } }
+        val incomes = snap.incomes
+        val debts = snap.debts
+        val debtIds = debts.map { it.id }.toSet()
+        val settlements = snap.debtSettlements.filter { it.debtId in debtIds }
         val s = settings.current()
         val backup = BackupFile(
             appVersion = BuildConfig.VERSION_NAME,
@@ -77,6 +86,9 @@ class BackupManager(
             appSettings = s.forBackup(),
             paymentMethods = methods.map { it.toDto() },
             subscriptionPeriods = periods.map { it.toDto() },
+            incomes = incomes.map { it.toDto() },
+            debts = debts.map { it.toDto() },
+            debtSettlements = settlements.map { it.toDto() },
         )
         // Custom pictures used as icons by payment methods, purchases and subscriptions.
         val iconNames = (methods.map { it.icon } + purchases.mapNotNull { it.brandKey } + subs.mapNotNull { it.brandKey })
@@ -90,65 +102,87 @@ class BackupManager(
             zip.putNextEntry(ZipEntry("data.json"))
             zip.write(json.encodeToString(BackupFile.serializer(), backup).toByteArray())
             zip.closeEntry()
-            receiptNames.forEach { name ->
+            receiptNames.forEach { raw ->
+                val name = plainName(raw) ?: return@forEach
                 val f = repository.receipts.file(name)
-                if (f.exists()) {
+                if (f.isFile) {
                     zip.putNextEntry(ZipEntry("receipts/$name"))
                     f.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
             }
-            iconNames.forEach { name ->
+            iconNames.forEach { raw ->
+                val name = plainName(raw) ?: return@forEach
                 val f = repository.paymentIcons.file(name)
-                if (f.exists()) {
+                if (f.isFile) {
                     zip.putNextEntry(ZipEntry("icons/$name"))
                     f.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
             }
         }
-        purchases.size + subs.size + categories.size
+        purchases.size + subs.size + categories.size + incomes.size + debts.size
     }
 
     /** Reads a backup zip (or a bare data.json) without changing anything. */
     suspend fun load(uri: Uri): LoadedBackup = withContext(Dispatchers.IO) {
-        val tmp = com.jlees.mibudget.data.TempFiles.importDir(context).apply { deleteRecursively(); mkdirs() }
+        // Each load unpacks into its own unique directory so concurrent loads never delete files under a running import.
+        val root = com.jlees.mibudget.data.TempFiles.importDir(context).apply { mkdirs() }
+        val tmp = File(root, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
         try {
-        val receiptsDir = File(tmp, "receipts").apply { mkdirs() }
-        val iconsDir = File(tmp, "icons").apply { mkdirs() }
-        var dataJson: String? = null
-        // Streamed, never read into memory whole: a backup with years of receipt photos can be large.
-        val input = (context.contentResolver.openInputStream(uri) ?: error("Couldn't open file")).buffered(64 * 1024)
-        input.use { stream ->
-        stream.mark(4)
-        val isZip = stream.read() == 'P'.code && stream.read() == 'K'.code
-        stream.reset()
-        if (isZip) {
-            ZipInputStream(stream).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    val name = entry.name
-                    val safe = File(name).name // guards against ../ paths
-                    when {
-                        name == "data.json" -> dataJson = readCapped(zip).decodeToString()
-                        entry.isDirectory || safe.isEmpty() || safe == "." || safe == ".." -> Unit
-                        name.startsWith("receipts/") -> unpack(zip, File(receiptsDir, safe))
-                        name.startsWith("icons/") -> unpack(zip, File(iconsDir, safe))
+            val receiptsDir = File(tmp, "receipts").apply { mkdirs() }
+            val iconsDir = File(tmp, "icons").apply { mkdirs() }
+            var dataJson: String? = null
+            var entryCount = 0
+            var totalBytes = 0L
+            // Streamed, never read into memory whole: a backup with years of receipt photos can be large.
+            val input = (context.contentResolver.openInputStream(uri) ?: error("Couldn't open file")).buffered(64 * 1024)
+            input.use { stream ->
+                stream.mark(4)
+                val isZip = stream.read() == 'P'.code && stream.read() == 'K'.code
+                stream.reset()
+                if (isZip) {
+                    ZipInputStream(stream).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            if (++entryCount > MAX_ENTRIES) error(TOO_BIG_BACKUP)
+                            val name = entry.name
+                            val safe = File(name).name // guards against ../ paths
+                            when {
+                                name == "data.json" || safe == "data.json" -> {
+                                    if (dataJson != null) error("This backup is damaged")
+                                    if (name != "data.json") error("This backup is damaged")
+                                    val bytes = readCapped(zip, MAX_DATA_JSON)
+                                    totalBytes += bytes.size
+                                    if (totalBytes > MAX_TOTAL_UNPACKED) error(TOO_BIG_BACKUP)
+                                    dataJson = bytes.decodeToString()
+                                }
+                                entry.isDirectory || safe.isEmpty() || safe == "." || safe == ".." -> Unit
+                                name.startsWith("receipts/") -> {
+                                    totalBytes += unpack(zip, File(receiptsDir, safe), MAX_TOTAL_UNPACKED - totalBytes)
+                                }
+                                name.startsWith("icons/") -> {
+                                    totalBytes += unpack(zip, File(iconsDir, safe), MAX_TOTAL_UNPACKED - totalBytes)
+                                }
+                            }
+                            entry = zip.nextEntry
+                        }
                     }
-                    entry = zip.nextEntry
+                } else {
+                    dataJson = readCapped(stream, MAX_DATA_JSON).decodeToString()
                 }
             }
-        } else {
-            dataJson = readCapped(stream).decodeToString()
-        }
-        }
-        val text = dataJson ?: error("This file isn't a mi. Budget backup")
-        val file = json.decodeFromString(BackupFile.serializer(), text)
-        require(file.format == BACKUP_FORMAT || file.format in LEGACY_BACKUP_FORMATS) { "Not a mi. Budget backup" }
-        require(file.schemaVersion <= BACKUP_SCHEMA_VERSION) {
-            "This backup was made by a newer mi. Budget. Update the app first."
-        }
-        LoadedBackup(file, receiptsDir, iconsDir)
+            val text = dataJson ?: error("This file isn't a mi. Budget backup")
+            val rootElem = json.parseToJsonElement(text)
+            require(rootElem is kotlinx.serialization.json.JsonObject && "format" in rootElem) {
+                "Not a mi. Budget backup"
+            }
+            val file = json.decodeFromJsonElement(BackupFile.serializer(), rootElem)
+            require(file.format == BACKUP_FORMAT || file.format in LEGACY_BACKUP_FORMATS) { "Not a mi. Budget backup" }
+            require(file.schemaVersion <= BACKUP_SCHEMA_VERSION) {
+                "This backup was made by a newer mi. Budget. Update the app first."
+            }
+            LoadedBackup(file, receiptsDir, iconsDir)
         } catch (t: Throwable) {
             tmp.deleteRecursively() // a broken or cancelled load leaves nothing behind
             throw t
@@ -157,37 +191,69 @@ class BackupManager(
 
     /**
      * A backup is a file from anywhere, so nothing in it is trusted to be a sane size: the data is read up to
-     * [MAX_ENTRY] (years of purchases are a few MB), and photos are unpacked only while the phone keeps [MIN_FREE] free.
+     * [limit] (years of purchases are a few MB), and photos are unpacked only while the phone keeps [MIN_FREE] free.
      */
-    private fun readCapped(input: java.io.InputStream): ByteArray {
+    private fun readCapped(input: java.io.InputStream, limit: Long = MAX_ENTRY): ByteArray {
         val out = java.io.ByteArrayOutputStream()
-        com.jlees.mibudget.data.copyCapped(input, out, MAX_ENTRY, TOO_BIG_ENTRY)
+        com.jlees.mibudget.data.copyCapped(input, out, limit, TOO_BIG_ENTRY)
         return out.toByteArray()
     }
 
-    private fun unpack(input: java.io.InputStream, to: File) {
-        to.outputStream().use { com.jlees.mibudget.data.copyCapped(input, it, MAX_ENTRY, TOO_BIG_ENTRY) }
+    private fun unpack(input: java.io.InputStream, to: File, remainingTotal: Long): Long {
         if (to.parentFile!!.usableSpace < MIN_FREE) error("This backup is too big for the space on this phone")
+        if (remainingTotal <= 0L) error(TOO_BIG_BACKUP)
+        val cap = minOf(MAX_ENTRY, remainingTotal)
+        val written = to.outputStream().use { com.jlees.mibudget.data.copyCapped(input, it, cap, TOO_BIG_ENTRY) }
+        if (to.parentFile!!.usableSpace < MIN_FREE) error("This backup is too big for the space on this phone")
+        return written
     }
 
+    suspend fun import(backup: LoadedBackup, plan: ImportPlan): ImportResult =
+        importInternal(backup, plan, clearUnusedDefaultCategories = false)
 
-    suspend fun import(backup: LoadedBackup, plan: ImportPlan): ImportResult = withContext(Dispatchers.IO) {
+    private suspend fun importInternal(
+        backup: LoadedBackup,
+        plan: ImportPlan,
+        clearUnusedDefaultCategories: Boolean,
+    ): ImportResult = withContext(Dispatchers.IO) {
         val db = repository.database
         val file = backup.file
         var result = ImportResult()
+        val receiptsToCopy = LinkedHashSet<String>()
+        val iconsToCopy = LinkedHashSet<String>()
+
+        fun collectIcon(key: String?) {
+            if (key?.startsWith("image:") == true) plainName(key.removePrefix("image:"))?.let { iconsToCopy += it }
+        }
 
         db.withTransaction {
+            if (clearUnusedDefaultCategories) {
+                val cats = db.categoryDao().getAll()
+                val tree = CategoryTree(cats)
+                val used = (db.purchaseDao().getAllIncludingDeleted().mapNotNull { it.categoryId } +
+                    db.subscriptionDao().getAllIncludingDeleted().mapNotNull { it.categoryId }).toSet()
+                val inBackup = file.categories.map { it.id }.toSet()
+                cats.filter { c -> c.templateKey != null && c.id !in inBackup && tree.subtreeIds(c.id).none { it in used } }
+                    .forEach { db.categoryDao().delete(it.id) }
+            }
+
             val existingCats = db.categoryDao().getAll().toMutableList()
             val existingById = existingCats.associateBy { it.id }.toMutableMap()
             val catIdMap = HashMap<String, String>() // backup id -> local id
 
+            fun putCatInCache(entity: CategoryEntity) {
+                val idx = existingCats.indexOfFirst { it.id == entity.id }
+                if (idx >= 0) existingCats[idx] = entity else existingCats += entity
+                existingById[entity.id] = entity
+            }
+
             // ---- Categories, parents first ----
             val selected = backup.categoryTree.flattened().map { it.first }.filter { it.id in plan.categoryIds }
             for (cat in selected) {
-                val parentLocal = cat.parentId?.let { catIdMap[it] }
+                val rawParent = cat.parentId?.let { catIdMap[it] }
                     ?: if (cat.parentId != null && cat.parentId in plan.categoryIds) null else plan.destinationParentId
                 val sameName = if (plan.mergeCategoriesByName) existingCats.firstOrNull {
-                    it.parentId == parentLocal && it.name.equals(cat.name, ignoreCase = true)
+                    it.parentId == rawParent && it.name.equals(cat.name, ignoreCase = true)
                 } else null
                 val sameId = existingById[cat.id]
                 when {
@@ -201,6 +267,8 @@ class BackupManager(
                                 color = if (plan.duplicates == DuplicateStrategy.REPLACE) cat.color else sameName.color,
                             )
                             db.categoryDao().upsert(merged)
+                            putCatInCache(merged)
+                            collectIcon(merged.icon)
                         }
                         result = result.copy(categoriesMerged = result.categoriesMerged + 1)
                     }
@@ -210,10 +278,12 @@ class BackupManager(
                     }
                     else -> {
                         val id = if (sameId != null && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else cat.id
-                        val entity = cat.copy(id = id, parentId = parentLocal)
+                        // Guard against creating a category cycle when replacing an existing category under destinationParentId.
+                        val safeParent = if (rawParent != null && CategoryTree(existingCats).wouldCycle(id, rawParent)) null else rawParent
+                        val entity = cat.copy(id = id, parentId = safeParent)
                         db.categoryDao().upsert(entity)
-                        existingCats += entity
-                        existingById[id] = entity
+                        putCatInCache(entity)
+                        collectIcon(entity.icon)
                         catIdMap[cat.id] = id
                         result = result.copy(categoriesAdded = result.categoriesAdded + 1)
                     }
@@ -224,12 +294,6 @@ class BackupManager(
                 backupCatId == null -> false to null
                 backupCatId in catIdMap -> true to catIdMap[backupCatId]
                 else -> false to null
-            }
-
-            // ---- Custom icon pictures (payment methods, purchases, subscriptions) ----
-            backup.iconsDir.listFiles()?.forEach { src ->
-                val dst = repository.paymentIcons.file(src.name)
-                if (!dst.exists()) src.copyTo(dst)
             }
 
             // ---- Payment methods: always brought in, merged by id or (case-insensitive) name ----
@@ -245,12 +309,7 @@ class BackupManager(
                     db.paymentMethodDao().upsert(entity)
                     localMethods += entity
                     methodIdMap[dto.id] = entity.id
-                    if (entity.icon.startsWith("image:")) { // a plain name by now (PaymentMethodDto.toEntity)
-                        val name = entity.icon.removePrefix("image:")
-                        val src = File(backup.iconsDir, name)
-                        val dst = repository.paymentIcons.file(name)
-                        if (src.exists() && !dst.exists()) src.copyTo(dst)
-                    }
+                    collectIcon(entity.icon)
                 }
             }
             /** Linked id, or — for older backups with only a typed name — a saved method with that name (created if needed). */
@@ -265,11 +324,11 @@ class BackupManager(
                 return created.id
             }
 
-            // ---- Subscriptions ----
+            // ---- Subscriptions (check ID collisions including Recently Deleted so trashed rows aren't silently resurrected) ----
             val subIdMap = HashMap<String, String>()
             /** Subscriptions actually written by this import (not skipped as duplicates). */
             val importedSubIds = HashSet<String>()
-            val existingSubs = db.subscriptionDao().getAll().associateBy { it.id }
+            val existingSubs = db.subscriptionDao().getAllIncludingDeleted().associateBy { it.id }
             for (dto in file.subscriptions) {
                 val (inSelected, localCat) = mapCategory(dto.categoryId)
                 val include = inSelected || (dto.categoryId == null && plan.includeUncategorizedSubscriptions) ||
@@ -292,7 +351,8 @@ class BackupManager(
                 // Replacing: its price history comes from the backup too, not a mix of both.
                 if (existing != null && plan.duplicates == DuplicateStrategy.REPLACE) db.subscriptionPeriodDao().deleteFor(id)
                 db.subscriptionDao().upsert(sub.copy(id = id, categoryId = localCat, paymentMethodId = mapMethod(dto.paymentMethodId, dto.paymentMethod)))
-                copyReceipt(backup, dto.receiptFile)
+                plainName(dto.receiptFile)?.let { receiptsToCopy += it }
+                collectIcon(sub.brandKey)
                 result = result.copy(subscriptionsAdded = result.subscriptionsAdded + 1)
             }
 
@@ -307,10 +367,10 @@ class BackupManager(
             }
             if (newPeriods.isNotEmpty()) db.subscriptionPeriodDao().upsertAll(newPeriods)
 
-            // ---- Purchases ----
-            val existingPurchases = db.purchaseDao().getAll()
-            val existingPurchaseIds = existingPurchases.associateBy { it.id }
-            val lookalikes = existingPurchases.map { Triple(it.date, it.merchant.lowercase(), it.amountCents) }.toHashSet()
+            // ---- Purchases (check ID collisions including Recently Deleted) ----
+            val allExistingPurchases = db.purchaseDao().getAllIncludingDeleted()
+            val existingPurchaseIds = allExistingPurchases.associateBy { it.id }
+            val lookalikes = allExistingPurchases.filter { it.deletedAt == null }.map { Triple(it.date, it.merchant.lowercase(), it.amountCents) }.toHashSet()
             for (dto in file.purchases) {
                 val (inSelected, localCat) = mapCategory(dto.categoryId)
                 val include = inSelected || (dto.categoryId == null && plan.includeUncategorizedPurchases) ||
@@ -338,10 +398,61 @@ class BackupManager(
                         paymentMethodId = mapMethod(dto.paymentMethodId, dto.paymentMethod),
                     )
                 )
-                copyReceipt(backup, dto.receiptFile)
+                plainName(dto.receiptFile)?.let { receiptsToCopy += it }
+                collectIcon(entity.brandKey)
                 result = result.copy(purchasesAdded = result.purchasesAdded + 1)
             }
+
+            // ---- Incomes (separate section; restored alongside backup) ----
+            if (file.incomes.isNotEmpty()) {
+                val existingIncomeIds = db.incomeDao().getAll().map { it.id }.toSet()
+                val toUpsertIncomes = file.incomes.mapNotNull { dto ->
+                    val entity = dto.toEntity() ?: run {
+                        result = result.copy(damagedSkipped = result.damagedSkipped + 1)
+                        return@mapNotNull null
+                    }
+                    if (dto.id in existingIncomeIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
+                    val id = if (dto.id in existingIncomeIds && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else dto.id
+                    entity.copy(id = id, paymentMethodId = mapMethod(dto.paymentMethodId, dto.paymentMethod))
+                }
+                if (toUpsertIncomes.isNotEmpty()) db.incomeDao().upsertAll(toUpsertIncomes)
+            }
+
+            // ---- Borrows & Lends + Clearance History (separate section) ----
+            if (file.debts.isNotEmpty()) {
+                val existingDebtIds = db.debtDao().getAll().map { it.id }.toSet()
+                val debtIdMap = HashMap<String, String>()
+                val importedDebtIds = HashSet<String>()
+                val toUpsertDebts = file.debts.mapNotNull { dto ->
+                    val entity = dto.toEntity() ?: run {
+                        result = result.copy(damagedSkipped = result.damagedSkipped + 1)
+                        return@mapNotNull null
+                    }
+                    if (dto.id in existingDebtIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
+                    val id = if (dto.id in existingDebtIds && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else dto.id
+                    debtIdMap[dto.id] = id
+                    importedDebtIds += id
+                    entity.copy(id = id)
+                }
+                if (toUpsertDebts.isNotEmpty()) db.debtDao().upsertAll(toUpsertDebts)
+
+                if (file.debtSettlements.isNotEmpty()) {
+                    val existingSettlementIds = db.debtDao().getAllSettlements().map { it.id }.toSet()
+                    val toUpsertSettlements = file.debtSettlements.mapNotNull { dto ->
+                        val localDebtId = debtIdMap[dto.debtId]?.takeIf { it in importedDebtIds } ?: return@mapNotNull null
+                        val entity = dto.toEntity() ?: return@mapNotNull null
+                        if (dto.id in existingSettlementIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
+                        val id = if (dto.id in existingSettlementIds && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else dto.id
+                        entity.copy(id = id, debtId = localDebtId)
+                    }
+                    if (toUpsertSettlements.isNotEmpty()) db.debtDao().upsertSettlements(toUpsertSettlements)
+                }
+            }
         }
+
+        // Copy only files referenced by the records that were actually committed, outside the SQLite write lock.
+        receiptsToCopy.forEach { name -> copyReceipt(backup, name) }
+        iconsToCopy.forEach { name -> copyIcon(backup, name) }
 
         // a mi. Budget backup carries the settings whole; an older (Budgey) one carries the few it had
         val newSettings = file.appSettings
@@ -355,41 +466,44 @@ class BackupManager(
 
     /**
      * Puts a full backup back exactly as it was (the "undo erase" safety copy): every category,
-     * purchase, subscription and payment method comes back with its original id, icon, color and
+     * purchase, subscription, payment method and setting comes back with its original id, icon, color and
      * order — no merging with the re-created default categories by name, no skipping look-alikes.
-     * The default categories that were re-created after the erase are removed first if they're still
-     * empty (so ones you had deleted don't come back); anything you've added since is kept.
+     * The default categories that were re-created after the erase are removed in the same transaction if
+     * they're still empty (so ones you had deleted don't come back); anything you've added since is kept.
      */
-    suspend fun restoreExact(backup: LoadedBackup): ImportResult {
-        val db = repository.database
-        db.withTransaction {
-            val cats = db.categoryDao().getAll()
-            val tree = CategoryTree(cats)
-            val used = (db.purchaseDao().getAll().mapNotNull { it.categoryId } +
-                db.subscriptionDao().getAll().mapNotNull { it.categoryId }).toSet()
-            val inBackup = backup.file.categories.map { it.id }.toSet()
-            cats.filter { c -> c.templateKey != null && c.id !in inBackup && tree.subtreeIds(c.id).none { it in used } }
-                .forEach { db.categoryDao().delete(it.id) }
-        }
-        return import(
-            backup,
-            ImportPlan(
-                categoryIds = backup.file.categories.map { it.id }.toSet(),
-                includeUncategorizedPurchases = true,
-                includeUncategorizedSubscriptions = true,
-                includeSettings = false,
-                duplicates = DuplicateStrategy.REPLACE,
-                mergeCategoriesByName = false,
-                skipLookalikePurchases = false,
-            ),
-        )
-    }
+    suspend fun restoreExact(backup: LoadedBackup): ImportResult = importInternal(
+        backup,
+        ImportPlan(
+            categoryIds = backup.file.categories.map { it.id }.toSet(),
+            includeUncategorizedPurchases = true,
+            includeUncategorizedSubscriptions = true,
+            includeSettings = true,
+            duplicates = DuplicateStrategy.REPLACE,
+            mergeCategoriesByName = false,
+            skipLookalikePurchases = false,
+        ),
+        clearUnusedDefaultCategories = true,
+    )
 
     private fun copyReceipt(backup: LoadedBackup, raw: String?) {
         val name = plainName(raw) ?: return
         val src = File(backup.receiptsDir, name)
         val dst = repository.receipts.file(name)
-        if (src.exists() && !dst.exists()) src.copyTo(dst)
+        if (src.isFile && !dst.exists()) runCatching { src.copyTo(dst) }
+    }
+
+    private fun copyIcon(backup: LoadedBackup, raw: String?) {
+        val name = plainName(raw) ?: return
+        val src = File(backup.iconsDir, name)
+        val dst = repository.paymentIcons.file(name)
+        if (src.isFile && !dst.exists()) runCatching { src.copyTo(dst) }
+    }
+
+    private companion object {
+        const val MAX_DATA_JSON = 15L * 1024 * 1024
+        const val MAX_TOTAL_UNPACKED = 500L * 1024 * 1024
+        const val MAX_ENTRIES = 5_000
+        const val TOO_BIG_BACKUP = "This backup is too large to be from mi. Budget"
     }
 }
 

@@ -7,6 +7,7 @@ import com.jlees.mibudget.scan.unshouted
 import com.jlees.mibudget.domain.Money
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 
 /** One transaction in a statement. [out]: money that left (a purchase); otherwise money in. [byAi]: read by Gemini Nano. */
@@ -15,50 +16,83 @@ data class StatementRow(val date: LocalDate, val description: String, val amount
 enum class StatementKind { CSV, OFX, QIF, XLSX, XLS, PDF, IMAGE, UNKNOWN }
 
 object StatementKinds {
+    private val ftypImageBrands = setOf("heic", "heix", "hevc", "hevx", "mif1", "msf1", "avif", "avis")
+
     /** What a file is, from its first bytes (and its name when they don't say). */
     fun detect(name: String?, head: ByteArray): StatementKind {
         fun starts(vararg b: Int) = head.size >= b.size && b.indices.all { head[it] == b[it].toByte() }
         val n = name.orEmpty().lowercase()
         val text = String(head.copyOf(minOf(head.size, 512)), Charsets.ISO_8859_1)
+        val isFtypImage = text.length >= 12 && text.startsWith("ftyp", 4) && text.substring(8, 12).lowercase() in ftypImageBrands
+        val isUtf8Text = head.isNotEmpty() && head.take(512).none { b ->
+            val u = b.toInt() and 0xFF
+            u == 0 || u < 9 || u == 0x0B || u == 0x0C || (u in 0x0E..0x1F)
+        }
         return when {
             starts(0x25, 0x50, 0x44, 0x46) -> StatementKind.PDF                              // %PDF
             starts(0x50, 0x4B, 0x03, 0x04) -> if (n.endsWith(".numbers")) StatementKind.UNKNOWN else StatementKind.XLSX // a zip: .xlsx
             starts(0xD0, 0xCF, 0x11, 0xE0) -> StatementKind.XLS                              // old Excel
             starts(0xFF, 0xD8) || starts(0x89, 0x50, 0x4E, 0x47) || (starts(0x52, 0x49, 0x46, 0x46) && text.contains("WEBP")) ||
-                text.substring(4, minOf(12, text.length)).startsWith("ftyp") -> StatementKind.IMAGE
+                isFtypImage -> StatementKind.IMAGE
             text.contains("OFXHEADER", true) || text.contains("<OFX>", true) || n.endsWith(".ofx") || n.endsWith(".qfx") -> StatementKind.OFX
             text.trimStart().startsWith("!Type", true) || n.endsWith(".qif") -> StatementKind.QIF
             n.endsWith(".xls") -> StatementKind.XLS
-            head.isNotEmpty() && head.take(512).count { it < 9 && it != 0.toByte() } == 0 -> StatementKind.CSV
+            isUtf8Text -> StatementKind.CSV
             else -> StatementKind.UNKNOWN
         }
     }
 }
 
-/** CSV (or TSV, semicolons, pipes): rows of cells, quotes and doubled quotes understood. */
+/** CSV (or TSV, semicolons, pipes): RFC 4180 rows of cells, supporting quoted newlines and doubled quotes. */
 object Csv {
     fun parse(text: String): List<List<String>> {
-        val lines = text.removePrefix("\uFEFF").lines().filter { it.isNotBlank() }
-        if (lines.isEmpty()) return emptyList()
-        // the delimiter: whichever of , ; tab | splits the first lines most evenly into more than one cell
-        val delim = listOf(',', ';', '\t', '|').maxBy { d -> lines.take(10).map { split(it, d).size }.let { sizes -> if (sizes.min() > 1) sizes.min() * 10 - (sizes.max() - sizes.min()) else 0 } }
-        return lines.map { split(it, delim) }
+        val clean = text.removePrefix("\uFEFF")
+        if (clean.isBlank()) return emptyList()
+        val sampleLines = clean.lineSequence().filter { it.isNotBlank() }.take(20).toList()
+        if (sampleLines.isEmpty()) return emptyList()
+        // Pick the delimiter that splits multi-column rows most consistently (skipping 1-column bank preamble lines).
+        val delim = listOf(',', ';', '\t', '|').maxBy { d ->
+            val counts = sampleLines.map { parseWith(it, d).firstOrNull()?.size ?: 0 }.filter { it > 1 }
+            if (counts.isEmpty()) 0 else counts.size * 100 + counts.min() * 10 - (counts.max() - counts.min()) * 5
+        }
+        return parseWith(clean, delim).filter { row -> row.any { it.isNotBlank() } }
     }
 
-    private fun split(line: String, d: Char): List<String> {
-        val out = ArrayList<String>(); val cell = StringBuilder(); var quoted = false; var i = 0
-        while (i < line.length) {
-            val c = line[i]
+    private fun parseWith(text: String, d: Char): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        var row = ArrayList<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var atCellStart = true
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
             when {
-                quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> { cell.append('"'); i++ }
-                c == '"' -> quoted = !quoted
-                c == d && !quoted -> { out += cell.toString().trim(); cell.clear() }
-                else -> cell.append(c)
+                quoted -> when (c) {
+                    '"' -> if (i + 1 < text.length && text[i + 1] == '"') { cell.append('"'); i++ } else quoted = false
+                    else -> cell.append(c)
+                }
+                atCellStart && c == '"' -> { quoted = true; atCellStart = false }
+                c == d -> { row += cell.toString().trim(); cell.clear(); atCellStart = true }
+                c == '\r' || c == '\n' -> {
+                    if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+                    row += cell.toString().trim(); cell.clear()
+                    if (row.any { it.isNotBlank() }) rows += row
+                    row = ArrayList()
+                    atCellStart = true
+                }
+                else -> {
+                    if (!c.isWhitespace()) atCellStart = false
+                    cell.append(c)
+                }
             }
             i++
         }
-        out += cell.toString().trim()
-        return out
+        if (cell.isNotEmpty() || row.isNotEmpty()) {
+            row += cell.toString().trim()
+            if (row.any { it.isNotBlank() }) rows += row
+        }
+        return rows
     }
 }
 
@@ -101,8 +135,14 @@ object StatementTables {
         fun share(col: Int, test: (String) -> Boolean) = data.count { test(it.getOrNull(col).orEmpty()) }.toFloat() / data.size
         val dateCol = (0 until width).filter { share(it, StatementDates::isDate) > 0.6f }
             .minByOrNull { c -> if (dateHeads.containsMatchIn(heads[c])) 0 else 1 } ?: return null
-        val moneyCols = (0 until width).filter { it != dateCol && share(it) { c -> c.isBlank() || amountOf(c) != null } > 0.8f && share(it) { c -> amountOf(c) != null } > 0.2f }
-            .filterNot { balanceHeads.containsMatchIn(heads[it]) }
+        // Named Debit/Credit columns may be sparse (e.g. a Credit column with only 2 refunds in 50 rows), so accept any >0% share when headed as debit/credit.
+        val moneyCols = (0 until width).filter { col ->
+            col != dateCol &&
+                !balanceHeads.containsMatchIn(heads[col]) &&
+                share(col) { c -> c.isBlank() || amountOf(c) != null } > 0.8f &&
+                (share(col) { c -> amountOf(c) != null } > 0.2f ||
+                    ((debitHeads.containsMatchIn(heads[col]) || creditHeads.containsMatchIn(heads[col])) && share(col) { c -> amountOf(c) != null } > 0f))
+        }
         val debit = moneyCols.firstOrNull { debitHeads.containsMatchIn(heads[it]) }
         val credit = moneyCols.firstOrNull { creditHeads.containsMatchIn(heads[it]) && it != debit }
         val amount = if (debit != null) null else moneyCols.firstOrNull { amountHeads.containsMatchIn(heads[it]) } ?: moneyCols.firstOrNull()
@@ -139,8 +179,9 @@ object StatementTables {
 
     /** The transactions in [table], read with [layout]. Rows it can't read, or that didn't go through, are left out. */
     fun rows(table: List<List<String>>, layout: CsvLayout): List<StatementRow> {
-        val dayFirst = StatementDates.dayFirst(table.drop(layout.header + 1).mapNotNull { it.getOrNull(layout.date) })
-        return table.drop(layout.header + 1).mapNotNull { r ->
+        val body = table.drop((layout.header + 1).coerceAtLeast(0))
+        val dayFirst = StatementDates.dayFirst(body.mapNotNull { it.getOrNull(layout.date) })
+        return body.mapNotNull { r ->
             // a payment that didn't go through (a State column saying so, as Revolut's does) isn't a purchase
             if (r.any { notThrough.matches(it.trim()) }) return@mapNotNull null
             val date = StatementDates.parse(r.getOrNull(layout.date).orEmpty(), dayFirst) ?: return@mapNotNull null
@@ -152,11 +193,13 @@ object StatementTables {
                     if (d > 0) -d else c
                 }
                 else -> {
-                    val v = amountOf(r.getOrNull(layout.amount ?: return@mapNotNull null).orEmpty()) ?: return@mapNotNull null
+                    val rawCell = r.getOrNull(layout.amount ?: return@mapNotNull null).orEmpty()
+                    val v = amountOf(rawCell) ?: return@mapNotNull null
+                    val hasInlineDrCr = drWord.containsMatchIn(rawCell) || crWord.containsMatchIn(rawCell)
                     when (layout.direction?.let { directionOf(r.getOrNull(it).orEmpty()) }) {
                         true -> -kotlin.math.abs(v)
                         false -> kotlin.math.abs(v)
-                        null -> if (layout.negativeIsOut) v else -v
+                        null -> if (hasInlineDrCr || layout.negativeIsOut) v else -v
                     }
                 }
             }
@@ -168,13 +211,15 @@ object StatementTables {
     fun signature(table: List<List<String>>, layout: CsvLayout): String =
         table.getOrNull(layout.header)?.joinToString("|") { it.lowercase().trim() } ?: "no-header:${table.firstOrNull()?.size}"
 
-    /** An amount in a cell ("1,234.56", "-12.40", "(12.40)", "12.40 Dr", "45,00"), signed; "Dr" is money out, "Cr" in. */
+    /** An amount in a cell ("1,234.56", "-12.40", "(12.40)", "12.40 Dr", "INR 500.00 Cr", "45,00"), signed; "Dr" is money out, "Cr" in. */
     fun amountOf(cell: String): Long? {
         val t = cell.trim()
-        if (t.isEmpty() || t.count { it.isDigit() } == 0 || t.count(Char::isLetter) > 4) return null
+        if (t.isEmpty() || t.count { it.isDigit() } == 0) return null
+        val cleaned = t.replace(drCrWord, "").trim()
+        if (cleaned.count(Char::isLetter) > 4) return null
         // "01/12/26" isn't an amount; plain digits are ("50000", even though a spreadsheet day number looks the same)
-        if (!t.all(Char::isDigit) && StatementDates.isDate(t) && !cents.containsMatchIn(t)) return null
-        val v = Money.parse(t.replace(drCrWord, "").trim()) ?: return null
+        if (!cleaned.all(Char::isDigit) && StatementDates.isDate(cleaned) && !cents.containsMatchIn(cleaned)) return null
+        val v = Money.parse(cleaned) ?: return null
         return when {
             drWord.containsMatchIn(t) -> -kotlin.math.abs(v)
             crWord.containsMatchIn(t) -> kotlin.math.abs(v)
@@ -192,18 +237,19 @@ object StatementTables {
 /** Dates as statements write them, a column at a time (so 03/04 is read the same way all down the column). */
 object StatementDates {
     private val formats = listOf(
-        "yyyy-MM-dd", "yyyy/MM/dd", "d MMM yyyy", "d-MMM-yyyy", "d-MMM-yy", "d MMM yy", "dd MMM, yyyy", "MMM d, yyyy", "MMM d yyyy",
+        "yyyy-MM-dd", "yyyy/MM/dd", "d MMM yyyy", "d-MMM-yyyy", "d-MMM-yy", "d MMM yy", "d MMM, yyyy", "MMM d, yyyy", "MMM d yyyy",
         "d MMMM yyyy", "MMMM d, yyyy", "yyyyMMdd",
-    ).map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+    ).map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
     private val numeric = Regex("""^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})(?:[ T].*)?$""")
+    private val isoTimeTail = Regex("""T\d{2}:.*$""")
 
     /** Whether a column's numeric dates are day first (03/04 = 3 April): decided by any part over 12, else the phone's habit. */
-    fun dayFirst(cells: List<String>): Boolean {
+    fun dayFirst(cells: List<String>, defaultDayFirst: Boolean = Locale.getDefault().country != "US"): Boolean {
         val pairs = cells.mapNotNull { numeric.find(it.trim())?.let { m -> m.groupValues[1].toInt() to m.groupValues[2].toInt() } }
         return when {
             pairs.any { it.first > 12 } -> true
             pairs.any { it.second > 12 } -> false
-            else -> Locale.getDefault().country != "US"
+            else -> defaultDayFirst
         }
     }
 
@@ -227,19 +273,20 @@ object StatementDates {
             val y = m.groupValues[3].toInt().let { if (it < 100) 2000 + it else it }
             return runCatching { if (dayFirst) LocalDate.of(y, b, a) else LocalDate.of(y, a, b) }.getOrNull()
         }
-        val core = t.substringBefore(" 00:").substringBefore("T").trim()
+        val core = t.substringBefore(" 00:").replace(isoTimeTail, "").trim()
         // the written-out formats name a month; without a letter only the year-first ones can match. Checked first
         // because each format that doesn't fit throws, and amount cells ("1,250.00") are tried thousands of times
         if (core.none(Char::isLetter) && !yearFirst.matches(core)) return null
-        return formats.firstNotNullOfOrNull { f -> runCatching { LocalDate.parse(core.replaceFirstChar { it.uppercaseChar() }, f) }.getOrNull() }
+        return formats.firstNotNullOfOrNull { f -> runCatching { LocalDate.parse(core, f) }.getOrNull() }
     }
 }
 
 /** OFX / QFX ("Money"/"Quicken" downloads): every <STMTTRN> with its date, amount and name. */
 object Ofx {
-    private val trn = Regex("""(?is)<STMTTRN>(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|</BANKTRANLIST>)""")
+    private val trn = Regex("""(?is)<STMTTRN>(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|</BANKTRANLIST>|$)""")
     private val fields = listOf("DTPOSTED", "TRNAMT", "NAME", "MEMO").associateWith { Regex("""(?is)<$it>\s*([^<\r\n]*)""") }
-    private fun field(block: String, tag: String) = fields.getValue(tag).find(block)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+    private fun field(block: String, tag: String) =
+        fields.getValue(tag).find(block)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let(Xlsx::unescapeXml)
 
     fun rows(text: String): List<StatementRow> = trn.findAll(text).mapNotNull { m ->
         val b = m.groupValues[1]
@@ -252,14 +299,24 @@ object Ofx {
 
 /** QIF (older Quicken): "D" date, "T"/"U" amount, "P" payee, "M" memo, each transaction ending in "^". */
 object Qif {
-    fun rows(text: String): List<StatementRow> = text.split(Regex("""(?m)^\^\s*$""")).mapNotNull { block ->
-        val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("!") }
-        fun f(c: Char) = lines.firstOrNull { it.startsWith(c) }?.drop(1)?.trim()
-        val dateText = f('D')?.replace('\'', '/') ?: return@mapNotNull null
-        val date = StatementDates.parse(dateText, dayFirst = false) ?: StatementDates.parse(dateText, dayFirst = true) ?: return@mapNotNull null
-        val amount = (f('T') ?: f('U'))?.let { Money.parse(it, wholeAmounts = false) } ?: return@mapNotNull null
-        val name = f('P') ?: f('M') ?: return@mapNotNull null
-        if (amount == 0L) null else StatementRow(date, name, kotlin.math.abs(amount), amount < 0)
+    private val sepSpaces = Regex("""\s*['/-]\s*""")
+
+    fun rows(text: String): List<StatementRow> {
+        val blocks = text.split(Regex("""(?m)^\^\s*$""")).map { block ->
+            block.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("!") }
+        }.filter { it.isNotEmpty() }
+        fun List<String>.field(c: Char) = firstOrNull { it.startsWith(c) }?.drop(1)?.trim()
+        fun cleanDate(s: String) = s.replace(sepSpaces, "/")
+        val dayFirst = StatementDates.dayFirst(blocks.mapNotNull { it.field('D')?.let(::cleanDate) }, defaultDayFirst = false)
+        return blocks.mapNotNull { lines ->
+            val dateText = lines.field('D')?.let(::cleanDate) ?: return@mapNotNull null
+            val date = StatementDates.parse(dateText, dayFirst = dayFirst)
+                ?: StatementDates.parse(dateText, dayFirst = !dayFirst)
+                ?: return@mapNotNull null
+            val amount = (lines.field('T') ?: lines.field('U'))?.let { Money.parse(it, wholeAmounts = false) } ?: return@mapNotNull null
+            val name = lines.field('P') ?: lines.field('M') ?: return@mapNotNull null
+            if (amount == 0L) null else StatementRow(date, name, kotlin.math.abs(amount), amount < 0)
+        }
     }
 }
 
@@ -277,10 +334,10 @@ object StatementLines {
         byPage.flatMap { (aiRows, pageLines) -> aiRows.ifEmpty { rows(pageLines, year) } }
 
     private val leadingDate = Regex("""^\s*(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[ \-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ \-,]*(?:\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:,? \d{4})?)\b""", RegexOption.IGNORE_CASE)
-    private val money = Regex("""(?<![\w.,])-?\(?\d{1,3}(?:[,.' ]\d{3})*(?:[.,]\d{2})\)?(?:\s?(?:cr|dr)\b)?|(?<![\w.,])-?\d+[.,]\d{2}(?:\s?(?:cr|dr)\b)?""", RegexOption.IGNORE_CASE)
+    private val money = Regex("""(?<![\w.,])-?(?:[$€£₹¥]\s?)?\(?\d{1,3}(?:[,.'\u00A0]\d{3})*(?:[.,]\d{2})\)?(?:\s?(?:cr|dr)\b)?|(?<![\w.,])-?(?:[$€£₹¥]\s?)?\d+[.,]\d{2}(?:\s?(?:cr|dr)\b)?""", RegexOption.IGNORE_CASE)
     private val inWords = Regex("""(?i)\b(cr|credit|credited|refund|reversal|salary|deposit|interest|cashback|payment received|thank you|neft cr|imps cr|transfer in)\b""")
 
-    private val hasYear = Regex("""\d{4}|[/.\-]\d{2}$""")
+    private val hasYear = Regex("""\b\d{4}$|[/.\- ]\d{2}$""")
 
     fun rows(lines: List<String>, year: Int): List<StatementRow> {
         val dayFirst = StatementDates.dayFirst(lines.mapNotNull { leadingDate.find(it)?.groupValues?.get(1) })
@@ -312,7 +369,7 @@ object StatementLines {
 /** A bank's description turned into a merchant's name: "UPI/433212345678/SWIGGY/swiggy@icici" → "Swiggy". */
 object StatementMerchant {
     // built once: every row of a statement is cleaned
-    private val masked = Regex("""\b\d*[xX*•]{2,}\d*\b""")
+    private val masked = Regex("""(?<!\w)\d*[xX*•]{2,}\d*(?!\w)""")
     private val longNumber = Regex("""\b[xX*]*\d{3,}\b""")
     private val hashNumber = Regex("""#\s*\d+""")
     private val spaces = Regex("""\s+""")

@@ -89,7 +89,7 @@ fun ItemIconSheet(
     var query by rememberSaveable { mutableStateOf("") }
     val currentRef = remember(current) { IconRef.parse(current) }
     var showText by rememberSaveable { mutableStateOf(currentRef is IconRef.Text) }
-    var text by remember {
+    var text by rememberSaveable {
         mutableStateOf((currentRef as? IconRef.Text)?.text ?: initials(name))
     }
     var textColor by rememberSaveable { mutableLongStateOf((currentRef as? IconRef.Text)?.color ?: CategoryColors.first()) }
@@ -97,9 +97,14 @@ fun ItemIconSheet(
         // A picture that can't be read (corrupt, unsupported, a cloud photo that won't download)
         // shows a message instead of crashing.
         if (uri != null) scope.launch {
-            runCatching { importImage(uri) }
-                .onSuccess { onSelect("image:$it", null) }
-                .onFailure { com.jlees.mibudget.ui.common.Notices.show("Couldn't use that picture") }
+            try {
+                val imported = importImage(uri)
+                onSelect("image:$imported", null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                com.jlees.mibudget.ui.common.Notices.show("Couldn't use that picture")
+            }
         }
     }
     val auto = remember(name) { catalog.match(name)?.takeIf { catalog.hasIcon(it) } }

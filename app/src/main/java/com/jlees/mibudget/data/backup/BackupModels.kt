@@ -47,6 +47,11 @@ data class BackupFile(
     val appSettings: com.jlees.mibudget.data.AppSettings? = null,
     val paymentMethods: List<PaymentMethodDto> = emptyList(),
     val subscriptionPeriods: List<SubscriptionPeriodDto> = emptyList(),
+    /** Salary and other incomes (additive — defaults empty on older backups). */
+    val incomes: List<IncomeDto> = emptyList(),
+    /** Borrows & Lends (additive — defaults empty on older backups). */
+    val debts: List<DebtDto> = emptyList(),
+    val debtSettlements: List<DebtSettlementDto> = emptyList(),
 )
 
 /** An earlier price/cycle stretch of a subscription. Dates are ISO strings; endDate is inclusive. */
@@ -158,4 +163,45 @@ data class SettingsDto(
     val cornerRadius: Int = 28,
     val haptics: Boolean = true,
     val hideFromScreenshots: Boolean = false,
+)
+
+@Serializable
+data class IncomeDto(
+    val id: String,
+    val title: String,
+    val amountCents: Long,
+    val date: String,
+    val category: String = "SALARY",
+    val frequency: String = "ONE_TIME",
+    val paymentMethod: String = "",
+    val paymentMethodId: String? = null,
+    val note: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+@Serializable
+data class DebtDto(
+    val id: String,
+    val personName: String,
+    val direction: String = "OWED_TO_ME",
+    val amountCents: Long,
+    val settledCents: Long = 0,
+    val reason: String = "OTHER",
+    val customReason: String = "",
+    val date: String,
+    val dueDate: String? = null,
+    val note: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+@Serializable
+data class DebtSettlementDto(
+    val id: String,
+    val debtId: String,
+    val amountCents: Long,
+    val date: String,
+    val note: String = "",
+    val createdAt: Long = 0,
 )

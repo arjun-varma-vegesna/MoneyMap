@@ -111,7 +111,7 @@ class NanoScanner(private val context: android.content.Context) {
             if (answers.last() == NanoStatus.READY) break // the best there is: no need to ask about the others
         }
         val (result, at) = pickNano(answers)
-        if (result != NanoStatus.UNKNOWN) { chosen = at; checked = true }
+        if (result != NanoStatus.UNKNOWN) { chosen = at; checked = true; problem = null }
         android.util.Log.i(TAG, "Gemini Nano: $result (using the ${clients[chosen].first} model)")
         return result
     }
@@ -134,7 +134,6 @@ class NanoScanner(private val context: android.content.Context) {
                         else -> null
                     }
                     android.util.Log.i(TAG, "Gemini Nano ($name model): AICore says $code")
-                    problem = null
                     return s
                 }
                 android.util.Log.w(TAG, "Gemini Nano ($name model): AICore didn't answer in 15 s")
@@ -152,12 +151,15 @@ class NanoScanner(private val context: android.content.Context) {
     }
 
     /** Asks the phone to fetch Gemini Nano. Emits progress ("12 MB downloaded"), then "done", or "failed". */
-    fun download(): Flow<String> = model.download().map { s ->
-        when (s) {
-            is DownloadStatus.DownloadStarted -> "Starting…"
-            is DownloadStatus.DownloadProgress -> "${s.totalBytesDownloaded / 1_000_000} MB downloaded"
-            DownloadStatus.DownloadCompleted -> "done"
-            is DownloadStatus.DownloadFailed -> "failed" // AICore's own message is for developers, not shown
+    fun download(): Flow<String> = kotlinx.coroutines.flow.flow {
+        if (!checked) status()
+        model.download().collect { s ->
+            emit(when (s) {
+                is DownloadStatus.DownloadStarted -> "Starting…"
+                is DownloadStatus.DownloadProgress -> "${s.totalBytesDownloaded / 1_000_000} MB downloaded"
+                DownloadStatus.DownloadCompleted -> "done"
+                is DownloadStatus.DownloadFailed -> "failed" // AICore's own message is for developers, not shown
+            })
         }
     }
 
@@ -188,19 +190,22 @@ class NanoScanner(private val context: android.content.Context) {
      */
     suspend fun read(image: File, today: LocalDate, prompt: String? = null, maxTokens: Int = 256): String? {
         if (!checked) status() // which model this phone has (the full one, or only the fast one)
-        val bitmap = decode(image) ?: return null
+        val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decode(image) } ?: return null
         var finished = false
         val viaImage = try {
             // A stuck answer shouldn't leave the scan spinning forever: after 30 s, fall back to Standard.
             kotlinx.coroutines.withTimeoutOrNull(30_000L) {
-                model.generateContent(
+                val reply = model.generateContent(
                     generateContentRequest(ImagePart(bitmap), TextPart(prompt ?: SmartScanParser.prompt(today))) {
                         temperature = 0.1f
                         topK = 1
                         maxOutputTokens = maxTokens
                     }
                 ).candidates.firstOrNull()?.text
-            }.also { finished = it != null }
+                // Mark finished inside the timeout block so empty/null replies still recycle the bitmap.
+                finished = true
+                reply
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

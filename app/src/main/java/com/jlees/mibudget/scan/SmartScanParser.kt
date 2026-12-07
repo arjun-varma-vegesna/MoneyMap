@@ -81,7 +81,7 @@ Use null for anything you can't find.
                 "purchase" -> ScanKind.PURCHASE
                 else -> null
             },
-            merchant = obj.text("merchant")?.takeUnless { it.startsWith("<") || it == "..." },
+            merchant = obj.text("merchant")?.takeUnless { it.startsWith("<") || it == "..." }?.take(80),
             totalCents = money(obj["total"], allowZero = true),
             date = date("date")?.takeIf { !it.isAfter(today.plusDays(1)) },
             cycle = cycle,
@@ -97,9 +97,19 @@ Use null for anything you can't find.
      * The AI's reading wins where it gave an answer; the classic OCR result fills the gaps and
      * keeps its number boxes (tap-to-pick) and alternative amounts.
      */
+    private val paymentNetworkNames = setOf(
+        "visa", "mastercard", "master card", "amex", "american express", "discover",
+        "rupay", "maestro", "jcb", "unionpay", "debit card", "credit card", "apple pay", "google pay",
+    )
+
     fun merge(ocr: ScanResult, smart: SmartFields?, brands: BrandMatcher?): ScanResult {
         if (smart == null) return ocr
-        val brand = smart.merchant?.let { m -> brands?.match(m)?.takeIf { !it.payment } }
+        // Ignore a bank/card network returned by AI as the merchant so a real merchant found by OCR isn't overwritten.
+        val smartBrand = smart.merchant?.let { m -> brands?.match(m) }
+        val isPaymentName = smartBrand?.payment == true ||
+            (smart.merchant?.trim()?.lowercase() in paymentNetworkNames)
+        val smartMerchant = smart.merchant?.takeUnless { isPaymentName && ocr.merchant != null }
+        val brand = smartBrand?.takeIf { !it.payment }
         // The text reader only reports 0 when a Total line printed 0.00 on a discounted receipt, which is
         // strong evidence. Small AI models tend to answer the item's price there instead, so 0 wins.
         val total = if (ocr.amountCents == 0L) 0L else smart.totalCents
@@ -107,8 +117,8 @@ Use null for anything you can't find.
         val kind = smart.kind ?: ocr.kind
         return ocr.copy(
             kind = kind,
-            merchant = brand?.name ?: smart.merchant ?: ocr.merchant,
-            brand = brand ?: if (smart.merchant == null) ocr.brand else null,
+            merchant = brand?.name ?: smartMerchant ?: ocr.merchant,
+            brand = brand ?: if (smartMerchant == null) ocr.brand else null,
             amountCents = total ?: ocr.amountCents,
             amountCandidates = amounts,
             date = smart.date ?: ocr.date,

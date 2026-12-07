@@ -116,8 +116,10 @@ class BrandCatalog(context: Context) {
     /** Only brands that have a real logo — what the icon picker offers (no letter placeholders). */
     val withIcons: List<Brand> by lazy { matcher.brands.filter(::hasIcon).sortedBy { it.name.lowercase() } }
 
-    /** Best payment brand for a typed name ("chase sapphire" → Chase), payment brands only. */
-    fun matchPayment(name: String): Brand? = match(name)?.takeIf { it.payment }
+    private val paymentMatcher: BrandMatcher by lazy { BrandMatcher(matcher.brands.filter { it.payment }) }
+
+    /** Best payment brand for a typed name ("chase sapphire" → Chase, "Amazon Visa" → Visa), payment brands only. */
+    fun matchPayment(name: String): Brand? = paymentMatcher.match(name)
 
     /** Logos with their name and aliases normalized once, for the logo search. */
     private val searchIndex: List<Pair<Brand, List<String>>> by lazy {
@@ -126,8 +128,9 @@ class BrandCatalog(context: Context) {
 
     /** Logos whose name or an alias contains [query] (normalized like brand matching). */
     fun search(query: String): List<Brand> {
+        if (query.isBlank()) return withIcons
         val q = BrandMatcher.normalize(query)
-        if (q.isEmpty()) return withIcons
+        if (q.isEmpty()) return emptyList()
         return searchIndex.filter { (_, names) -> names.any { it.contains(q) } }.map { it.first }
     }
 
@@ -152,7 +155,7 @@ class BrandCatalog(context: Context) {
     fun icon(brand: Brand): BrandIcon? = icons.getOrPut(brand.id) {
         val entry = iconEntries[brand.id]
         val icon: BrandIcon? = when {
-            entry != null && entry.first.startsWith("p") -> BrandIcon.Glyph(vector(brand.id, entry.first.substring(1)))
+            entry != null && entry.first.startsWith("p") -> runCatching { BrandIcon.Glyph(vector(brand.id, entry.first.substring(1))) }.getOrNull()
             entry != null -> BrandIcon.Svg(entry.first.substring(1), entry.second == true)
             else -> null
         }
@@ -164,12 +167,15 @@ class BrandCatalog(context: Context) {
      * thicken them. Also drops fixed width/height so the logo scales to fill its circle.
      */
     private fun prepareSvg(svg: String): String {
-        var out = svg.replace(Regex("""(<svg[^>]*?)\s(width|height)="[^"]*"""")) { it.groupValues[1] }
-            .replace(Regex("""(<svg[^>]*?)\s(width|height)="[^"]*"""")) { it.groupValues[1] }
+        var out = svgDimRegex.replace(svg) { it.groupValues[1] }
+        out = svgDimRegex.replace(out) { it.groupValues[1] }
         val outline = out.contains("fill=\"none\"") && out.contains("stroke=")
         if (outline && !out.contains("stroke-width")) {
-            val open = out.indexOf('>') + 1
-            out = out.substring(0, open) + "<g stroke-width=\"2.6\">" + out.substring(open).replace("</svg>", "</g></svg>")
+            val openMatch = svgOpenTagRegex.find(out)
+            if (openMatch != null) {
+                val open = openMatch.range.last + 1
+                out = out.substring(0, open) + "<g stroke-width=\"2.6\">" + out.substring(open).replace("</svg>", "</g></svg>")
+            }
         }
         return out
     }
@@ -198,10 +204,20 @@ class BrandCatalog(context: Context) {
             doc.setDocumentHeight("100%")
             doc.documentPreserveAspectRatio = PreserveAspectRatio.LETTERBOX
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            doc.renderToCanvas(Canvas(bitmap), RenderOptions.create().viewPort(0f, 0f, size.toFloat(), size.toFloat()))
-            bitmap.asImageBitmap()
+            try {
+                doc.renderToCanvas(Canvas(bitmap), RenderOptions.create().viewPort(0f, 0f, size.toFloat(), size.toFloat()))
+                bitmap.asImageBitmap()
+            } catch (t: Throwable) {
+                bitmap.recycle()
+                throw t
+            }
         }.getOrNull() ?: return null
         bitmaps.put(key, bmp)
         return bmp
+    }
+
+    private companion object {
+        val svgDimRegex = Regex("""(<svg[^>]*?)\s(width|height)="[^"]*"""")
+        val svgOpenTagRegex = Regex("""<svg\b[^>]*>""", RegexOption.IGNORE_CASE)
     }
 }

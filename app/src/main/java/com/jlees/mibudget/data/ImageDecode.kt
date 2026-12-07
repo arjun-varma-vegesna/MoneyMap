@@ -25,7 +25,7 @@ object ImageDecode {
         val tmp = File(dir, "source-${System.nanoTime()}")
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("Couldn't open that picture")
-            input.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            input.use { i -> tmp.outputStream().use { copyCapped(i, it, MAX_RAW_COPY_BYTES, "That file is too large to use as a picture") } }
             return block(tmp)
         } finally {
             tmp.delete()
@@ -37,6 +37,7 @@ object ImageDecode {
      * orientation — rotations and mirror images (front cameras, some scanners) alike.
      */
     fun decodeUpright(file: File, maxDim: Int): Bitmap? = runCatching {
+        if (maxDim <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -53,6 +54,11 @@ object ImageDecode {
             postRotate(rotation)
         }
         // createBitmap can hand back the same bitmap; only recycle the original if it's a copy.
-        Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also { if (it !== raw) raw.recycle() }
+        try {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also { if (it !== raw) raw.recycle() }
+        } catch (t: Throwable) {
+            raw.recycle()
+            throw t
+        }
     }.getOrNull()
 }

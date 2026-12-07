@@ -27,9 +27,41 @@ object AiReply {
     fun arrayIn(reply: String): JsonArray? = slice(answer(reply), '[', ']') as? JsonArray
 
     private fun slice(s: String, open: Char, close: Char): JsonElement? {
-        val a = s.indexOf(open); val b = s.lastIndexOf(close)
-        if (a < 0 || b <= a) return null
-        return runCatching { json.parseToJsonElement(s.substring(a, b + 1)) }.getOrNull()
+        // Scan balanced brackets (respecting JSON strings/escapes) so trailing chatter like "[note]" doesn't break parsing.
+        var start = s.indexOf(open)
+        while (start >= 0) {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            var end = -1
+            for (i in start until s.length) {
+                val c = s[i]
+                when {
+                    inString -> {
+                        if (escaped) escaped = false
+                        else if (c == '\\') escaped = true
+                        else if (c == '"') inString = false
+                    }
+                    c == '"' -> inString = true
+                    c == open -> depth++
+                    c == close -> {
+                        depth--
+                        if (depth == 0) { end = i; break }
+                    }
+                }
+            }
+            if (end > start) {
+                runCatching { json.parseToJsonElement(s.substring(start, end + 1)) }.getOrNull()?.let { return it }
+            } else {
+                // Unclosed outer JSON structure (truncated model reply): stop rather than descending into nested objects.
+                val nextChar = s.drop(start + 1).firstOrNull { !it.isWhitespace() }
+                if ((open == '{' && nextChar == '"') || (open == '[' && (nextChar == '{' || nextChar == '"'))) {
+                    return null
+                }
+            }
+            start = s.indexOf(open, start + 1)
+        }
+        return null
     }
 }
 
@@ -37,10 +69,18 @@ object AiReply {
 fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.trim()
     ?.takeIf { it.isNotEmpty() && !it.equals("null", true) && !it.equals("unknown", true) }
 
-/** An amount in cents, signed, written as a number or as text ("$12.40", "1,250.00"); null when it isn't one. */
+/** Maximum plausible monetary amount an AI reply may emit ($1,000,000,000.00 in cents). */
+private const val MAX_AI_CENTS = 100_000_000_00L
+
+/** An amount in cents, signed, written as a number or as text ("$12.40", "1,250.00"); null when invalid or out of range. */
 fun JsonElement?.cents(): Long? {
     val p = this as? JsonPrimitive ?: return null
     if (p is JsonNull) return null
-    p.doubleOrNull?.let { return BigDecimal(it.toString()).movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong() }
-    return p.contentOrNull?.let { Money.parse(it.replace("−", "-")) }
+    val cents = if (!p.isString) {
+        val bd = p.content.trim().toBigDecimalOrNull() ?: return null
+        runCatching { bd.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact() }.getOrNull()
+    } else {
+        Money.parse(p.content.replace("−", "-"))
+    } ?: return null
+    return cents.takeIf { it != Long.MIN_VALUE && kotlin.math.abs(it) <= MAX_AI_CENTS }
 }

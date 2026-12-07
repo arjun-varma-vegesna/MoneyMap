@@ -9,6 +9,7 @@ import androidx.navigation.toRoute
 import com.jlees.mibudget.AppContainer
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
+import com.jlees.mibudget.data.db.displayName
 import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.SubscriptionEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -159,7 +160,9 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     fun setIcon(ref: String?, brand: Brand?) {
         _form.update { it.copy(brandKey = ref, name = if (brand != null && it.name.isBlank()) brand.name else it.name) }
         if (brand != null && !_form.value.categoryTouched) viewModelScope.launch {
-            c.repository.categoryForBrand(brand)?.let { id -> _form.update { it.copy(categoryId = id, suggestedCategoryId = id) } }
+            c.repository.categoryForBrand(brand)?.let { id ->
+                _form.update { if (!it.categoryTouched) it.copy(categoryId = id, suggestedCategoryId = id) else it.copy(suggestedCategoryId = id) }
+            }
         }
     }
     fun setStatus(s: SubscriptionStatus) {
@@ -207,8 +210,14 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     val defaultReminderDays: StateFlow<Int> = c.settings.settings.map { it.reminderDaysBefore }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1)
     fun attachReceipt(uri: Uri) = viewModelScope.launch {
-        runCatching { photos.attach(uri, current = _form.value.receiptFile) }
-            .onSuccess { name -> _form.update { it.copy(receiptFile = name) } }
+        try {
+            val name = photos.attach(uri, current = _form.value.receiptFile)
+            _form.update { it.copy(receiptFile = name) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            com.jlees.mibudget.ui.common.Notices.show("Couldn't attach that photo")
+        }
     }
     fun removeReceipt() {
         photos.drop(_form.value.receiptFile)
@@ -234,19 +243,23 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     private val _syncPrompt = MutableStateFlow<SyncPrompt?>(null)
     val syncPrompt: StateFlow<SyncPrompt?> = _syncPrompt.asStateFlow()
 
-    /** How many past payments would be logged for the current form (for the hint under the start date). */
-    suspend fun pastPaymentCount(): Int {
+    /** How many past payments (and their exact total across price periods) would be logged for the current form. */
+    suspend fun pastPaymentSummary(): Pair<Int, Long> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val f = _form.value
-        if (!f.autoLog) return 0
+        if (!f.autoLog) return@withContext 0 to 0L
         val e = f.toEntity(paymentMethods.value)
-        return Renewals.paidDates(e, f.periods.map { it.copy(subscriptionId = e.id) }, LocalDate.now()).size
+        val dates = Renewals.paidDates(e, f.periods.map { it.copy(subscriptionId = e.id) }, LocalDate.now())
+        dates.size to dates.values.sum()
     }
+
+    /** How many past payments would be logged for the current form (for the hint under the start date). */
+    suspend fun pastPaymentCount(): Int = pastPaymentSummary().first
 
     /** The item this editor was opened for doesn't exist (any more). */
     val notFound = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private suspend fun loadExisting(id: String) {
-        val found = c.repository.subscription(id)
+        val found = c.repository.activeSubscription(id)
         notFound.value = found == null
         found?.let { s ->
             original = s
@@ -290,7 +303,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         val f = _form.value
         if (!f.canSave) return@launch
         // Deleted somewhere else while this was open: saving would bring it back.
-        route.id?.let { id -> if (c.repository.subscription(id) == null) { notFound.value = true; return@launch } }
+        route.id?.let { id -> if (c.repository.activeSubscription(id) == null) { notFound.value = true; return@launch } }
         val entity = f.toEntity(paymentMethods.value)
         val periods = f.periods.map { it.copy(subscriptionId = entity.id) }
         val logEnabled = true
@@ -305,16 +318,19 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     }
 
     /** User answered the "update past payments?" prompt. */
-    fun answerSync(applyToPast: Boolean) = viewModelScope.launch(c.failures) {
-        val p = _syncPrompt.value ?: return@launch
+    fun answerSync(applyToPast: Boolean) {
+        if (saveJob?.isActive == true) return
+        val p = _syncPrompt.value ?: return
         _syncPrompt.value = null
-        if (applyToPast) {
-            persist(p.entity, p.periods, syncHistory = true)
-        } else {
-            // "Only Future": if the price or schedule changed, keep the old terms as a history period
-            // up to the next unbilled date, and start the new terms from there. Past payments untouched.
-            val (entity, periods) = SubscriptionEditRules.splitForFuture(original, p.entity, p.periods, _form.value.nextDueOverridden, LocalDate.now())
-            persist(entity, periods, syncHistory = false)
+        saveJob = viewModelScope.launch(c.failures) {
+            if (applyToPast) {
+                persist(p.entity, p.periods, syncHistory = true)
+            } else {
+                // "Only Future": if the price or schedule changed, keep the old terms as a history period
+                // up to the next unbilled date, and start the new terms from there. Past payments untouched.
+                val (entity, periods) = SubscriptionEditRules.splitForFuture(original, p.entity, p.periods, _form.value.nextDueOverridden, LocalDate.now())
+                persist(entity, periods, syncHistory = false)
+            }
         }
     }
 
@@ -343,33 +359,44 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         _saved.trySend(Unit)
     }
 
+    private var logJob: Job? = null
+
     /** Manually record a payment today (e.g. auto-log is off, or a one-off extra charge). */
-    fun logPaymentNow() = viewModelScope.launch(c.failures) {
-        val f = _form.value
-        val id = f.id ?: return@launch
-        val logged = (
-            PurchaseEntity(
-                merchant = f.name, amountCents = f.amountCents ?: return@launch, date = LocalDate.now(),
-                categoryId = f.categoryId, brandKey = f.brandKey, paymentMethod = f.paymentMethod, paymentMethodId = f.paymentMethodId,
-                // MANUAL (not SUBSCRIPTION) so later schedule/price syncs never touch it.
-                source = PurchaseSource.MANUAL, subscriptionId = id, note = "Logged manually",
+    fun logPaymentNow() {
+        if (logJob?.isActive == true) return
+        logJob = viewModelScope.launch(c.failures) {
+            val f = _form.value
+            val id = f.id ?: return@launch
+            val methodName = f.paymentMethodId?.let { pid ->
+                paymentMethods.value.firstOrNull { it.id == pid }?.displayName
+            } ?: f.paymentMethod.trim()
+            val logged = (
+                PurchaseEntity(
+                    merchant = f.name, amountCents = f.amountCents ?: return@launch, date = LocalDate.now(),
+                    categoryId = f.categoryId, brandKey = f.brandKey, paymentMethod = methodName, paymentMethodId = f.paymentMethodId,
+                    // MANUAL (not SUBSCRIPTION) so later schedule/price syncs never touch it.
+                    source = PurchaseSource.MANUAL, subscriptionId = id, note = "Logged manually",
+                )
             )
-        )
-        c.repository.savePurchase(logged)
-        com.jlees.mibudget.ui.common.Notices.undo("Logged a payment") { c.appScope.launch { c.repository.removePurchase(logged.id) } }
+            c.repository.savePurchase(logged)
+            com.jlees.mibudget.ui.common.Notices.undo("Logged a payment") { c.appScope.launch { c.repository.removePurchase(logged.id) } }
+        }
     }
 
-    fun delete(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
-        val id = _form.value.id ?: return@launch
-        // Deleted at once, with Undo (it waits in Recently Deleted too). Payments already logged stay.
-        val s = c.repository.subscription(id) ?: return@launch
-        c.repository.deleteSubscription(s)
-        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${s.name}") {
-            c.appScope.launch { c.repository.restoreFromTrash(emptyList(), listOf(s.id)) }
+    fun delete(onDone: () -> Unit) {
+        if (saveJob?.isActive == true) return
+        saveJob = viewModelScope.launch(c.failures) {
+            val id = _form.value.id ?: return@launch
+            // Deleted at once, with Undo (it waits in Recently Deleted too). Payments already logged stay.
+            val s = c.repository.activeSubscription(id) ?: run { notFound.value = true; return@launch }
+            c.repository.deleteSubscription(s)
+            com.jlees.mibudget.ui.common.Notices.undo("Deleted ${s.name}") {
+                c.appScope.launch { c.repository.restoreFromTrash(emptyList(), listOf(s.id)) }
+            }
+            finished = true
+            photos.deleted()
+            onDone()
         }
-        finished = true
-        photos.deleted()
-        onDone()
     }
 
     // Last in the class on purpose: the load below can finish before its first suspension (a quick database read),

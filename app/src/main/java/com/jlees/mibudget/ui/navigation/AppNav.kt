@@ -53,6 +53,8 @@ import com.jlees.mibudget.ui.common.Motion
 import com.jlees.mibudget.ui.common.NoticeHost
 import com.jlees.mibudget.ui.common.MiPill
 import com.jlees.mibudget.ui.components.rememberImageSource
+import com.jlees.mibudget.ui.debts.DebtsScreen
+import com.jlees.mibudget.ui.income.IncomeScreen
 import com.jlees.mibudget.ui.onboarding.Walkthrough
 import com.jlees.mibudget.ui.purchases.PurchaseEditScreen
 import com.jlees.mibudget.ui.purchases.PurchasesScreen
@@ -71,13 +73,15 @@ import com.jlees.mibudget.sms.toScanDraft
 
 /** Places the start screen's shortcuts lead to: the Library's pages (in the order of its chips), and the Calendar. */
 enum class LibraryPage(val label: String, val icon: ImageVector) {
+    INCOME("Income", Sym.AccountBalanceWallet),
+    DEBTS("Borrows", Sym.Groups),
     SUBSCRIPTIONS("Subscriptions", Sym.Autorenew),
     BUDGETS("Budgets", Sym.Savings),
     TOOLS("Tools", Sym.Handyman),
     /** Not a Library page: the main bar's Calendar (a swipe up). */
     CALENDAR("Calendar", Sym.CalendarMonth);
 
-    companion object { val chips = listOf(SUBSCRIPTIONS, BUDGETS, TOOLS) }
+    companion object { val chips = listOf(INCOME, DEBTS, SUBSCRIPTIONS, BUDGETS, TOOLS) }
 }
 
 /**
@@ -152,9 +156,15 @@ fun AppNav(
 ) {
     val container = (LocalContext.current.applicationContext as MiApp).container
 
+    /** True when the current screen is settled (a fast double tap shouldn't open it twice). */
+    fun canGo(): Boolean =
+        nav.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false
+
     /** Opens a screen only if the current one is settled (a fast double tap would open it twice). */
-    fun go(route: Any) {
-        if (nav.currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false) nav.navigate(route)
+    fun go(route: Any): Boolean {
+        if (!canGo()) return false
+        nav.navigate(route)
+        return true
     }
     // the main bar's pages, kept above the start screen so one stays open while something is opened from it
     val sheetScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -171,11 +181,11 @@ fun AppNav(
         onDispose { nav.removeOnDestinationChangedListener(listener) }
     }
     /** Opens [route] with its split Pill growing out of the main bar's Pill. */
-    fun fromBar(route: Any) { actionPills.openFrom(sheets.barPill, com.jlees.mibudget.ui.common.PillOrigin.BAR); go(route) }
+    fun fromBar(route: Any) { if (!canGo()) return; actionPills.openFrom(sheets.barPill, com.jlees.mibudget.ui.common.PillOrigin.BAR); nav.navigate(route) }
     /** Opens [route] with its split Pill growing out of the open sheet's search Pill. */
-    fun fromSheet(route: Any) { actionPills.openFrom(sheets.sheetPill, com.jlees.mibudget.ui.common.PillOrigin.SHEET, sheets.sheetPillText); go(route) }
+    fun fromSheet(route: Any) { if (!canGo()) return; actionPills.openFrom(sheets.sheetPill, com.jlees.mibudget.ui.common.PillOrigin.SHEET, sheets.sheetPillText); nav.navigate(route) }
     /** Opens [route] from somewhere without a Pill to grow from (its Pill is simply there). */
-    fun plain(route: Any) { actionPills.openFrom(null, com.jlees.mibudget.ui.common.PillOrigin.NONE); go(route) }
+    fun plain(route: Any) { if (!canGo()) return; actionPills.openFrom(null, com.jlees.mibudget.ui.common.PillOrigin.NONE); nav.navigate(route) }
     fun openLibrary(p: LibraryPage) {
         if (p == LibraryPage.CALENDAR) sheets.open(com.jlees.mibudget.ui.common.BarPage.UP)
         else { sheets.libraryPage = LibraryPage.chips.indexOf(p).coerceAtLeast(0); sheets.open(com.jlees.mibudget.ui.common.BarPage.LEFT) }
@@ -216,7 +226,9 @@ fun AppNav(
     LaunchedEffect(addPurchase) {
         if (addPurchase) {
             nav.popBackStack(nav.graph.startDestinationId, inclusive = false)
-            plain(PurchaseEditRoute()); onAddPurchaseConsumed()
+            actionPills.openFrom(null, com.jlees.mibudget.ui.common.PillOrigin.NONE)
+            nav.navigate(PurchaseEditRoute())
+            onAddPurchaseConsumed()
         }
     }
 
@@ -299,7 +311,7 @@ fun AppNav(
                         onScan = { scanTarget = "purchase"; pickForScan() },
                         onOpenSubscription = { id -> if (scoped) plain(SubscriptionEditRoute(id = id)) else fromBar(SubscriptionEditRoute(id = id)) },
                         onResume = resumeFor(ScanKind.PURCHASE),
-                        onMessages = if (scoped) null else ({ fromBar(PaymentTextsRoute) }),
+                        onMessages = if (scoped) null else ({ go(PaymentTextsRoute) }),
                         onStatement = if (scoped) null else ({ pickStatement.launch(arrayOf("*/*")) }),
                         sheets = if (scoped) null else sheets,
                         onLibrary = ::openLibrary,
@@ -327,11 +339,14 @@ fun AppNav(
                         when (page) {
                             com.jlees.mibudget.ui.common.BarPage.LEFT -> LibrarySheet(sheets) { p ->
                                 when (p) {
+                                    LibraryPage.INCOME -> IncomeScreen()
+                                    LibraryPage.DEBTS -> DebtsScreen()
                                     LibraryPage.SUBSCRIPTIONS -> com.jlees.mibudget.ui.common.PanIn(com.jlees.mibudget.data.PanArea.SUBSCRIPTIONS) { SubscriptionsScreen(
                                         onAdd = { fromSheet(SubscriptionEditRoute()) },
                                         onOpen = { id -> fromSheet(SubscriptionEditRoute(id = id)) },
                                         onScan = { scanTarget = "subscription"; pickForScan() },
                                         onResume = resumeFor(ScanKind.SUBSCRIPTION),
+                                        onTrackCandidate = { fromSheet(SubscriptionEditRoute(fromScan = true)) },
                                     ) }
                                     LibraryPage.BUDGETS -> com.jlees.mibudget.ui.common.PanIn(com.jlees.mibudget.data.PanArea.BUDGETS) { CategoriesScreen(
                                         onBack = null,
@@ -403,10 +418,9 @@ fun AppNav(
         // The gesture walkthrough: once for every new user, and again from Settings › About.
         val s = settings
         if (replayWalkthrough || (s != null && !s.walkthroughDone)) {
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
             Walkthrough(onDone = {
                 replayWalkthrough = false
-                scope.launch { container.settings.update { it.copy(walkthroughDone = true) } }
+                container.appScope.launch { container.settings.update { it.copy(walkthroughDone = true) } }
             })
         }
     }

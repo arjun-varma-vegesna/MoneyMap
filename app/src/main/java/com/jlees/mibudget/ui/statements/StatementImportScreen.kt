@@ -88,23 +88,32 @@ class StatementImportViewModel(private val c: AppContainer, handle: SavedStateHa
     /** "Reading page 3 of 12", while a PDF is read (Gemini Nano can take seconds a page). */
     val progress = MutableStateFlow<String?>(null)
     private var password: String? = null
+    private var readJob: kotlinx.coroutines.Job? = null
 
     init { read(); viewModelScope.launch { nanoReady.value = c.nanoScanner.readyAsScanner(c.settings) } }
 
     fun read(useAi: Boolean? = null) {
+        readJob?.cancel()
         state.value = ImportState.Reading
-        viewModelScope.launch {
-            val r = c.statements.read(uri, name, password, useAi ?: c.nanoScanner.readyAsScanner(c.settings)) { page, of -> if (of > 1) progress.value = "Reading page $page of $of" }
-            progress.value = null
-            state.value = when (r) {
-                is StatementRead.Problem -> ImportState.Problem(r.message)
-                is StatementRead.NeedsPassword -> ImportState.Password(r.wrong)
-                is StatementRead.Rows -> review(r.rows, r.printedDebits, r.pages, r.byAi)
-                is StatementRead.Table -> when {
-                    r.layout == null -> ImportState.Problem("Couldn't find the date and amount columns in that file.")
-                    r.remembered -> review(StatementTables.rows(r.table, r.layout), null, pages = false, byAi = false)
-                    else -> ImportState.Columns(r.table.take(r.layout.header + 1 + 5), r.layout)
+        readJob = viewModelScope.launch {
+            try {
+                val r = c.statements.read(uri, name, password, useAi ?: c.nanoScanner.readyAsScanner(c.settings)) { page, of -> if (of > 1) progress.value = "Reading page $page of $of" }
+                progress.value = null
+                state.value = when (r) {
+                    is StatementRead.Problem -> ImportState.Problem(r.message)
+                    is StatementRead.NeedsPassword -> ImportState.Password(r.wrong)
+                    is StatementRead.Rows -> review(r.rows, r.printedDebits, r.pages, r.byAi)
+                    is StatementRead.Table -> when {
+                        r.layout == null -> ImportState.Problem("Couldn't find the date and amount columns in that file.")
+                        r.remembered -> review(StatementTables.rows(r.table, r.layout), null, pages = false, byAi = false)
+                        else -> ImportState.Columns(r.table.take(r.layout.header.coerceAtLeast(0) + 1 + 5), r.layout)
+                    }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                progress.value = null
+                state.value = ImportState.Problem("Couldn't read that statement.")
             }
         }
     }
@@ -113,13 +122,20 @@ class StatementImportViewModel(private val c: AppContainer, handle: SavedStateHa
 
     /** The columns as checked: remembered for this bank, then the whole file's rows. */
     fun useColumns(preview: List<List<String>>, layout: CsvLayout) {
+        readJob?.cancel()
         state.value = ImportState.Reading
-        viewModelScope.launch {
-            c.statements.remember(preview, layout)
-            state.value = when (val r = c.statements.read(uri, name, password, useAi = false)) {
-                is StatementRead.Table -> review(StatementTables.rows(r.table, layout), null, pages = false, byAi = false)
-                is StatementRead.Problem -> ImportState.Problem(r.message)
-                else -> ImportState.Problem("Couldn't read that file again.")
+        readJob = viewModelScope.launch {
+            try {
+                c.statements.remember(preview, layout)
+                state.value = when (val r = c.statements.read(uri, name, password, useAi = false)) {
+                    is StatementRead.Table -> review(StatementTables.rows(r.table, layout), null, pages = false, byAi = false)
+                    is StatementRead.Problem -> ImportState.Problem(r.message)
+                    else -> ImportState.Problem("Couldn't read that file again.")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                state.value = ImportState.Problem("Couldn't read that file again.")
             }
         }
     }
@@ -144,21 +160,47 @@ class StatementImportViewModel(private val c: AppContainer, handle: SavedStateHa
         state.value = ImportState.Adding
         val picked = s.items.filter { it.checked }
         onDone()
-        c.appScope.launch {
+        c.appScope.launch(c.failures) {
             val added = ArrayList<PurchaseEntity>()
             val refunds = StatementReview.refunds(picked)
-            refunds.forEach { (p, refunded) -> c.repository.refundPurchase(p, refunded) }
-            for (item in picked.filter { it.refundOf == null }) {
-                val brand = runCatching { c.brands.match(item.merchant) }.getOrNull()
-                val p = PurchaseEntity(
+            val toAdd = picked.filter { it.refundOf == null }.map { item ->
+                val brand = try { c.brands.match(item.merchant) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+                PurchaseEntity(
                     merchant = item.merchant, amountCents = item.row.amountCents, date = item.row.date,
                     categoryId = brand?.let { c.repository.categoryForBrand(it) }, source = PurchaseSource.STATEMENT,
                 )
-                c.repository.savePurchase(p); added += p
+            }
+            val appliedRefunds = LinkedHashMap<String, Pair<Long, java.time.LocalDate?>>()
+            c.repository.runInTransaction {
+                refunds.forEach { (p, refunded) ->
+                    val latest = c.repository.activePurchase(p.id) ?: return@forEach
+                    appliedRefunds[latest.id] = latest.refundedCents to latest.refundedOn
+                    c.repository.refundPurchase(latest, refunded)
+                }
+                toAdd.forEach { p ->
+                    c.repository.savePurchase(p)
+                    added += p
+                }
             }
             val n = added.size
-            com.jlees.mibudget.ui.common.Notices.undo(if (n > 0) "Added ${com.jlees.mibudget.domain.plural(n, "purchase")}" else "Applied ${com.jlees.mibudget.domain.plural(refunds.size, "refund")}") {
-                c.appScope.launch { added.forEach { c.repository.removePurchase(it.id) }; refunds.keys.forEach { c.repository.savePurchase(it) } }
+            val rCount = appliedRefunds.size
+            val msg = when {
+                n > 0 && rCount > 0 -> "Added ${com.jlees.mibudget.domain.plural(n, "purchase")} and ${com.jlees.mibudget.domain.plural(rCount, "refund")}"
+                n > 0 -> "Added ${com.jlees.mibudget.domain.plural(n, "purchase")}"
+                else -> "Applied ${com.jlees.mibudget.domain.plural(rCount, "refund")}"
+            }
+            com.jlees.mibudget.ui.common.Notices.undo(msg) {
+                c.appScope.launch(c.failures) {
+                    c.repository.runInTransaction {
+                        added.forEach { c.repository.removePurchase(it.id) }
+                        appliedRefunds.forEach { (id, prev) ->
+                            val latest = c.repository.activePurchase(id) ?: return@forEach
+                            val restored = if (prev.first == 0L) latest.copy(refundedCents = 0L, refundedOn = null)
+                                else com.jlees.mibudget.domain.Refunds.apply(latest, prev.first, prev.second ?: java.time.LocalDate.now())
+                            c.repository.savePurchase(restored)
+                        }
+                    }
+                }
             }
         }
     }
@@ -289,8 +331,8 @@ private fun PasswordStep(wrong: Boolean, modifier: Modifier, onUnlock: (String) 
 @Composable
 private fun ColumnsStep(table: List<List<String>>, guess: CsvLayout, modifier: Modifier, onUse: (CsvLayout) -> Unit) {
     var layout by remember { mutableStateOf(guess) }
-    val heads = table.getOrNull(layout.header)?.takeIf { layout.header >= 0 } ?: List(table.maxOf { it.size }) { "Column ${it + 1}" }
-    val sample = table.drop(layout.header + 1).take(4)
+    val heads = table.getOrNull(layout.header)?.takeIf { layout.header >= 0 } ?: List(table.maxOfOrNull { it.size } ?: 0) { "Column ${it + 1}" }
+    val sample = table.drop((layout.header + 1).coerceAtLeast(0)).take(4)
     fun label(i: Int?) = i?.let { heads.getOrNull(it)?.ifBlank { null } ?: "Column ${it + 1}" } ?: "None"
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Check which column is which. mi. Budget remembers it for this bank's next file.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }

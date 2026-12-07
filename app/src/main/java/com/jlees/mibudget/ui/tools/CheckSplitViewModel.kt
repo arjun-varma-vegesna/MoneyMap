@@ -64,31 +64,58 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
 
     /** The receipt photo (a private copy, so rescans and "pick up where you left off" work). */
     val image = MutableStateFlow<File?>(null)
+    private var scanJob: kotlinx.coroutines.Job? = null
 
     /** A new photo: keep a copy, then read it with the scanner chosen in Settings. */
-    fun scan(uri: Uri) = viewModelScope.launch {
-        scanning.value = true
-        val copy = runCatching { store.keepImage(uri) }.getOrNull()
-        if (copy != null) image.value = copy
-        read(if (copy != null) Uri.fromFile(copy) else uri, engine = null)
+    fun scan(uri: Uri) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            scanning.value = true
+            try {
+                val copy = try {
+                    store.keepImage(uri)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+                if (copy != null) image.value = copy
+                read(if (copy != null) Uri.fromFile(copy) else uri, engine = null)
+            } finally {
+                scanning.value = false
+            }
+        }
     }
 
     /** Rescan (Standard: Google's text reader) or Advanced Rescan (Gemini Nano, on phones that have it): the same photo again. */
-    fun rescanWith(engine: ScanEngine) = viewModelScope.launch {
-        val file = image.value?.takeIf { it.isFile } ?: run {
-            messages.tryEmit("That photo is gone. Scan it again")
-            return@launch
+    fun rescanWith(engine: ScanEngine) {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            val file = image.value?.takeIf { it.isFile } ?: run {
+                messages.tryEmit("That photo is gone. Scan it again")
+                return@launch
+            }
+            scanning.value = true
+            try {
+                read(Uri.fromFile(file), engine)
+            } finally {
+                scanning.value = false
+            }
         }
-        scanning.value = true
-        read(Uri.fromFile(file), engine)
     }
 
     private suspend fun read(uri: Uri, engine: ScanEngine?) {
         scanning.value = true
-        runCatching { c.itemScanner.scan(uri, engine) }
-            .onSuccess { outcome -> apply(outcome) }
-            .onFailure { messages.tryEmit("Couldn't read that picture") }
-        scanning.value = false
+        try {
+            val outcome = c.itemScanner.scan(uri, engine)
+            apply(outcome)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            messages.tryEmit("Couldn't read that picture")
+        } finally {
+            scanning.value = false
+        }
     }
 
     /** What the last scan read (for "View text"). */
@@ -176,14 +203,16 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
 
     fun startFresh() {
         resumeOffer.value = null
-        store.clear()
-        saving = true
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.clear() }
+            saving = true
+        }
     }
 
     override fun onCleared() {
         // Last save on the way out (the debounced one may not have run yet), off the main thread: the save flushes to disk
         val last = if (saving) SavedSplit.of(_check.value, _inputs.value, image.value, scanSummary.value, scanText.value) else null
-        c.appScope.launch {
+        c.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             last?.let(store::saveNow)
             store.cleanupPhotos()
         }
@@ -191,7 +220,7 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
 
     // ---------------------------------------------------------------- people
 
-    fun addPerson() = _check.update { it.copy(people = it.people + SplitPerson(id(), "")) }
+    fun addPerson() = _check.update { if (it.people.size >= 50) it else it.copy(people = it.people + SplitPerson(id(), "")) }
 
     fun removePerson(personId: String) = _check.update { ch ->
         if (ch.people.size <= 1) ch
@@ -225,15 +254,34 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Custom split: give whatever's left to everyone who hasn't been given an amount yet. */
     fun splitRemainingEvenly() = _check.update { ch ->
-        val empty = ch.people.filter { CheckSplitter.parseNumber(it.custom) == null }
-        if (empty.isEmpty()) return@update ch
-        val res = CheckSplitter.split(ch)
-        val remaining = res.unassignedCents.coerceAtLeast(0)
-        val each = if (ch.customKind == CustomKind.PERCENT) {
-            val used = ch.people.sumOf { (CheckSplitter.parseNumber(it.custom)?.toDouble() ?: 0.0) }
-            String.format(java.util.Locale.US, "%.2f", ((100.0 - used) / empty.size).coerceAtLeast(0.0))
-        } else Money.toInput((remaining + empty.size - 1) / empty.size)
-        ch.copy(people = ch.people.map { p -> if (p in empty) p.copy(custom = each) else p })
+        val emptyIds = ch.people.filter { CheckSplitter.parseNumber(it.custom) == null }.map { it.id }
+        if (emptyIds.isEmpty()) return@update ch
+        val n = emptyIds.size
+        val assignedById: Map<String, String> = if (ch.customKind == CustomKind.PERCENT) {
+            val usedBp = ch.people.sumOf { p ->
+                val v = CheckSplitter.parseNumber(p.custom)?.toDouble() ?: 0.0
+                if (v.isFinite() && v > 0.0) kotlin.math.round(v * 100.0).toLong() else 0L
+            }
+            val remBp = (10_000L - usedBp).coerceAtLeast(0L)
+            val baseBp = remBp / n
+            val extra = (remBp % n).toInt()
+            emptyIds.mapIndexed { idx, pid ->
+                val bp = baseBp + if (idx < extra) 1L else 0L
+                pid to String.format(java.util.Locale.US, "%.2f", bp / 100.0)
+            }.toMap()
+        } else {
+            val res = CheckSplitter.split(ch)
+            val remaining = res.unassignedCents.coerceAtLeast(0L)
+            val step = if (Money.wholeAmounts) 100L else 1L
+            val units = (remaining + step - 1L) / step
+            val baseUnits = units / n
+            val extra = (units % n).toInt()
+            emptyIds.mapIndexed { idx, pid ->
+                val cents = (baseUnits + if (idx < extra) 1L else 0L) * step
+                pid to Money.toInput(cents)
+            }.toMap()
+        }
+        ch.copy(people = ch.people.map { p -> assignedById[p.id]?.let { p.copy(custom = it) } ?: p })
     }
 
     // ---------------------------------------------------------------- items
@@ -279,7 +327,10 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
         _check.update { it.copy(feesCents = Money.parse(text) ?: 0) }
     }
 
-    fun setTipPercent(percent: Double) = _check.update { it.copy(tip = TipSpec(percent = percent)) }
+    fun setTipPercent(percent: Double) {
+        _inputs.update { it.copy(tipAmount = "") }
+        _check.update { it.copy(tip = TipSpec(percent = percent)) }
+    }
 
     fun setTipAmount(text: String) {
         _inputs.update { it.copy(tipAmount = text) }
@@ -292,13 +343,19 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Start over with two people and an empty bill. */
     fun reset() {
+        scanJob?.cancel()
+        scanJob = null
+        scanning.value = false
         _inputs.value = BillInputs()
         _check.value = Check(people = listOf(SplitPerson(id(), ""), SplitPerson(id(), "")))
         scanSummary.value = null
         scanText.value = emptyList()
-        image.value?.delete()
+        val oldImage = image.value
         image.value = null
-        store.clear()
+        c.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            oldImage?.delete()
+            store.clear()
+        }
     }
 
     /** Plain-text summary for sharing to a group chat. */
@@ -307,8 +364,8 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
         val r = result.value
         return buildString {
             appendLine("Bill: ${Money.format(ch.totalCents)} (tip ${Money.format(ch.tipCents)})")
-            r.shares.forEach { s ->
-                append("• ${displayName(r.shares.indexOf(s), s.person)}: ${Money.format(s.totalCents)}")
+            r.shares.forEachIndexed { idx, s ->
+                append("• ${displayName(idx, s.person)}: ${Money.format(s.totalCents)}")
                 if (ch.mode == SplitMode.ITEMS && s.lines.isNotEmpty()) {
                     append(" — ")
                     append(s.lines.joinToString(", ") { (item, part) ->

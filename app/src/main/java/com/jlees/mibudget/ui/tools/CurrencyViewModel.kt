@@ -45,17 +45,32 @@ class CurrencyViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Uses only what's on the phone: the update pack if installed, else the built-in rates. */
     private fun load() = viewModelScope.launch {
-        val r = c.fx.current()
-        val hasPack = r.source == com.jlees.mibudget.data.FxRepository.Source.PACK
-        _state.update { it.copy(table = r.table, fetchedAt = r.fetchedAt, hasPack = hasPack) }
+        try {
+            val r = c.fx.current()
+            val hasPack = r.source == com.jlees.mibudget.data.FxRepository.Source.PACK
+            _state.update { it.copy(table = r.table, fetchedAt = r.fetchedAt, hasPack = hasPack) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _state.update { it.copy(error = e.readable("Couldn't load rates")) }
+        }
     }
 
     /** Update now (only offered when the update pack is installed). */
-    fun refresh() = viewModelScope.launch {
-        _state.update { it.copy(loading = true, error = null) }
-        runCatching { c.fx.downloadPack() }
-            .onSuccess { r -> _state.update { it.copy(table = r.table, fetchedAt = r.fetchedAt, hasPack = true, loading = false) } }
-            .onFailure { e -> _state.update { it.copy(loading = false, error = e.readable("Couldn't update rates")) } }
+    fun refresh() {
+        if (_state.value.loading) return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            try {
+                val r = c.fx.downloadPack()
+                _state.update { it.copy(table = r.table, fetchedAt = r.fetchedAt, hasPack = true, loading = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw e
+            } catch (e: Throwable) {
+                _state.update { it.copy(loading = false, error = e.readable("Couldn't update rates")) }
+            }
+        }
     }
 
     fun setAmount(text: String) {

@@ -30,7 +30,13 @@ class MonthWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { update(context) } finally { pending.finish() }
+            try {
+                update(context)
+            } catch (_: Exception) {
+                // Widget refresh failure must never crash the app process.
+            } finally {
+                pending.finish()
+            }
         }
     }
 
@@ -50,25 +56,26 @@ class MonthWidget : AppWidgetProvider() {
             val inMonth = purchases.filter { it.date in month }
             val spent = inMonth.sumOf { it.spentCents }
             // the overall monthly budget, as on the start screen: top-level budgets only (a child's is part of its parent's)
-            val top = Budgets.statuses(tree, purchases, today, settings.firstDayOfWeek)
-                .filter { s -> tree.path(s.category.id).dropLast(1).none { it.budgetCents != null } }
-            val budget = top.sumOf { Math.round(it.budgetCents * it.category.budgetPeriod.perMonth) }
-            val ids2 = top.flatMap { tree.subtreeIds(it.category.id) }.toSet()
+            val top = tree.all.filter { c -> c.budgetCents != null && tree.path(c.id).dropLast(1).none { it.budgetCents != null } }
+            val budget = top.sumOf { Math.round((it.budgetCents ?: 0L) * it.budgetPeriod.perMonth) }
+            val ids2 = top.flatMap { tree.subtreeIds(it.id) }.toSet()
             val budgeted = purchases.filter { it.date in month && it.categoryId in ids2 }.sumOf { it.spentCents }
             val next = Renewals.byDate(db.subscriptionDao().getAll(), DateRange(today, today.plusDays(31)), today)
                 .entries.minByOrNull { it.key }?.let { (d, subs) -> d to subs.first() }
+            val masked = settings.hideAmounts
+            fun amt(cents: Long) = Money.display(cents, masked)
 
             val views = RemoteViews(context.packageName, R.layout.widget_month).apply {
-                setTextViewText(R.id.widget_spent, Money.format(spent))
+                setTextViewText(R.id.widget_spent, amt(spent))
                 setTextViewText(R.id.widget_budget, when {
                     inMonth.isEmpty() -> "No Purchases Yet"
                     budget <= 0 -> "Spent this month"
-                    budgeted <= budget -> "${Money.format(budget - budgeted)} left of ${Money.format(budget)}"
-                    else -> "${Money.format(budgeted - budget)} over your budgets"
+                    budgeted <= budget -> "${amt(budget - budgeted)} left of ${amt(budget)}"
+                    else -> "${amt(budgeted - budget)} over your budgets"
                 })
                 setTextViewText(R.id.widget_next, next?.let { (d, s) ->
-                    "Next: ${s.name} · ${if (d == today) "Today" else d.format(DateTimeFormatter.ofPattern("MMM d"))} · ${Money.format(s.amountCents)}"
-                } ?: "No renewals this month")
+                    "Next: ${s.name} · ${if (d == today) "Today" else d.format(DateTimeFormatter.ofPattern("MMM d"))} · ${amt(s.amountCents)}"
+                } ?: "No upcoming renewals")
                 // anywhere opens the start screen; the heading opens the Library
                 setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(
                     context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

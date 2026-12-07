@@ -46,7 +46,8 @@ class ItemScanner(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Fall through to the text reader.
+                // Fall through to the text reader, telling the user why.
+                note = "Read with Standard: ${engine.title} didn't answer"
             } finally {
                 image.delete()
             }

@@ -49,13 +49,14 @@ import com.jlees.mibudget.ui.components.UncategorizedBadge
 @Composable
 internal fun FolderHeader(state: CategoriesUiState, onEditBudget: () -> Unit, onViewAll: () -> Unit) {
     val folder = state.folder ?: return
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     MiCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CategoryBadge(folder, size = 56.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(Money.format(state.folderSpentThisMonth), style = MaterialTheme.typography.headlineMedium)
+                    Text(Money.display(state.folderSpentThisMonth, hidden), style = MaterialTheme.typography.headlineMedium)
                     Text("spent this month", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -64,7 +65,7 @@ internal fun FolderHeader(state: CategoriesUiState, onEditBudget: () -> Unit, on
             if (status != null) {
                 Text("${folder.budgetPeriod.label} budget", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(6.dp))
-                BudgetProgress(status)
+                BudgetProgress(status, projection = state.projections[folder.id])
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CompositionLocalProvider(LocalFieldColor provides MaterialTheme.colorScheme.surfaceContainer) {
@@ -93,9 +94,10 @@ internal fun FolderCard(item: FolderItem, onClick: () -> Unit, onLongClick: () -
                 }
             }
             Spacer(Modifier.height(12.dp))
+            val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
             Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                Money.format(item.spent) + if (item.status == null) " this month" else "",
+                Money.display(item.spent, hidden) + if (item.status == null) " this month" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -106,7 +108,7 @@ internal fun FolderCard(item: FolderItem, onClick: () -> Unit, onLongClick: () -
                 BudgetProgress(s, showLabels = false)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    com.jlees.mibudget.ui.components.budgetStatusWords(s),
+                    com.jlees.mibudget.ui.components.budgetStatusWords(s, hidden),
                     style = MaterialTheme.typography.labelSmall,
                     color = com.jlees.mibudget.ui.components.budgetTextColor(s),
                 )
@@ -130,10 +132,11 @@ internal fun UncategorizedCard(count: Int, onClick: () -> Unit) {
 /** What this month's budgets come to, at the top of the page, as the one number a page is about. */
 @Composable
 internal fun BudgetSummary(state: CategoriesUiState) {
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     val over = state.budgets.count { it.over }
     val ahead = state.budgets.count { it.aheadOfPace }
     FormHero(
-        Sym.Savings, "This Month", "${Money.format(state.monthlySpentTotal)} of ${Money.format(state.monthlyBudgetTotal)}",
+        Sym.Savings, "This Month", "${Money.display(state.monthlySpentTotal, hidden)} of ${Money.display(state.monthlyBudgetTotal, hidden)}",
         buildString {
             append(com.jlees.mibudget.domain.plural(state.budgets.size, "budget"))
             if (over > 0) append(" · $over over")
@@ -143,7 +146,12 @@ internal fun BudgetSummary(state: CategoriesUiState) {
 }
 
 @Composable
-internal fun BudgetRow(s: BudgetStatus, parentPath: String, onClick: () -> Unit) {
+internal fun BudgetRow(
+    s: BudgetStatus,
+    parentPath: String,
+    onClick: () -> Unit,
+    projection: com.jlees.mibudget.domain.BudgetProjection? = null,
+) {
     // a mi. list row (Cards or Table, List Spacing's gap) with its progress under it
     val cs = MaterialTheme.colorScheme
     Column(
@@ -166,6 +174,6 @@ internal fun BudgetRow(s: BudgetStatus, parentPath: String, onClick: () -> Unit)
             Text("${(s.fraction * 100).toInt()}%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = com.jlees.mibudget.ui.components.budgetTextColor(s))
         }
         Spacer(Modifier.height(10.dp))
-        BudgetProgress(s)
+        BudgetProgress(s, projection = projection)
     }
 }

@@ -62,10 +62,10 @@ class PaymentTextsFinder(
         val convert = converter()
         inbox(since).mapNotNull { m ->
             val id = idOf(m)
-            if (id in s.paymentTextsDismissed) return@mapNotNull null
+            if (id in s.paymentTextsDismissed || legacyIdOf(m) in s.paymentTextsDismissed) return@mapNotNull null
             val received = Instant.ofEpochMilli(m.date).atZone(ZoneId.systemDefault()).toLocalDate()
             val read = readOne(m.address, m.body, received) { ai && asked++ < AI_LIMIT }
-            val text = (read ?: return@mapNotNull null).let(convert)
+            val text = (read ?: return@mapNotNull null).let(convert).takeIf { it.amountCents > 0L } ?: return@mapNotNull null
             if (text.out) FoundText(id, m.body, text, PurchaseMatch.alreadyAdded(text.amountCents, text.date, purchases), null)
             else PurchaseMatch.refundFor(text.merchant, text.amountCents, text.date, purchases)?.let { FoundText(id, m.body, text, false, it) }
         }
@@ -81,12 +81,12 @@ class PaymentTextsFinder(
 
     /** A text shared in from Messages (no permission needed): its payment, or null when it isn't one. */
     suspend fun readShared(body: String): PaymentText? = withContext(Dispatchers.IO) {
-        val ready = nano.status() == NanoStatus.READY
-        readOne("", body, LocalDate.now()) { ready }?.let(converter())
+        // Ask Gemini Nano lazily ONLY when the rules couldn't read it and it still looks like a payment.
+        readOne("", body, LocalDate.now()) { nano.readyAsScanner(settings) }?.let(converter())?.takeIf { it.amountCents > 0L }
     }
 
     /** One text: the rules' reading, else Gemini Nano's when it looks like a payment and [ai] says to ask; null when it isn't one. */
-    private suspend fun readOne(sender: String, body: String, received: LocalDate, ai: () -> Boolean): PaymentText? =
+    private suspend fun readOne(sender: String, body: String, received: LocalDate, ai: suspend () -> Boolean): PaymentText? =
         PaymentTextRules.read(sender, body, received)
             ?: if (PaymentTextRules.looksLikePayment(body) && ai())
                 nano.askText(PaymentTextAi.prompt(body))?.let { PaymentTextAi.parse(it, received) }?.copy(bank = PaymentTextRules.bankOf(sender, body))
@@ -94,26 +94,35 @@ class PaymentTextsFinder(
 
     private companion object { const val AI_LIMIT = 8 }
 
-    private data class Message(val address: String, val body: String, val date: Long)
+    private data class Message(val rowId: Long, val address: String, val body: String, val date: Long)
 
     private fun inbox(since: Long): List<Message> = runCatching {
         context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
-            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+            arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
             "${Telephony.Sms.DATE} >= ?", arrayOf(since.toString()),
             "${Telephony.Sms.DATE} DESC",
         )?.use { c ->
+            val idIdx = c.getColumnIndex(Telephony.Sms._ID)
             val a = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
             val b = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
             val d = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
             buildList {
                 // ponytail: at most 3,000 messages a look (a busy phone's 3 months); a paged reader if that falls short
-                while (c.moveToNext() && size < 3_000) add(Message(c.getString(a).orEmpty(), c.getString(b).orEmpty(), c.getLong(d)))
+                while (c.moveToNext() && size < 3_000) {
+                    val rowId = if (idIdx >= 0) c.getLong(idIdx) else -1L
+                    add(Message(rowId, c.getString(a).orEmpty(), c.getString(b).orEmpty(), c.getLong(d)))
+                }
             }
         }.orEmpty()
     }.getOrDefault(emptyList())
 
-    private fun idOf(m: Message) = "${m.date}:${m.address}".hashCode().toString(36)
+    /** Unique stable ID per SMS (uses provider _id when available so simultaneous alerts never collide in LazyColumn). */
+    private fun idOf(m: Message): String =
+        if (m.rowId > 0L) "sms:${m.rowId}" else "${m.date}:${m.address}:${m.body.hashCode()}".hashCode().toString(36)
+
+    /** Backward-compatible check for messages dismissed before 1.1.1. */
+    private fun legacyIdOf(m: Message): String = "${m.date}:${m.address}".hashCode().toString(36)
 }
 
 /** [this] payment, read from [body], handed to the purchase editor the way a scan is (filled in, nothing saved until Add). */

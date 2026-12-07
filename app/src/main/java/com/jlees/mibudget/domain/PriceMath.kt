@@ -19,6 +19,10 @@ data class PriceInputs(
     val derived: PriceField
         get() = if (lastEdited == PriceField.TOTAL) PriceField.FEES else PriceField.TOTAL
 
+    /** True only when a calculation actually occurred (never labels a standalone total as "Calculated"). */
+    val hasDerived: Boolean
+        get() = lastEdited != null && (lastEdited != PriceField.TOTAL || base.isNotBlank())
+
     fun text(f: PriceField) = when (f) {
         PriceField.BASE -> base
         PriceField.FEES -> fees
@@ -50,7 +54,7 @@ object PriceMath {
                 // No base price entered: the total stands on its own.
                 base == null -> s
                 total == null -> s.copy(fees = "")
-                else -> s.copy(fees = Money.toInput(total - base))
+                else -> s.copy(fees = Money.toInput((total - base).coerceAtLeast(0L)))
             }
         }
     }

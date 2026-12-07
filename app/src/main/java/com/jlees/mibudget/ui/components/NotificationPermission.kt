@@ -2,10 +2,11 @@ package com.jlees.mibudget.ui.components
 
 import androidx.compose.runtime.rememberUpdatedState
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Build
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -62,24 +65,35 @@ fun openNotificationSettings(context: Context) {
     runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 /** Tracks POST_NOTIFICATIONS (Android 13+), whether notifications are on, and the reminder channel. */
 @Composable
 fun rememberNotificationPermission(onResult: (Boolean) -> Unit = {}): NotificationPermissionState {
     val context = LocalContext.current
     val latestOnResult by rememberUpdatedState(onResult)
     lateinit var state: NotificationPermissionState
-    // When the dialog was launched: an answer within a blink means Android didn't show it at all.
-    val launchedAt = remember { longArrayOf(0L) }
+    var rationaleBefore by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         state.granted = RenewalReminders.canNotify(context)
-        if (!ok && SystemClock.elapsedRealtime() - launchedAt[0] < 400) openNotificationSettings(context)
+        if (!ok && Build.VERSION.SDK_INT >= 33) {
+            val activity = context.findActivity()
+            val rationaleAfter = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+            if (!rationaleBefore && !rationaleAfter) openNotificationSettings(context)
+        }
         latestOnResult(state.granted)
     }
     // mi. asks in its own words first (a plain question), then shows Android's prompt
-    var asking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
     val systemAsk = {
         NotificationPermissionState.markAsked(context)
-        launchedAt[0] = SystemClock.elapsedRealtime()
+        val activity = context.findActivity()
+        rationaleBefore = Build.VERSION.SDK_INT >= 33 && activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
         launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     state = remember {

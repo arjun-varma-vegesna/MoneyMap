@@ -11,6 +11,13 @@ fun backupSection(c: SettingsCtx): SettingsSection = SettingsSection("data", "Ba
     add(SettingsRow("Restore", "restore backup import file budgey import settings") {
         LinkItem(Sym.Download, "Restore", "Bring back everything from a backup file", onClick = c.openImport)
     })
+    add(SettingsHeading("Export for Other Apps"))
+    add(SettingsRow("Export CSV", "csv spreadsheet excel sheets ynab firefly export") {
+        Item(Sym.UploadFile, "Export CSV", "Formula-safe spreadsheet for Excel, Sheets or budgeting apps", onClick = c.exportCsv)
+    })
+    add(SettingsRow("Export QIF", "qif quicken ynab actual gnucash firefly ledger export") {
+        Item(Sym.AccountBalance, "Export QIF", "Standard ledger format for YNAB, Actual, GnuCash & Firefly", onClick = c.exportQif)
+    })
     add(SettingsHeading("Reset"))
     add(SettingsRow("Reset All Settings", "defaults reset settings") {
         Item(Sym.RestartAlt, "Reset All Settings", "Back to defaults; your purchases are kept", onClick = c.askResetSettings)

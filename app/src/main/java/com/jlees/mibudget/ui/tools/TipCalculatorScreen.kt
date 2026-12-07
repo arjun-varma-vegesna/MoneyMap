@@ -58,7 +58,7 @@ fun TipCalculatorScreen(onBack: () -> Unit) {
             tipText = if (newBase > 0) Money.toInput(TipMath.tipFromPercent(newBase, percentValue())) else ""
         } else {
             val tip = Money.parse(tipText) ?: 0L
-            percentText = if (newBase > 0) TipMath.formatPercent(TipMath.percentFromTip(newBase, tip)) else percentText
+            percentText = if (newBase > 0) TipMath.formatPercent(TipMath.percentFromTip(newBase, tip)) else ""
         }
     }
 

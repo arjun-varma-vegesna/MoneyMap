@@ -195,7 +195,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     val notFound = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private suspend fun loadExisting(id: String) {
-        val found = c.repository.purchase(id)
+        val found = c.repository.activePurchase(id)
         notFound.value = found == null
         found?.let { p ->
             photos.stored = p.receiptFile
@@ -245,32 +245,45 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
 
     suspend fun createPaymentMethod(m: PaymentMethodEntity) = c.repository.savePaymentMethod(m)
 
+    private var hintJob: Job? = null
+
     /**
      * "Add It": the card or account a payment text named becomes a payment method ("HDFC ••1234", its icon matched
      * from the bank's name) and is picked for this purchase.
      */
-    fun addHintedMethod() = viewModelScope.launch(c.failures) {
-        val h = _form.value.methodHint ?: return@launch
-        val name = h.bank ?: "Card"
-        val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            c.brands.matchPayment(name)?.takeIf { c.brands.hasIcon(it) }?.let { "brand:${it.id}" } ?: "generic:card"
+    fun addHintedMethod() {
+        if (hintJob?.isActive == true) return
+        val h = _form.value.methodHint ?: return
+        hintJob = viewModelScope.launch(c.failures) {
+            val name = h.bank ?: "Card"
+            val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                c.brands.matchPayment(name)?.takeIf { c.brands.hasIcon(it) }?.let { "brand:${it.id}" } ?: "generic:card"
+            }
+            val m = PaymentMethodEntity(name = name, icon = icon, last4 = h.last4, sortOrder = paymentMethods.value.size)
+            c.repository.savePaymentMethod(m)
+            _form.update { it.copy(paymentMethodId = m.id, paymentMethod = m.name, paymentTouched = true, methodHint = null) }
         }
-        val m = PaymentMethodEntity(name = name, icon = icon, last4 = h.last4, sortOrder = paymentMethods.value.size)
-        c.repository.savePaymentMethod(m)
-        _form.update { it.copy(paymentMethodId = m.id, paymentMethod = m.name, paymentTouched = true, methodHint = null) }
     }
     suspend fun importPaymentIcon(uri: Uri): String = c.paymentIcons.importImage(uri)
     /** Icon picked in the icon sheet. Picking a logo also fills an empty name and the category. */
     fun setIcon(ref: String?, brand: Brand?) {
         _form.update { it.copy(brandKey = ref, merchant = if (brand != null && it.merchant.isBlank()) brand.name else it.merchant) }
         if (brand != null && !_form.value.categoryTouched) viewModelScope.launch {
-            c.repository.categoryForBrand(brand)?.let { id -> _form.update { it.copy(categoryId = id, suggestedCategoryId = id) } }
+            c.repository.categoryForBrand(brand)?.let { id ->
+                _form.update { if (!it.categoryTouched) it.copy(categoryId = id, suggestedCategoryId = id) else it.copy(suggestedCategoryId = id) }
+            }
         }
     }
 
     fun attachReceipt(uri: Uri) = viewModelScope.launch {
-        runCatching { photos.attach(uri, current = _form.value.receiptFile) }
-            .onSuccess { name -> _form.update { it.copy(receiptFile = name) } }
+        try {
+            val name = photos.attach(uri, current = _form.value.receiptFile)
+            _form.update { it.copy(receiptFile = name) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            com.jlees.mibudget.ui.common.Notices.show("Couldn't attach that photo")
+        }
     }
 
     fun removeReceipt() {
@@ -294,7 +307,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     private fun saveNow(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
         val f = _form.value
         // Deleted somewhere else while this was open: saving would bring it back.
-        route.id?.let { id -> if (c.repository.purchase(id) == null) { notFound.value = true; return@launch } }
+        route.id?.let { id -> if (c.repository.activePurchase(id) == null) { notFound.value = true; return@launch } }
         val cents = f.amountCents ?: return@launch
         val base = PurchaseEntity(
             merchant = f.merchant.trim(),
@@ -313,45 +326,75 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
             // an edited amount keeps its refund, up to the new amount (Refunds.apply keeps it in range)
             if (f.refundedCents == 0L) e else com.jlees.mibudget.domain.Refunds.apply(e, f.refundedCents, f.refundedOn ?: LocalDate.now())
         }
-        c.repository.savePurchase(if (f.id != null) base.copy(id = f.id) else base)
+        val saved = if (f.id != null) base.copy(id = f.id) else base
+        c.repository.savePurchase(saved)
         photos.saved(f.receiptFile) // frees a replaced photo
         if (isNew) {
             finished = true
             c.pendingAdds.clear(ScanKind.PURCHASE, deleteReceipt = false) // the purchase owns the photo now
+        } else {
+            _form.update {
+                it.copy(
+                    merchant = saved.merchant,
+                    amountText = Money.toInput(kotlin.math.abs(saved.amountCents)),
+                    isRefund = saved.amountCents < 0,
+                    note = saved.note,
+                    paymentMethod = saved.paymentMethod,
+                    refundedCents = saved.refundedCents,
+                    refundedOn = saved.refundedOn,
+                )
+            }
         }
         onDone()
     }
+
+    private var refundJob: Job? = null
 
     /**
      * Refunds [cents] of the stored purchase (0 takes the refund off), with Undo. It stays in history; only what's left
      * counts toward budgets and charts.
      */
-    fun refund(cents: Long) = viewModelScope.launch(c.failures) {
-        val id = _form.value.id ?: return@launch
-        val before = c.repository.purchase(id) ?: return@launch
-        c.repository.refundPurchase(before, cents)
-        loadExisting(id)
-        val msg = when {
-            cents == 0L -> "Refund removed"
-            cents >= before.amountCents -> "Refunded ${before.merchant}"
-            else -> "Refunded ${com.jlees.mibudget.domain.Money.format(cents)}"
-        }
-        com.jlees.mibudget.ui.common.Notices.undo(msg) {
-            c.appScope.launch { c.repository.savePurchase(before); loadExisting(id) }
+    fun refund(cents: Long) {
+        if (refundJob?.isActive == true) return
+        refundJob = viewModelScope.launch(c.failures) {
+            val id = _form.value.id ?: return@launch
+            val before = c.repository.activePurchase(id) ?: run { notFound.value = true; return@launch }
+            c.repository.refundPurchase(before, cents)
+            loadExisting(id)
+            val msg = when {
+                cents == 0L -> "Refund removed"
+                cents >= before.amountCents -> "Refunded ${before.merchant}"
+                else -> "Refunded ${com.jlees.mibudget.domain.Money.format(cents)}"
+            }
+            val prevRefunded = before.refundedCents
+            val prevRefundedOn = before.refundedOn
+            val vmRef = java.lang.ref.WeakReference(this@PurchaseEditViewModel)
+            com.jlees.mibudget.ui.common.Notices.undo(msg) {
+                c.appScope.launch(c.failures) {
+                    val latest = c.repository.activePurchase(id) ?: return@launch
+                    val restored = if (prevRefunded == 0L) latest.copy(refundedCents = 0L, refundedOn = null)
+                        else com.jlees.mibudget.domain.Refunds.apply(latest, prevRefunded, prevRefundedOn ?: LocalDate.now())
+                    c.repository.savePurchase(restored)
+                    vmRef.get()?.reload()
+                }
+            }
         }
     }
 
-    fun delete(onDone: () -> Unit) = viewModelScope.launch(c.failures) {
-        val id = _form.value.id ?: return@launch
-        // Deleted at once, with Undo (it waits in Recently Deleted too), as everywhere in mi.
-        val p = c.repository.purchase(id) ?: return@launch
-        c.repository.deletePurchase(p)
-        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${p.merchant}") {
-            c.appScope.launch { c.repository.restoreFromTrash(listOf(p.id), emptyList()) }
+    fun delete(onDone: () -> Unit) {
+        if (saveJob?.isActive == true) return
+        saveJob = viewModelScope.launch(c.failures) {
+            val id = _form.value.id ?: return@launch
+            // Deleted at once, with Undo (it waits in Recently Deleted too), as everywhere in mi.
+            val p = c.repository.activePurchase(id) ?: run { notFound.value = true; return@launch }
+            c.repository.deletePurchase(p)
+            com.jlees.mibudget.ui.common.Notices.undo("Deleted ${p.merchant}") {
+                c.appScope.launch { c.repository.restoreFromTrash(listOf(p.id), emptyList()) }
+            }
+            finished = true
+            photos.deleted()
+            onDone()
         }
-        finished = true
-        photos.deleted()
-        onDone()
     }
 
     // Last in the class on purpose: the load below can finish before its first suspension (a quick database read),

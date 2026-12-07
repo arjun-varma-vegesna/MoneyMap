@@ -114,7 +114,12 @@ fun BoxScope.MiPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
-    val haptics = LocalHaptics.current
+    val haptics by androidx.compose.runtime.rememberUpdatedState(LocalHaptics.current)
+    val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val latestOnLongPress by androidx.compose.runtime.rememberUpdatedState(onLongPress)
+    val latestOnSwipeSide by androidx.compose.runtime.rememberUpdatedState(onSwipeSide)
+    val latestOnSwipeUp by androidx.compose.runtime.rememberUpdatedState(onSwipeUp)
+    val latestMorph by androidx.compose.runtime.rememberUpdatedState(morph)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     val dx = remember { Animatable(0f) }
@@ -158,8 +163,9 @@ fun BoxScope.MiPill(
             }
             .then(if (!sheetBack || focused) Modifier else Modifier.panGesture(
                 enabled = true,
-                onStart = { back = 0f; level = morph.inner; levelSkip = false; levelDecided = false },
+                onStart = { back = 0f; level = latestMorph?.inner; levelSkip = false; levelDecided = false },
                 onMove = { x, y ->
+                    val lm = latestMorph ?: return@panGesture
                     val l = level
                     if (l != null) {
                         if (!levelDecided) { levelDecided = true; levelSkip = x <= 0f || abs(y) > abs(x) }
@@ -169,12 +175,13 @@ fun BoxScope.MiPill(
                         back = p; l.drag(p)
                         return@panGesture
                     }
-                    val toward = when (morph.page) { BarPage.LEFT -> -x; BarPage.RIGHT -> x; BarPage.UP -> y }
-                    val p = (toward * density / morph.extent()).coerceIn(0f, 1f)
+                    val toward = when (lm.page) { BarPage.LEFT -> -x; BarPage.RIGHT -> x; BarPage.UP -> y }
+                    val p = (toward * density / lm.extent()).coerceIn(0f, 1f)
                     if ((p > 0.25f) != (back > 0.25f)) haptics?.tick() // past here, letting go goes back
-                    back = p; morph.drag(p)
+                    back = p; lm.drag(p)
                 },
                 onRelease = { _, _, vx, vy ->
+                    val lm = latestMorph
                     val l = level
                     if (l != null) {
                         // up a level past a quarter of the width, or on a flick right; it carries on at the finger's speed
@@ -182,9 +189,11 @@ fun BoxScope.MiPill(
                         back = 0f; level = null
                         return@panGesture
                     }
-                    val toward = when (morph.page) { BarPage.LEFT -> -vx; BarPage.RIGHT -> vx; BarPage.UP -> vy } // dp/ms
-                    val speed = toward * 1000f * density / morph.extent() // sheet fractions a second, outward
-                    morph.release(back > 0.25f || (toward > 0.5f && back > 0.02f), speed)
+                    if (lm != null) {
+                        val toward = when (lm.page) { BarPage.LEFT -> -vx; BarPage.RIGHT -> vx; BarPage.UP -> vy } // dp/ms
+                        val speed = toward * 1000f * density / lm.extent() // sheet fractions a second, outward
+                        lm.release(back > 0.25f || (toward > 0.5f && back > 0.02f), speed)
+                    }
                     back = 0f
                 },
             ))
@@ -192,15 +201,15 @@ fun BoxScope.MiPill(
                 enabled = !sheetBack && !docked && (onSwipeSide != null || onSwipeUp != null),
                 onStart = { armed = 0f },
                 onMove = { x, y ->
-                    val side = onSwipeSide != null && abs(x) >= abs(y)
+                    val side = latestOnSwipeSide != null && abs(x) >= abs(y)
                     // moves 1:1 with the finger the way it can act; a little (with resistance) the ways it can't
                     scope.launch {
                         dx.snapTo(if (side) x else x / 6f)
-                        dy.snapTo((if (!side && y < 0 && onSwipeUp != null) y else y / 6f).coerceAtLeast(-240f))
+                        dy.snapTo((if (!side && y < 0 && latestOnSwipeUp != null) y else y / 6f).coerceAtLeast(-240f))
                     }
                     val now = when {
                         side && PillRules.side(x, 0f) != 0 -> if (x > 0) 1f else -1f
-                        !side && y < 0 && onSwipeUp != null && PillRules.upArmed(y) -> 2f
+                        !side && y < 0 && latestOnSwipeUp != null && PillRules.upArmed(y) -> 2f
                         else -> 0f
                     }
                     if (now != armed) { haptics?.tick(); armed = now }
@@ -208,15 +217,15 @@ fun BoxScope.MiPill(
                 onRelease = { x, y, vx, vy ->
                     val sideways = abs(x) >= abs(y)
                     val act = when {
-                        sideways && onSwipeSide != null -> PillRules.side(x, vx)
-                        y < 0 && onSwipeUp != null && PillRules.up(y, vy) -> 2
+                        sideways && latestOnSwipeSide != null -> PillRules.side(x, vx)
+                        y < 0 && latestOnSwipeUp != null && PillRules.up(y, vy) -> 2
                         else -> 0
                     }
                     armed = 0f
                     // whatever finishes keeps the fling's speed
                     scope.launch { dx.animateTo(0f, Motion.springBack(), initialVelocity = vx * 1000f) }
                     scope.launch { dy.animateTo(0f, Motion.springBack(), initialVelocity = vy * 1000f) }
-                    when (act) { 2 -> onSwipeUp?.invoke(); 1, -1 -> onSwipeSide?.invoke(act) }
+                    when (act) { 2 -> latestOnSwipeUp?.invoke(); 1, -1 -> latestOnSwipeSide?.invoke(act) }
                 },
             ),
         contentAlignment = Alignment.BottomCenter,
@@ -264,8 +273,11 @@ fun BoxScope.MiPill(
                             if (onQuery == null) onClick { onTap(); true }
                             if (onLongPress != null) onLongClick("Search") { onLongPress(); true }
                         }
-                        .then(if (onQuery != null) Modifier else Modifier.pointerInput(onLongPress) {
-                            detectTapGestures(onTap = { onTap() }, onLongPress = onLongPress?.let { lp -> { haptics?.longPress(); lp() } })
+                        .then(if (onQuery != null) Modifier else Modifier.pointerInput(onLongPress != null) {
+                            detectTapGestures(
+                                onTap = { latestOnTap() },
+                                onLongPress = if (onLongPress != null) { { haptics?.longPress(); latestOnLongPress?.invoke() } } else null,
+                            )
                         })
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -82,8 +82,11 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             // A different picture replaces the one being reviewed (its saved copy is no longer needed).
-            if (_state.value is ScanState.Done) dropDone()
-            if (lastUri != uri) com.jlees.mibudget.data.TempFiles.releaseCamera(c.context, lastUri)
+            if (_state.value is ScanState.Done || rescanBase != null) dropDone()
+            val prevUri = lastUri
+            if (prevUri != null && prevUri != uri) withContext(Dispatchers.IO) {
+                com.jlees.mibudget.data.TempFiles.releaseCamera(c.context, prevUri)
+            }
             lastUri = uri
             _state.value = ScanState.Working
             status.value = "Reading text on your device…"
@@ -118,16 +121,21 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     private val pickAnotherEvents = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     val pickAnother: kotlinx.coroutines.flow.Flow<Unit> = pickAnotherEvents.receiveAsFlow()
 
+    private var retryJob: kotlinx.coroutines.Job? = null
+
     /**
      * "Try Again" after a failure: the same photo again if it's still there, else a new one ([pickAnother]). Whether
      * it's still there is checked off the main thread (a cloud photo can take a while to open).
      */
-    fun retrySamePhoto() = viewModelScope.launch {
-        val uri = lastUri
-        val readable = uri != null && withContext(Dispatchers.IO) {
-            runCatching { c.context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
+    fun retrySamePhoto() {
+        if (retryJob?.isActive == true) return
+        retryJob = viewModelScope.launch {
+            val uri = lastUri
+            val readable = uri != null && withContext(Dispatchers.IO) {
+                runCatching { c.context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
+            }
+            if (readable) process(uri) else { reset(); pickAnotherEvents.trySend(Unit) }
         }
-        if (readable) process(uri) else { reset(); pickAnotherEvents.trySend(Unit) }
     }
 
     /**
@@ -215,7 +223,7 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     }
 
     private suspend fun rescanNow(engine: ScanEngine) {
-        val before = _state.value as? ScanState.Done ?: return
+        val before = _state.value as? ScanState.Done ?: rescanBase ?: return
         rescanBase = before
         _state.value = ScanState.Working
         status.value = if (engine == ScanEngine.STANDARD) "Reading the photo again…" else "Rescanning with ${engine.title}…"
@@ -276,7 +284,10 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     /** Leaving the review without continuing keeps it, so the ⟲ Resume button can bring it back. */
     override fun onCleared() {
         // Our own camera capture: the review keeps its own copy, so the original can go.
-        com.jlees.mibudget.data.TempFiles.releaseCamera(c.context, lastUri)
+        val uriToRelease = lastUri
+        if (uriToRelease != null) c.appScope.launch(Dispatchers.IO) {
+            com.jlees.mibudget.data.TempFiles.releaseCamera(c.context, uriToRelease)
+        }
         val s = _state.value as? ScanState.Done ?: rescanBase ?: return
         if (!committed) c.pendingAdds.put(s.kind, PendingAdd(scan = s.toPending()))
     }
@@ -318,6 +329,8 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
 
     /** Throw this scan away (photo included) and wait for a new picture. */
     fun reset() {
+        scanJob?.cancel()
+        scanJob = null
         status.value = "Reading text on your device…"
         dropDone()
         _state.value = ScanState.Waiting
@@ -325,10 +338,10 @@ class ScanViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
 
     /** Throws away the scan being reviewed: its photo, and its "resume" if it was one. */
     private fun dropDone() {
-        (_state.value as? ScanState.Done)?.let { d ->
-            if (committed) return // an editor owns the photo now
-            ScanKind.entries.forEach { k -> if (c.pendingAdds.get(k)?.scan?.receiptFile == d.receiptFile) c.pendingAdds.clear(k, deleteReceipt = false) }
-            c.receipts.delete(d.receiptFile)
-        }
+        val d = (_state.value as? ScanState.Done) ?: rescanBase
+        rescanBase = null
+        if (d == null || committed) return // an editor owns the photo now
+        ScanKind.entries.forEach { k -> if (c.pendingAdds.get(k)?.scan?.receiptFile == d.receiptFile) c.pendingAdds.clear(k, deleteReceipt = false) }
+        c.appScope.launch(Dispatchers.IO) { c.receipts.delete(d.receiptFile) }
     }
 }

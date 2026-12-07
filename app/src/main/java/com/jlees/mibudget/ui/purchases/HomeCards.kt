@@ -57,6 +57,7 @@ internal fun HeroChart(
 ) {
     val o = state.overview
     val f = state.filter
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     // Month-to-date comparisons only make sense for the plain "this month, everything" view.
     val plainMonth = f.datePreset == DatePreset.THIS_MONTH && f.activeCount == 0 && state.chartParent == null
     Column(
@@ -66,7 +67,7 @@ internal fun HeroChart(
         // what this month comes to, and where it went (the chart and its tags), in the order Start Screen › Total sets
         val summary: @Composable () -> Unit = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            Money.format(state.total),
+            Money.display(state.total, hidden),
             style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -98,15 +99,17 @@ internal fun HeroChart(
             if (o.monthlyBudget > 0) {
                 Spacer(Modifier.height(12.dp))
                 val fraction = (o.budgetedSpent.toFloat() / o.monthlyBudget).coerceIn(0f, 1f)
+                val monthElapsed = state.today.dayOfMonth.toFloat() / state.today.lengthOfMonth().toFloat()
                 com.jlees.mibudget.ui.components.ProgressBar(
                     fraction, if (o.budgetRemaining < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     Modifier.fillMaxWidth(0.8f),
+                    paceFraction = monthElapsed,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (o.budgetRemaining >= 0)
-                        "${Money.format(o.budgetRemaining)} left of ${Money.format(o.monthlyBudget)} · about ${Money.format(o.perDayLeft)}/day"
-                    else "${Money.format(-o.budgetRemaining)} over your ${Money.format(o.monthlyBudget)} monthly budgets",
+                        "${Money.display(o.budgetRemaining, hidden)} left of ${Money.display(o.monthlyBudget, hidden)} · about ${Money.display(o.perDayLeft, hidden)}/day"
+                    else "${Money.display(-o.budgetRemaining, hidden)} over your ${Money.display(o.monthlyBudget, hidden)} monthly budgets",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -153,17 +156,74 @@ private val ShortcutHeight = 168.dp
 @Composable
 internal fun Shortcuts(state: PurchasesUiState, onOpenSubscription: (String) -> Unit, onLibrary: (com.jlees.mibudget.ui.navigation.LibraryPage) -> Unit) {
     val o = state.overview
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "income") {
+            ShortcutCard("Income", Sym.AccountBalanceWallet, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) }) {
+                if (o.monthIncomeCents <= 0L) {
+                    ShortcutEmpty("Log salary & other incomes separately from spends")
+                } else {
+                    Text(
+                        Money.display(o.monthIncomeCents, hidden),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "received this month · separate from spends",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        item(key = "debts") {
+            ShortcutCard("Borrows & Lends", Sym.Groups, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS) }) {
+                if (o.owedToMeRemainingCents <= 0L && o.iOweRemainingCents <= 0L) {
+                    ShortcutEmpty("Track who owes you & whom you need to give")
+                } else {
+                    Text(
+                        "Owed to me: ${Money.display(o.owedToMeRemainingCents, hidden)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "I owe: ${Money.display(o.iOweRemainingCents, hidden)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Tap to clear or add entries",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
         item(key = "renewals") {
             ShortcutCard("Upcoming Renewals", Sym.Autorenew, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) }) {
                 if (o.upcoming.isEmpty()) {
                     ShortcutEmpty("Nothing in the next 2 weeks")
                 } else {
                     Text(
-                        "${Money.format(o.upcomingTotal)} in 2 weeks",
+                        "${Money.display(o.upcomingTotal, hidden)} in 2 weeks",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -212,7 +272,7 @@ internal fun Shortcuts(state: PurchasesUiState, onOpenSubscription: (String) -> 
         item(key = "week") {
             ShortcutCard("Last 7 Days", Sym.CalendarMonth, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.CALENDAR) }) {
                 Text(
-                    Money.format(o.week.sumOf { it.second }),
+                    Money.display(o.week.sumOf { it.second }, hidden),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

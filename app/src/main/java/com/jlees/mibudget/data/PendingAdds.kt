@@ -195,7 +195,7 @@ fun PendingScan.toScanResult(brandById: (String) -> com.jlees.mibudget.icons.Bra
         brand = brandId?.let(brandById),
         amountCents = amountCents,
         date = isoDate(date),
-        cycle = if (unit != null) com.jlees.mibudget.domain.BillingCycle(unit, cycleCount ?: 1) else null,
+        cycle = if (unit != null) com.jlees.mibudget.domain.BillingCycle(unit, (cycleCount ?: 1).coerceAtLeast(1)) else null,
         nextBillingDate = isoDate(nextBillingDate),
         trialEndDate = isoDate(trialEndDate),
         amountCandidates = amountCandidates,

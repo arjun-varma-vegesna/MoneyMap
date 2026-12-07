@@ -1,6 +1,10 @@
 package com.jlees.mibudget.reminders
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +19,10 @@ import androidx.core.content.ContextCompat
 import com.jlees.mibudget.MiApp
 import com.jlees.mibudget.MainActivity
 import com.jlees.mibudget.R
+import com.jlees.mibudget.domain.BudgetAlert
+import com.jlees.mibudget.domain.BudgetForecast
+import com.jlees.mibudget.domain.Budgets
+import com.jlees.mibudget.domain.CategoryTree
 import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.domain.Reminder
 import com.jlees.mibudget.data.db.cycle
@@ -22,8 +30,9 @@ import com.jlees.mibudget.domain.ReminderKind
 import com.jlees.mibudget.domain.Reminders
 import java.time.Duration
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -34,11 +43,13 @@ import java.util.concurrent.TimeUnit
 object RenewalReminders {
     const val CHANNEL_ID = "renewals"
     const val EXTRA_SUBSCRIPTION_ID = "open_subscription_id"
-    /** A one-off job for the next 9 AM that books the following one when it's done. */
-    private const val JOB_DAILY = 2001
+    /** Two alternating daily job IDs so tomorrow's job can be booked BEFORE jobFinished() without cancelling this run. */
+    private const val JOB_DAILY_A = 2001
+    private const val JOB_DAILY_B = 2003
     /** A check right now (after editing a subscription, or from Settings). */
     private const val JOB_NOW = 2002
     private val REMIND_AT: LocalTime = LocalTime.of(9, 0)
+    private val checkGate = Mutex()
 
     private fun jobs(context: Context) = context.getSystemService(android.app.job.JobScheduler::class.java)
     private fun job(context: Context, id: Int) =
@@ -56,40 +67,53 @@ object RenewalReminders {
             js.allPendingJobs.filter { it.service.packageName == context.packageName && it.service.className.startsWith("androidx.work") }
                 .forEach { js.cancel(it.id) }
         }
-        if (js.getPendingJob(JOB_DAILY) == null) scheduleNextDaily(context)
+        if (js.getPendingJob(JOB_DAILY_A) == null && js.getPendingJob(JOB_DAILY_B) == null) {
+            scheduleNextDaily(context, JOB_DAILY_A)
+        }
     }
 
-    /** Books the check for the next 9 AM (called by the daily run once it's finished, and at start). */
-    internal fun scheduleNextDaily(context: Context) {
-        val now = LocalDateTime.now()
-        var next = now.toLocalDate().atTime(REMIND_AT)
-        if (!next.isAfter(now.plusMinutes(5))) next = next.plusDays(1)
-        val delay = Duration.between(now, next).toMillis()
+    /** Books the check for the next 9 AM using ZonedDateTime so DST shifts don't drift the reminder hour. */
+    internal fun scheduleNextDaily(context: Context, currentJobId: Int? = null) {
+        val targetId = if (currentJobId == JOB_DAILY_A) JOB_DAILY_B else JOB_DAILY_A
+        val now = ZonedDateTime.now()
+        var next = now.toLocalDate().atTime(REMIND_AT).atZone(now.zone)
+        if (!next.isAfter(now.plusMinutes(5))) next = now.toLocalDate().plusDays(1).atTime(REMIND_AT).atZone(now.zone)
+        val delay = Duration.between(now, next).toMillis().coerceAtLeast(60_000L)
         runCatching {
             jobs(context)?.schedule(
-                job(context, JOB_DAILY).setMinimumLatency(delay).setOverrideDeadline(delay + TimeUnit.HOURS.toMillis(2)).build()
+                job(context, targetId).setMinimumLatency(delay).setOverrideDeadline(delay + TimeUnit.HOURS.toMillis(2)).build()
             )
         }
     }
 
-    internal fun isDaily(jobId: Int) = jobId == JOB_DAILY
+    internal fun isDaily(jobId: Int) = jobId == JOB_DAILY_A || jobId == JOB_DAILY_B
 
     /**
-     * Sends any due reminders, then auto-logs payments that came due. Reminders go FIRST: auto-logging
-     * moves "next payment" forward, and a "renews today" reminder checked after that would be lost.
-     * Used by the daily job and at app start.
+     * Catches up strictly past billing dates (< today), sends any due reminders for today/upcoming,
+     * then auto-logs payments due today. Serialized by [checkGate] so app startup and the daily job
+     * never post duplicate notifications.
      */
-    suspend fun runCheck(context: Context) {
+    suspend fun runCheck(context: Context) = checkGate.withLock {
         val c = (context.applicationContext as MiApp).container
         val settings = c.settings.current()
         val today = LocalDate.now()
+        // Advance stale past-due subscriptions (< today) first so today's/upcoming reminders aren't skipped.
+        c.repository.processDueSubscriptions(today.minusDays(1))
         if (settings.renewalReminders && canNotify(context)) {
             val subs = c.repository.allSubscriptions()
             val due = Reminders.due(subs, today, settings.reminderDaysBefore, c.settings.sentReminders())
-            due.forEach { post(context, it) }
-            c.settings.markRemindersSent(due.map { it.key })
+            val posted = due.filter { post(context, it) }
+            c.settings.markRemindersSent(posted.map { it.key })
         }
         c.repository.processDueSubscriptions(today)
+        if (settings.budgetAlerts && canNotify(context)) {
+            val tree = CategoryTree(c.repository.allCategories())
+            val purchases = c.repository.allPurchases()
+            val statuses = Budgets.statuses(tree, purchases, today, settings.firstDayOfWeek)
+            val alerts = BudgetForecast.dueAlerts(statuses, settings.budgetAlertThresholdPct, c.settings.sentBudgetAlerts())
+            val postedAlerts = alerts.filter { postBudgetAlert(context, it, settings.hideAmounts) }
+            c.settings.markBudgetAlertsSent(postedAlerts.map { it.key })
+        }
         // the same daily job keeps the This Month widget current (a new month, a renewal logged)
         runCatching { com.jlees.mibudget.widget.MonthWidget.update(context) }
     }
@@ -134,8 +158,8 @@ object RenewalReminders {
         }
     }
 
-    fun post(context: Context, r: Reminder) {
-        if (!canNotify(context)) return
+    fun post(context: Context, r: Reminder): Boolean {
+        if (!canNotify(context)) return false
         ensureChannel(context)
         val (title, body) = text(r)
         val open = Intent(context, MainActivity::class.java).apply {
@@ -155,37 +179,85 @@ object RenewalReminders {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
-        try {
+        return try {
             NotificationManagerCompat.from(context).notify(r.key.hashCode(), n)
+            true
         } catch (_: SecurityException) {
             // Permission revoked between the check and the post — nothing to do.
+            false
+        }
+    }
+
+    fun budgetAlertText(a: BudgetAlert, hideAmounts: Boolean = false): Pair<String, String> {
+        val title = if (a.levelPct >= 100) "${a.categoryName} budget reached"
+        else "${a.categoryName} budget at ${a.levelPct}%"
+        val body = if (hideAmounts) {
+            if (a.levelPct >= 100) "You've reached your ${a.categoryName} budget limit."
+            else "You've used at least ${a.levelPct}% of your ${a.categoryName} budget."
+        } else {
+            val spent = Money.format(a.spentCents)
+            val budget = Money.format(a.budgetCents)
+            if (a.spentCents > a.budgetCents) "Spent $spent of your $budget budget (${Money.format(a.spentCents - a.budgetCents)} over)."
+            else "Spent $spent of your $budget budget."
+        }
+        return title to body
+    }
+
+    fun postBudgetAlert(context: Context, a: BudgetAlert, hideAmounts: Boolean = false): Boolean {
+        if (!canNotify(context)) return false
+        ensureChannel(context)
+        val (title, body) = budgetAlertText(a, hideAmounts)
+        val open = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_LIBRARY, true)
+        }
+        val pi = PendingIntent.getActivity(
+            context, a.key.hashCode(), open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_renewal)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        return try {
+            NotificationManagerCompat.from(context).notify(a.key.hashCode(), n)
+            true
+        } catch (_: SecurityException) {
+            false
         }
     }
 }
 
 /**
- * Runs the reminders check (RenewalReminders.runCheck). onStartJob returns at once and the check runs on the app's
- * background scope; the daily run then books tomorrow's, after finishing (booking the same job id while it runs would
- * stop it).
+ * Runs the reminders check (RenewalReminders.runCheck). Tracks jobs per jobId and books tomorrow's
+ * alternating job ID BEFORE calling jobFinished() so Android's cached-app freezer can't drop it.
  */
 class RenewalReminderJob : android.app.job.JobService() {
-    private var work: kotlinx.coroutines.Job? = null
+    private val works = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: android.app.job.JobParameters): Boolean {
-        work = (application as MiApp).container.appScope.launch {
-            // a failure today mustn't stop tomorrow's run from being booked; but stopped by Android (onStopJob), it stops
-            // here: Android retries the day's check itself, and booking tomorrow's would replace that retry
-            try { RenewalReminders.runCheck(applicationContext) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { }
-            jobFinished(params, false)
-            if (RenewalReminders.isDaily(params.jobId)) RenewalReminders.scheduleNextDaily(applicationContext)
-        }
+        works.put(params.jobId, (application as MiApp).container.appScope.launch {
+            try {
+                try { RenewalReminders.runCheck(applicationContext) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { }
+                // Schedule tomorrow's alternating job ID while we still hold Android's job wakelock.
+                if (RenewalReminders.isDaily(params.jobId)) RenewalReminders.scheduleNextDaily(applicationContext, params.jobId)
+                jobFinished(params, false)
+            } finally {
+                works.remove(params.jobId)
+            }
+        })?.cancel()
         return true
     }
 
     override fun onStopJob(params: android.app.job.JobParameters): Boolean {
-        work?.cancel()
+        works.remove(params.jobId)?.cancel()
         // stopped early (Android needed the resources): try the day's check again
         return RenewalReminders.isDaily(params.jobId)
     }

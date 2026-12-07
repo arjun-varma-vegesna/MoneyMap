@@ -31,11 +31,19 @@ object Renewals {
      */
     fun paidFrom(anchor: LocalDate, trialEnd: LocalDate?, status: SubscriptionStatus, today: LocalDate): LocalDate? {
         if (status == SubscriptionStatus.TRIAL && trialEnd == null) return null
-        val trialCounts = trialEnd != null && (status == SubscriptionStatus.TRIAL || !trialEnd.isAfter(today))
+        // Ignore a future trial end only when the subscription is explicitly ACTIVE; a cancelled/paused trial never billed.
+        val trialCounts = trialEnd != null && (status != SubscriptionStatus.ACTIVE || !trialEnd.isAfter(today))
         return if (trialCounts && trialEnd.isAfter(anchor)) trialEnd else anchor
     }
 
-    fun paidFrom(sub: SubscriptionEntity, today: LocalDate): LocalDate? = paidFrom(sub.anchorDate, sub.trialEndDate, sub.status, today)
+    fun paidFrom(sub: SubscriptionEntity, today: LocalDate): LocalDate? {
+        val start = paidFrom(sub.anchorDate, sub.trialEndDate, sub.status, today) ?: return null
+        val end = sub.endDate
+        if ((sub.status == SubscriptionStatus.CANCELLED || sub.status == SubscriptionStatus.PAUSED) && end != null && start.isAfter(end)) {
+            return null
+        }
+        return start
+    }
 
     /** The next charge on or after [today] (what "Next payment" shows). Null while an open-ended trial runs. */
     fun nextPaidDate(anchor: LocalDate, cycle: BillingCycle, trialEnd: LocalDate?, status: SubscriptionStatus, today: LocalDate): LocalDate? {
@@ -52,6 +60,20 @@ object Renewals {
         trials.sortedBy { !trialEnded(it, today) }
 
     /**
+     * The next billing date strictly after [due]. When [due] is on the regular [cycle] rhythm from [start], this steps
+     * one cycle forward; when [due] was set by hand slightly early for the upcoming cycle, it skips that replaced cycle
+     * date so the subscription isn't billed twice days apart.
+     */
+    fun nextAfterDue(start: LocalDate, cycle: BillingCycle, due: LocalDate): LocalDate {
+        val rhythmAfter = cycle.nextOnOrAfter(start, due)
+        if (rhythmAfter == due) return cycle.nextOnOrAfter(start, due.plusDays(1))
+        val following = cycle.nextOnOrAfter(start, rhythmAfter.plusDays(1))
+        val cycleDays = ChronoUnit.DAYS.between(rhythmAfter, following).coerceAtLeast(1L)
+        val gapToNext = ChronoUnit.DAYS.between(due, rhythmAfter)
+        return if (gapToNext * 2L <= cycleDays) following else rhythmAfter
+    }
+
+    /**
      * Billing dates of [sub] that fall inside [range], from today onward only (past charges
      * are represented by the purchases that were actually logged).
      */
@@ -59,12 +81,18 @@ object Renewals {
         if (!sub.isLive) return emptyList()
         // Free-trial days are never renewals: billing starts when the trial ends.
         val start = paidFrom(sub, today) ?: return emptyList()
-        val from = maxOf(range.start, today, sub.nextDueDate, start)
+        val firstDue = maxOf(sub.nextDueDate, start)
+        val from = maxOf(range.start, today, firstDue)
         if (from.isAfter(range.end)) return emptyList()
         val out = ArrayList<LocalDate>()
-        var d = sub.cycle.nextOnOrAfter(start, from)
-        // nextDueDate may have been set by hand off the rhythm — include it (unless it's inside the trial).
-        if (sub.nextDueDate in range && !sub.nextDueDate.isBefore(today) && !sub.nextDueDate.isBefore(start)) out += sub.nextDueDate
+        var d: LocalDate
+        if (!firstDue.isBefore(today)) {
+            if (firstDue in range) out += firstDue
+            val afterFirst = nextAfterDue(start, sub.cycle, firstDue)
+            d = if (afterFirst.isBefore(from)) sub.cycle.nextOnOrAfter(start, from) else afterFirst
+        } else {
+            d = sub.cycle.nextOnOrAfter(start, from)
+        }
         var guard = 0
         while (!d.isAfter(range.end) && guard++ < 400) {
             if (d !in out) out += d
@@ -85,8 +113,7 @@ object Renewals {
      * current period (from anchorDate; open-ended while live, ending at endDate when paused/cancelled).
      * A paused/cancelled subscription without an endDate (older data) has no known current stretch.
      */
-    fun segments(sub: SubscriptionEntity, periods: List<SubscriptionPeriodEntity>): List<BillingSegment> {
-        val today = LocalDate.now()
+    fun segments(sub: SubscriptionEntity, periods: List<SubscriptionPeriodEntity>, today: LocalDate = LocalDate.now()): List<BillingSegment> {
         val past = periods.filter { it.subscriptionId == sub.id }
             .map { BillingSegment(it.startDate, it.endDate, it.amountCents, it.cycle, it.label) }
         // The current run is billed from the end of its free trial, if it had one.
@@ -108,12 +135,13 @@ object Renewals {
         sub: SubscriptionEntity,
         periods: List<SubscriptionPeriodEntity>,
         through: LocalDate,
+        today: LocalDate = through,
     ): java.util.SortedMap<LocalDate, Long> {
-        val max = 3000 // a runaway guard: no subscription has more billing dates than this
+        val maxPerSegment = 10_000L // per-segment runaway guard so earlier long stretches never drop the current segment
         val out = java.util.TreeMap<LocalDate, Long>()
-        for (seg in segments(sub, periods)) {
+        for (seg in segments(sub, periods, today)) {
             var n = 0L
-            while (out.size < max && n < max * 2) {
+            while (n < maxPerSegment) {
                 val d = seg.cycle.nth(seg.start, n++)
                 if (d.isAfter(through) || (seg.end != null && d.isAfter(seg.end))) break
                 out[d] = seg.amountCents

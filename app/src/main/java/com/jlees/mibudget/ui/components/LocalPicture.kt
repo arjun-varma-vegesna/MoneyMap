@@ -31,7 +31,9 @@ fun trimPictures() = pictures.evictAll()
 fun LocalPicture(file: File, contentDescription: String?, maxPx: Int, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val key = "${file.path}@$maxPx"
     val bitmap by produceState(pictures.get(key), key) {
-        if (value == null) value = withContext(Dispatchers.IO) {
+        val cached = pictures.get(key)
+        value = cached
+        if (cached == null) value = withContext(Dispatchers.IO) {
             ImageDecode.decodeUpright(file, maxPx)?.asImageBitmap()?.also { pictures.put(key, it) }
         }
     }

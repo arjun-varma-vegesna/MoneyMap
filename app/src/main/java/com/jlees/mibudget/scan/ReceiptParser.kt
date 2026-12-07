@@ -108,8 +108,11 @@ class ReceiptParser(
         val ranked = votes.entries.sortedByDescending { it.value }.map { it.key }
         val base = results.first()
         val withMerchant = results.firstOrNull { it.merchant != null } ?: base
+        val bestKind = results.maxBy { it.subscriptionScore }
         val texts = results.map { it.rawText }.filter { it.isNotBlank() }.distinct()
         return base.copy(
+            kind = if (results.any { it.kind == ScanKind.SUBSCRIPTION }) ScanKind.SUBSCRIPTION else base.kind,
+            subscriptionScore = bestKind.subscriptionScore,
             isRefund = results.any { it.isRefund },
             merchant = withMerchant.merchant,
             brand = withMerchant.brand,
@@ -152,11 +155,12 @@ class ReceiptParser(
     // "1 234,56", and receipt-style negatives "12.34-" / "12.34 CR". A minus only counts when it
     // touches the number: "TOTAL – 23.45" is a separator, not a negative total.
     private val moneyRegex = Regex(
-        """(?<![\d.,])(?:([-−–(])(?=\$|usd|us\$|\d))?(?:usd|us\$|\$)?\s?(?:([-−–])(?=\d))?""" +
+        """(?<![\d.,])(?:([-−–(])(?=[$€£₹¥]|usd|us\$|eur|gbp|inr|rs\.?|\d))?(?:usd|us\$|eur|gbp|inr|rs\.?|[$€£₹¥])?\s?(?:([-−–])(?=\d))?""" +
             """(\d{1,3}(?:,\d{3})+\.\d{2}|\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:[ \u00A0]\d{3})+,\d{2}|\d{1,7}[.,]\d{2})(?![\d])""" +
             """(?:(-)(?![\d])|\s?(cr)\b)?""",
         RegexOption.IGNORE_CASE,
     )
+    private val amountOnlyLine = Regex("""[\d$€£₹¥.,\s()\-−–+]|usd|eur|gbp|inr|rs\.?""")
     private val dollarWholeRegex = Regex("""\$\s?(\d{1,6})(?![\d.,])""")
     /** A currency without cents (rupiah, yen, won): whole amounts with thousands separators, "Rp 15.000", "¥1,200". */
     private val groupedWholeRegex = Regex("""(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+)(?![\d]|[.,]\d)""")
@@ -229,7 +233,7 @@ class ReceiptParser(
             if (found.isEmpty()) return@forEachIndexed
             var labelLine = line
             // Label on one row, value alone on the next (common in app screenshots).
-            if (line.replace(Regex("""[\d$.,\s()\-−–+]|usd"""), "").isEmpty() && i > 0) {
+            if (line.replace(amountOnlyLine, "").isEmpty() && i > 0) {
                 labelLine = lines[i - 1].lowercase() + " " + line
             }
             var score = 10
@@ -358,10 +362,13 @@ class ReceiptParser(
     }
 
     internal fun pickMerchant(lines: List<String>, sizes: List<Float>, amountLine: Int?, doc: DocType): MerchantPick? {
-        // Email screenshots: "From: Name <x@y.com>"
+        // Email screenshots: "From: Name <x@y.com>" (skip raw email addresses and bank/card payment senders)
         lines.firstOrNull { it.lowercase().startsWith("from:") }?.let { from ->
             val name = from.substringAfter(":").substringBefore("<").trim().trim('"')
-            if (name.length >= 2) return MerchantPick(brands?.match(name)?.name ?: name, brands?.match(name))
+            if (name.length >= 2 && '@' !in name && !isPaymentBrand(name)) {
+                val b = brands?.match(name)?.takeIf { !it.payment }
+                return MerchantPick(b?.name ?: name, b)
+            }
         }
         data class Cand(val text: String, val score: Int, val brand: Brand?)
         val cands = ArrayList<Cand>()

@@ -79,9 +79,10 @@ private fun formatMoney(amount: BigDecimal, code: String): String {
 
 /** Rates like 0.000123 need more digits than 1.13. */
 private fun formatRate(r: Double): String = when {
+    !r.isFinite() || r <= 0.0 -> "—"
     r >= 100 -> String.format("%,.2f", r)
     r >= 1 -> String.format("%.4f", r)
-    else -> String.format("%.6f", r).trimEnd('0')
+    else -> String.format("%.6f", r).trimEnd('0').trimEnd('.', ',')
 }
 
 /** Currency converter using daily central-bank rates (saved for offline use). */
@@ -90,8 +91,11 @@ fun CurrencyScreen(onBack: () -> Unit, vm: CurrencyViewModel = viewModel(factory
     val s by vm.state.collectAsStateWithLifecycle()
     // Which side the picker is choosing for: "from", "to" or null (closed).
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
-    // Same rules as every amount box: "1,234.50", "1.234,50" and "12,5" all work.
-    val amount = com.jlees.mibudget.domain.Money.parse(s.amount)?.let { BigDecimal.valueOf(it, 2) }
+    // Parse with the source currency's decimal precision (independent of the app's budget currency).
+    val amount = com.jlees.mibudget.domain.Money.parseDecimal(
+        s.amount,
+        wholeAmounts = com.jlees.mibudget.domain.Currencies.fractionDigits(s.from) == 0,
+    )
     val converted = amount?.let { s.table?.convert(it, s.from, s.to) }
     val rate = s.table?.rate(s.from, s.to)
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current

@@ -95,6 +95,9 @@ fun PurchasesScreen(
     androidx.activity.compose.BackHandler(enabled = !inSelection && searching) { searching = false; vm.setQuery("") }
     val haptics = com.jlees.mibudget.ui.common.LocalHaptics.current
     val settings = com.jlees.mibudget.ui.common.LocalSettings.current
+    val exportCsvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> if (uri != null) vm.exportFilteredCsv(uri) }
     // a search left alone for a moment goes into Recent Searches (when that's on)
     androidx.compose.runtime.LaunchedEffect(query, searching) {
         if (searching && query.isNotBlank()) { kotlinx.coroutines.delay(1500); vm.rememberSearch(query) }
@@ -136,6 +139,24 @@ fun PurchasesScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header") { Box(Modifier.monthSwipe(settings.swipeMonths && !vm.isScoped, { dir -> if (!vm.stepMonth(-dir)) noMore++ }, { haptics?.tick() })) { header() } }
+            // Dedicated 3-section switcher: Spends (here), Income, and Borrows & Lends — kept strictly separate.
+            if (!vm.isScoped && !inSelection) item(key = "section-tabs") {
+                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    com.jlees.mibudget.ui.common.ConnectedChoice(
+                        listOf(
+                            "spends" to "Spends",
+                            "income" to "Income",
+                            "debts" to "Borrows & Lends",
+                        ),
+                        "spends",
+                    ) { picked ->
+                        when (picked) {
+                            "income" -> onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME)
+                            "debts" -> onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS)
+                        }
+                    }
+                }
+            }
             // until the month's purchases are in: the page's skeleton (the total, the chart, the rows), not a "$0.00"
             if (state.loading) { item(key = "skeleton") { if (vm.isScoped) com.jlees.mibudget.ui.common.BoneRows() else com.jlees.mibudget.ui.common.HomeSkeleton() }; return@LazyColumn }
             item(key = "chart", contentType = "chart") { Box(Modifier.monthSwipe(settings.swipeMonths && !vm.isScoped, { dir -> if (!vm.stepMonth(-dir)) noMore++ }, { haptics?.tick() })) {
@@ -280,10 +301,12 @@ fun PurchasesScreen(
                     title = com.jlees.mibudget.domain.MonthNav.title(f, state.today),
                     preset = f.datePreset,
                     onPreset = { p -> if (p == DatePreset.CUSTOM) showFilters = true else vm.updateFilter { it.copy(datePreset = p, customRange = null) } },
+                    hideAmounts = settings.hideAmounts,
+                    onToggleHideAmounts = vm::toggleHideAmounts,
                 )
             }
         }
-        val shake = com.jlees.mibudget.ui.common.shakeOffset(noMore % 2 == 1)
+        val shake = com.jlees.mibudget.ui.common.shakeOffset(noMore)
         var menuOpen by remember { mutableStateOf(false) }
         var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         var addOpen by remember { mutableStateOf(false) }
@@ -332,12 +355,15 @@ fun PurchasesScreen(
         ItemMenuFor(
             open = menuOpen, origin = menuAnchor, onDismiss = { menuOpen = false },
             title = com.jlees.mibudget.domain.MonthNav.title(f, state.today),
-            subtitle = "${Money.format(state.total)} spent · ${com.jlees.mibudget.domain.plural(state.count, "purchase")}",
+            subtitle = "${Money.display(state.total, settings.hideAmounts)} spent · ${com.jlees.mibudget.domain.plural(state.count, "purchase")}",
             filter = f, canClear = state.canClear,
             onSearch = { searching = true }, onFilters = { showFilters = true },
             onCheckSplit = onCheckSplit, onCurrency = onCurrency, onTipCalculator = onTipCalculator,
+            onIncome = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) },
+            onDebts = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS) },
             onSubscriptions = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) },
             onPaymentMethods = onPaymentMethods,
+            onExportCsv = if (state.count > 0) ({ exportCsvLauncher.launch(vm.exportFilteredFileName()) }) else null,
             onClear = { vm.clearFilters() }, renewalsSoon = o.upcoming.size,
         )
     } }
@@ -410,7 +436,10 @@ private fun ItemMenuFor(
     filter: com.jlees.mibudget.domain.PurchaseFilter, canClear: Boolean,
     onSearch: () -> Unit, onFilters: () -> Unit,
     onCheckSplit: () -> Unit, onCurrency: () -> Unit, onTipCalculator: () -> Unit,
-    onSubscriptions: () -> Unit, onPaymentMethods: () -> Unit, onClear: () -> Unit, renewalsSoon: Int,
+    onIncome: () -> Unit, onDebts: () -> Unit,
+    onSubscriptions: () -> Unit, onPaymentMethods: () -> Unit,
+    onExportCsv: (() -> Unit)?,
+    onClear: () -> Unit, renewalsSoon: Int,
 ) {
     com.jlees.mibudget.ui.common.ItemMenu(
         open = open, origin = origin, onDismiss = onDismiss, icon = Sym.CalendarMonth, title = title, subtitle = subtitle,
@@ -425,8 +454,11 @@ private fun ItemMenuFor(
             com.jlees.mibudget.ui.common.MenuTool(Sym.CurrencyExchange, "Currency Converter", onClick = onCurrency),
         ),
         rows = listOfNotNull(
+            com.jlees.mibudget.ui.common.MenuRow(Sym.AccountBalanceWallet, "Income (Salary & Other)", onClick = onIncome),
+            com.jlees.mibudget.ui.common.MenuRow(Sym.Groups, "Borrows & Lends", onClick = onDebts),
             com.jlees.mibudget.ui.common.MenuRow(Sym.Autorenew, if (renewalsSoon > 0) "Subscriptions · $renewalsSoon renewing soon" else "Subscriptions", onClick = onSubscriptions),
             com.jlees.mibudget.ui.common.MenuRow(Sym.CreditCard, "Payment Methods", onClick = onPaymentMethods),
+            onExportCsv?.let { com.jlees.mibudget.ui.common.MenuRow(Sym.UploadFile, "Export Filtered CSV", onClick = it) },
             if (canClear) com.jlees.mibudget.ui.common.MenuRow(Sym.Close, "Clear Filters", onClick = onClear) else null,
         ),
     )

@@ -49,15 +49,16 @@ fun PurchaseListItem(
 ) {
     val cs = MaterialTheme.colorScheme
     val refundInk = cs.primary
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     MiListRow(
         title = p.merchant,
         // the amount first ("+" in the refund colour for a scanned return; crossed out with what still counts when refunded)
         lead = buildAnnotatedString {
-            val amount = if (p.amountCents < 0) "+" + Money.format(-p.amountCents) else Money.format(p.amountCents)
+            val amount = if (p.amountCents < 0) "+" + Money.display(-p.amountCents, hidden) else Money.display(p.amountCents, hidden)
             withStyle(SpanStyle(color = if (p.amountCents < 0) refundInk else cs.primary,
                 textDecoration = if (p.isRefunded) TextDecoration.LineThrough else null)) { append(amount) }
             if (p.isRefunded) withStyle(SpanStyle(color = refundInk)) {
-                append("  " + if (p.fullyRefunded) "Refunded" else Money.format(p.spentCents))
+                append("  " + if (p.fullyRefunded) "Refunded" else Money.display(p.spentCents, hidden))
             }
         },
         details = buildAnnotatedString {

@@ -38,7 +38,11 @@ fun rememberImageSource(title: String = "Scan", onResult: (Uri?) -> Unit): () ->
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         // Some camera apps echo back our own EXTRA_OUTPUT uri as data: that's the capture, not a pick.
-        val picked = res.data?.data?.takeIf { it.authority != "${context.packageName}.fileprovider" }
+        val picked = res.data?.data?.takeIf { uri ->
+            val auth = uri.authority?.substringAfter('@')
+            uri.scheme.equals("content", ignoreCase = true) &&
+                auth != null && !auth.equals("${context.packageName}.fileprovider", ignoreCase = true)
+        }
         val captured = cameraPath?.let(::File)?.takeIf { it.exists() && it.length() > 0 }
         val uri = when {
             res.resultCode != Activity.RESULT_OK -> null

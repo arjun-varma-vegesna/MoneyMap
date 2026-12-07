@@ -9,17 +9,21 @@ object ChartGeometry {
     fun sweeps(values: List<Long>, minDeg: Float): List<Float> {
         val full = 360f
         if (values.isEmpty()) return emptyList()
-        if (minDeg * values.size >= full) return List(values.size) { full / values.size }
+        val clean = values.map { maxOf(0L, it).toDouble() }
+        val total = clean.sum()
+        if (total <= 0.0 || minDeg * values.size >= full) return List(values.size) { full / values.size }
+        val floor = minDeg.coerceAtLeast(0f)
         val fixed = BooleanArray(values.size)
         while (true) {
-            val free = full - minDeg * fixed.count { it }
-            val rest = values.indices.filter { !fixed[it] }.sumOf { values[it] }.toDouble()
-            // Every unfixed value at least minDeg? Then the proportional split of what's left holds.
-            val newlyFixed = values.indices.filter { !fixed[it] && (rest <= 0.0 || values[it] / rest * free < minDeg) }
+            val free = full - floor * fixed.count { it }
+            val rest = clean.indices.filter { !fixed[it] }.sumOf { clean[it] }
+            // Every unfixed value at least floor? Then the proportional split of what's left holds.
+            val newlyFixed = clean.indices.filter { !fixed[it] && (rest <= 0.0 || clean[it] / rest * free < floor) }
             if (newlyFixed.isEmpty()) {
-                return values.indices.map { if (fixed[it]) minDeg else (values[it] / rest * free).toFloat() }
+                return clean.indices.map { if (fixed[it]) floor else (clean[it] / rest * free).toFloat() }
             }
             newlyFixed.forEach { fixed[it] = true }
+            if (fixed.all { it }) return List(values.size) { full / values.size }
         }
     }
 
@@ -27,19 +31,27 @@ object ChartGeometry {
      * Keeps the [max]-1 biggest of [values] (already biggest first) and adds up the rest into one, so a round chart
      * never has more segments than fit. Returns how many are kept as they are; the rest become one "Other".
      */
-    fun keptCount(size: Int, max: Int): Int = if (size <= max) size else max - 1
+    fun keptCount(size: Int, max: Int): Int = if (size <= max) size else (max - 1).coerceAtLeast(0)
 
     /**
      * Value labels for a line chart's grid: 0 and up to 3 round steps (1, 2 or 5 × a power of ten, in cents)
      * reaching at least [max].
      */
-    fun gridSteps(max: Long): List<Long> {
+    fun gridSteps(max: Long, minStep: Long = if (Money.wholeAmounts) 100L else 1L): List<Long> {
         val count = 3
         if (max <= 0) return listOf(0)
         val raw = max.toDouble() / count
         val mag = Math.pow(10.0, Math.floor(Math.log10(raw)))
-        val step = listOf(1.0, 2.0, 5.0, 10.0).map { it * mag }.first { it >= raw }.toLong().coerceAtLeast(1)
-        return (0..count).map { it * step }.takeWhile { it <= max + step - 1 }
+        val candidate = listOf(1.0, 2.0, 5.0, 10.0).map { it * mag }.first { it >= raw }
+        val step = if (candidate >= (Long.MAX_VALUE / count).toDouble()) Long.MAX_VALUE / count
+        else candidate.toLong().coerceAtLeast(minStep.coerceAtLeast(1L))
+        val out = ArrayList<Long>(count + 1)
+        for (i in 0..count) {
+            val v = i * step
+            out += v
+            if (v >= max) break
+        }
+        return out
     }
 
     /** The day with the least and the most spent (days with nothing spent don't count as lowest). */

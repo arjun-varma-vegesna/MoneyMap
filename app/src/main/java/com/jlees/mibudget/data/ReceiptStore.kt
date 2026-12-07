@@ -27,10 +27,15 @@ class ReceiptStore(
     val dir: File = File(context.filesDir, folder).apply { mkdirs() }
 
     /** The picture called [name], always inside this store's folder (only the name's last part counts). */
-    fun file(name: String): File = File(dir, File(name).name)
+    fun file(name: String): File {
+        val base = File(name).name
+        require(base.isNotEmpty() && base != "." && base != "..") { "Invalid file name" }
+        return File(dir, base)
+    }
 
     /** Copies an image into private storage, downscaled and compressed. Returns the file name. */
     suspend fun importImage(uri: Uri): String = withContext(Dispatchers.IO) {
+        dir.mkdirs()
         val name = "${UUID.randomUUID()}.webp"
         val target = File(dir, name)
         try {
@@ -56,12 +61,14 @@ class ReceiptStore(
             // WEBP_LOSSY is Android 11+; before that, WEBP with a quality below 100 is the same lossy WebP
             @Suppress("DEPRECATION")
             val format = if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-            bitmap.compress(format, quality, out)
+            check(bitmap.compress(format, quality, out)) { "Couldn't save that picture" }
         }
     }
 
     fun delete(name: String) {
-        file(name).delete()
+        val base = File(name).name
+        if (base.isEmpty() || base == "." || base == "..") return
+        File(dir, base).takeIf { it.isFile }?.delete()
     }
 
     /**

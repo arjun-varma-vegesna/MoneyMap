@@ -31,13 +31,35 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_LIBRARY = "open_library"
         /** The app icon's "Add Purchase" shortcut. */
         const val ACTION_ADD_PURCHASE = "com.jlees.mibudget.ADD_PURCHASE"
+        private const val KEY_SHARED_IMAGE = "state_shared_image"
+        private const val KEY_SHARED_TEXT = "state_shared_text"
+        private const val KEY_OPEN_SUB = "state_open_sub"
+        private const val KEY_OPEN_LIB = "state_open_lib"
+        private const val KEY_ADD_PURCHASE = "state_add_purchase"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SHARED_IMAGE, sharedImage)
+        outState.putString(KEY_SHARED_TEXT, sharedText)
+        outState.putString(KEY_OPEN_SUB, openSubscriptionId)
+        outState.putBoolean(KEY_OPEN_LIB, openLibrary)
+        outState.putBoolean(KEY_ADD_PURCHASE, addPurchase)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = (application as MiApp).container
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        } else {
+            sharedImage = savedInstanceState.getString(KEY_SHARED_IMAGE)
+            sharedText = savedInstanceState.getString(KEY_SHARED_TEXT)
+            openSubscriptionId = savedInstanceState.getString(KEY_OPEN_SUB)
+            openLibrary = savedInstanceState.getBoolean(KEY_OPEN_LIB, false)
+            addPurchase = savedInstanceState.getBoolean(KEY_ADD_PURCHASE, false)
+        }
         // The first frame waits (without blocking the main thread) until the settings are in, so a Dark-theme user never
         // sees a white flash and Hide From Screenshots covers the very first frame; until then the window shows its
         // near-black background, as the splash. settings.json is small and usually loaded by now.
@@ -132,8 +154,10 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Only content:// pictures from other apps. file:// would read our own private files with our
-     * permissions, and our own FileProvider could be used the same way.
+     * permissions, and our own FileProvider (including multi-user "0@authority" prefixes) could be used the same way.
      */
-    private fun acceptableShare(uri: Uri): Boolean =
-        uri.scheme.equals("content", ignoreCase = true) && uri.authority != "$packageName.fileprovider"
+    private fun acceptableShare(uri: Uri): Boolean {
+        val auth = uri.authority?.substringAfter('@') ?: return false
+        return uri.scheme.equals("content", ignoreCase = true) && !auth.equals("$packageName.fileprovider", ignoreCase = true)
+    }
 }

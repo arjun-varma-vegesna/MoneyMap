@@ -96,7 +96,9 @@ class SplitStore(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     suspend fun load(): SavedSplit? = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString(SavedSplit.serializer(), file.readText()) }.getOrNull()
+        synchronized(writeLock) {
+            runCatching { json.decodeFromString(SavedSplit.serializer(), file.readText()) }.getOrNull()
+        }
     }
 
     suspend fun save(split: SavedSplit) = withContext(Dispatchers.IO) { saveNow(split) }
@@ -139,21 +141,25 @@ class SplitStore(private val context: Context) {
      * so nothing was saved). Run when the screen closes and at app start.
      */
     fun cleanupPhotos(before: Long = Long.MAX_VALUE) {
-        runCatching {
-            val keep = runCatching { json.decodeFromString(SavedSplit.serializer(), file.readText()).image }.getOrNull()
-                ?.let { File(it).name }
-            photos.cleanupOrphans(setOfNotNull(keep), before)
-            // photos kept by 1.0.0 and earlier, beside the saved split
-            dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") && it.name != keep }?.forEach { it.delete() }
-            File(dir, "check_split.json.tmp").delete()
+        synchronized(writeLock) {
+            runCatching {
+                val keep = runCatching { json.decodeFromString(SavedSplit.serializer(), file.readText()).image }.getOrNull()
+                    ?.let { File(it).name }
+                photos.cleanupOrphans(setOfNotNull(keep), before)
+                // photos kept by 1.0.0 and earlier, beside the saved split
+                dir.listFiles()?.filter { it.name.startsWith("check_split_receipt_") && it.name != keep }?.forEach { it.delete() }
+                dir.listFiles()?.filter { it.name.startsWith("check_split.json") && it.name.endsWith(".tmp") }?.forEach { it.delete() }
+            }
         }
     }
 
     /** Forget the saved split and its photo. */
     fun clear() {
-        runCatching {
-            file.delete()
-            photos.cleanupOrphans(emptySet())
+        synchronized(writeLock) {
+            runCatching {
+                file.delete()
+                photos.cleanupOrphans(emptySet())
+            }
         }
     }
 }

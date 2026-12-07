@@ -86,7 +86,8 @@ class StoresTest {
     }
 
     @Test fun aSettingsSaveThatFailsIsReportedNotThrown() = runBlocking {
-        val blocker = File(ctx.filesDir, "settings.json.tmp").apply { mkdirs() } // the save can't write its temporary file
+        // Non-empty directory at the target path prevents atomic replacement on all platforms.
+        val blocker = File(ctx.filesDir, "settings.json").apply { mkdirs(); File(this, "keep").writeText("x") }
         var failed = 0
         val settings = SettingsRepository(ctx) { failed++ }
         try {

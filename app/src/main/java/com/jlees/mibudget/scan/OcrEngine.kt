@@ -30,9 +30,9 @@ import java.io.File
 class OcrEngine(private val context: Context) {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
-    suspend fun scan(uri: Uri): OcrScan {
-        val original = withContext(Dispatchers.IO) { decodeUpright(uri, maxDim = 2400) }
-            ?: return OcrScan(listOf(read(InputImage.fromFilePath(context, uri))))
+    suspend fun scan(uri: Uri): OcrScan = withContext(Dispatchers.IO) {
+        val original = decodeUpright(uri, maxDim = 2400)
+            ?: return@withContext OcrScan(listOf(read(InputImage.fromFilePath(context, uri))))
         val pages = ArrayList<OcrPage>()
         // Bitmaps are freed as soon as they're no longer needed — and on errors/cancellation too.
         var big: Bitmap? = original
@@ -42,7 +42,7 @@ class OcrEngine(private val context: Context) {
             pages += read(InputImage.fromBitmap(original, 0))
 
             // Cleaned-up copies at a smaller size (faster, and plenty for display digits).
-            val sm = scaleDown(original, 1600)
+            val sm = withContext(Dispatchers.Default) { scaleDown(original, 1600) }
             small = sm
             if (sm !== original) { free(original); big = null } // the full-size photo isn't needed any more
             val w = sm.width
@@ -54,15 +54,16 @@ class OcrEngine(private val context: Context) {
             }
             free(sm); small = null; big = null
             for (invert in listOf(false, true)) {
-                val bmp = withContext(Dispatchers.Default) {
-                    val out = ImageEnhance.toArgb(ImageEnhance.enhance(gray, w, h, invert))
-                    Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
-                }
+                var bmp: Bitmap? = null
                 try {
+                    bmp = withContext(Dispatchers.Default) {
+                        val out = ImageEnhance.toArgb(ImageEnhance.enhance(gray, w, h, invert))
+                        Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+                    }
                     pages += read(InputImage.fromBitmap(bmp, 0))
                 } catch (e: CancellationException) {
                     throw e // leaving the screen stops the scan (it used to carry on regardless)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     // One cleaned-up pass failing isn't fatal: the others still vote.
                 } finally {
                     free(bmp)
@@ -72,7 +73,7 @@ class OcrEngine(private val context: Context) {
             free(small)
             free(big)
         }
-        return OcrScan(pages)
+        OcrScan(pages)
     }
 
     /**

@@ -53,9 +53,18 @@ class CategoryTree(val all: List<CategoryEntity>) {
         return out
     }
 
-    /** Would moving [id] under [newParent] create a cycle? */
-    fun wouldCycle(id: String, newParent: String?): Boolean =
-        newParent != null && newParent in subtreeIds(id)
+    /** Would moving [id] under [newParent] create a cycle? Checks both the clean tree and raw parent chains. */
+    fun wouldCycle(id: String, newParent: String?): Boolean {
+        if (newParent == null) return false
+        if (newParent == id || newParent in subtreeIds(id)) return true
+        val seen = HashSet<String>()
+        var cur: String? = newParent
+        while (cur != null && seen.add(cur)) {
+            if (cur == id) return true
+            cur = byId[cur]?.parentId
+        }
+        return false
+    }
 
     /** Depth-first list with depth, for pickers. With [open] set, only the children of those ids are listed. */
     fun flattened(open: Set<String>? = null): List<Pair<CategoryEntity, Int>> {

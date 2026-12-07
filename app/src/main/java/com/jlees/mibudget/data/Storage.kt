@@ -11,15 +11,30 @@ import java.time.LocalDate
  * crash or power loss leaves either the old file or the new one, never an empty or partial one.
  */
 fun writeAtomically(file: File, text: String) {
-    file.parentFile?.mkdirs()
-    val tmp = File(file.path + ".tmp")
-    FileOutputStream(tmp).use { out ->
-        out.write(text.toByteArray())
-        out.fd.sync()
-    }
-    if (!tmp.renameTo(file)) {
-        file.delete()
-        if (!tmp.renameTo(file)) error("Couldn't save ${file.name}")
+    val dir = file.parentFile?.apply { mkdirs() } ?: File(".")
+    val tmp = File.createTempFile("${file.name}.", ".tmp", dir)
+    try {
+        FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        try {
+            java.nio.file.Files.move(
+                tmp.toPath(),
+                file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(
+                tmp.toPath(),
+                file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    } catch (t: Throwable) {
+        tmp.delete()
+        throw t
     }
 }
 

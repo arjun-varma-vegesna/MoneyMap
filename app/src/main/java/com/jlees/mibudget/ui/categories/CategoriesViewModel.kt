@@ -10,9 +10,12 @@ import com.jlees.mibudget.data.CategoryTemplate
 import com.jlees.mibudget.data.DefaultCategories
 import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
+import com.jlees.mibudget.data.db.PurchaseSource
 import com.jlees.mibudget.data.db.SubscriptionEntity
 import com.jlees.mibudget.data.db.isLive
+import com.jlees.mibudget.domain.BudgetForecast
 import com.jlees.mibudget.domain.BudgetPeriod
+import com.jlees.mibudget.domain.BudgetProjection
 import com.jlees.mibudget.domain.BudgetStatus
 import com.jlees.mibudget.domain.Budgets
 import com.jlees.mibudget.domain.CategoryTree
@@ -50,6 +53,7 @@ data class CategoriesUiState(
     val subscriptionsHere: List<SubscriptionEntity> = emptyList(),
     val uncategorizedCount: Int = 0,
     val budgets: List<BudgetStatus> = emptyList(),
+    val projections: Map<String, BudgetProjection> = emptyMap(),
     val monthlyBudgetTotal: Long = 0,
     val monthlySpentTotal: Long = 0,
     val missingTemplates: List<CategoryTemplate> = emptyList(),
@@ -90,6 +94,13 @@ class CategoriesViewModel(private val c: AppContainer, handle: SavedStateHandle)
 
         // Only top-level budgets are summed so a parent + child budget isn't double counted.
         val topBudgets = statuses.filter { s -> tree.path(s.category.id).dropLast(1).none { it.budgetCents != null } }
+        val projections = statuses.associate { s ->
+            val subIds = tree.subtreeIds(s.category.id)
+            val discretionary = purchases
+                .filter { it.date in s.range && it.categoryId in subIds && it.source != PurchaseSource.SUBSCRIPTION && it.subscriptionId == null }
+                .sumOf { it.spentCents }
+            s.category.id to BudgetForecast.project(s, subs, tree, discretionarySpentCents = discretionary)
+        }
         CategoriesUiState(
             loading = false,
             tree = tree,
@@ -103,6 +114,7 @@ class CategoriesViewModel(private val c: AppContainer, handle: SavedStateHandle)
             subscriptionsHere = if (folder != null) subs.filter { it.categoryId in folderIds && it.isLive } else emptyList(),
             uncategorizedCount = purchases.count { it.categoryId == null || it.categoryId !in tree.byId },
             budgets = statuses.sortedByDescending { it.fraction },
+            projections = projections,
             monthlyBudgetTotal = topBudgets.sumOf { Math.round(it.budgetCents * it.category.budgetPeriod.perMonth) },
             monthlySpentTotal = topBudgets.sumOf { s ->
                 val ids = tree.subtreeIds(s.category.id)
@@ -112,13 +124,22 @@ class CategoriesViewModel(private val c: AppContainer, handle: SavedStateHandle)
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoriesUiState())
 
-    fun save(category: CategoryEntity, onError: (String) -> Unit = {}) = viewModelScope.launch {
-        runCatching { c.repository.saveCategory(category) }.onFailure { onError(it.readable("Couldn't save")) }
+    fun save(category: CategoryEntity, onError: ((String) -> Unit)? = null) = viewModelScope.launch {
+        try {
+            c.repository.saveCategory(category)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val msg = e.readable("Couldn't save")
+            if (onError != null) onError(msg) else com.jlees.mibudget.ui.common.Notices.show(msg)
+        }
     }
 
-    fun delete(cat: CategoryEntity) = viewModelScope.launch(c.failures) {
-        val undo = c.repository.deleteCategory(cat.id) ?: return@launch
-        com.jlees.mibudget.ui.common.Notices.undo("Deleted ${cat.name}") { c.appScope.launch { undo() } }
+    fun delete(cat: CategoryEntity) {
+        c.appScope.launch(c.failures) {
+            val undo = c.repository.deleteCategory(cat.id) ?: return@launch
+            com.jlees.mibudget.ui.common.Notices.undo("Deleted ${cat.name}") { c.appScope.launch(c.failures) { undo() } }
+        }
     }
 
     fun addTemplates(keys: Set<String>) = viewModelScope.launch(c.failures) { c.repository.addTemplates(keys) }

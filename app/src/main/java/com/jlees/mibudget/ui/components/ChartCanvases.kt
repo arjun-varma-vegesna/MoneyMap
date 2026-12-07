@@ -381,7 +381,9 @@ internal fun TrendCanvas(daily: List<Pair<LocalDate, Long>>, progress: () -> Flo
             val bw = t.size.width + pad * 2
             val bh = t.size.height + pad * 2
             val above = pt.y - 8.dp.toPx() - bh >= 0f
-            val bx = (pt.x - bw / 2).coerceIn(left, size.width - bw)
+            val maxX = (size.width - bw).coerceAtLeast(0f)
+            val minX = left.coerceAtMost(maxX)
+            val bx = (pt.x - bw / 2).coerceIn(minX, maxX)
             val by = if (above) pt.y - 8.dp.toPx() - bh else pt.y + 8.dp.toPx()
             drawRoundRect(cs.inverseSurface, Offset(bx, by), androidx.compose.ui.geometry.Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
             drawText(t, topLeft = Offset(bx + pad, by + pad))

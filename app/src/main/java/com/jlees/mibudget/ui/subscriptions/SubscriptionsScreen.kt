@@ -81,9 +81,12 @@ fun SubscriptionsScreen(
     onScan: () -> Unit,
     /** Reopen the unfinished new subscription (null = nothing to resume). */
     onResume: (() -> Unit)? = null,
+    /** Open the new subscription editor pre-filled from a detected recurring charge. */
+    onTrackCandidate: () -> Unit = onAdd,
     vm: SubscriptionsViewModel = viewModel(factory = AppViewModels.Factory),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     var sortMenu by rememberSaveable { mutableStateOf(false) }
     val permission = rememberNotificationPermission()
     // Ask the first time reminders matter: you've got a subscription and reminders are on.
@@ -142,7 +145,7 @@ fun SubscriptionsScreen(
                     Sym.Warning,
                     if (ended == LocalDate.now()) "${s.name}'s Free Trial Ends Today" else "${s.name}'s Free Trial Has Ended",
                     (if (ended != null && ended != LocalDate.now()) "Ended ${ended.format(MediumDate)}. " else "") +
-                        "You're now being charged ${Money.format(s.amountCents)}${s.cycle.shortSuffix}.",
+                        "You're now being charged ${Money.display(s.amountCents, hidden)}${s.cycle.shortSuffix}.",
                     Modifier.padding(horizontal = 20.dp, vertical = 6.dp), warning = true,
                     action = "Keep It", onAction = { vm.keepAfterTrial(s.id) },
                     // cancelling needs a stop date and maybe a refund note: the editor handles that
@@ -155,6 +158,34 @@ fun SubscriptionsScreen(
                     Sym.HourglassBottom, "Free Trial Ending Soon",
                     state.trialsEndingSoon.joinToString { it.name + " (" + (it.trialEndDate?.format(MediumDate) ?: "") + ")" },
                     Modifier.padding(horizontal = 20.dp, vertical = 6.dp), warning = true,
+                )
+            }
+
+            // Silent price changes noticed from recent receipts, texts, or statement imports.
+            items(state.priceChanges, key = { "price-change-" + it.subscription.id }) { ch ->
+                val sign = if (ch.isIncrease) "+" else "−"
+                val yrImpact = Money.display(kotlin.math.abs(ch.yearlyDeltaCents), hidden)
+                com.jlees.mibudget.ui.common.FormBanner(
+                    if (ch.isIncrease) Sym.TrendingUp else Sym.TrendingDown,
+                    "${ch.subscription.name} Price Changed",
+                    "Recent charge was ${Money.display(ch.observedCents, hidden)} instead of ${Money.display(ch.subscription.amountCents, hidden)} ($sign$yrImpact/yr).",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    warning = ch.isIncrease,
+                    action = "Update Price",
+                    onAction = { onOpen(ch.subscription.id) },
+                )
+            }
+
+            // Recurring charges detected automatically from purchase history.
+            items(state.recurringSuggestions, key = { "recurring-" + it.merchantKey }) { cand ->
+                com.jlees.mibudget.ui.common.FormBanner(
+                    Sym.AutoAwesome,
+                    "Possible Subscription · ${cand.displayMerchant}",
+                    "Looks ${cand.cycle.label.lowercase()} (${Money.display(cand.typicalAmountCents, hidden)}${cand.cycle.shortSuffix}) · seen ${cand.occurrences} times.",
+                    Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    action = "Track",
+                    onAction = { vm.prepareTrackRecurring(cand); onTrackCandidate() },
+                    secondary = "Dismiss" to { vm.dismissRecurring(cand.merchantKey) },
                 )
             }
 
@@ -191,9 +222,10 @@ fun SubscriptionsScreen(
 /** What subscriptions come to, at the top of the page, as the one number a page is about. */
 @Composable
 private fun SummaryCard(state: SubscriptionsUiState) {
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     com.jlees.mibudget.ui.common.FormHero(
-        Sym.Subscriptions, "Per Month", Money.format(state.monthlyTotal),
-        "${Money.format(state.yearlyTotal)} per year · ${state.liveCount} active", Modifier.padding(horizontal = 20.dp),
+        Sym.Subscriptions, "Per Month", Money.display(state.monthlyTotal, hidden),
+        "${Money.display(state.yearlyTotal, hidden)} per year · ${state.liveCount} active", Modifier.padding(horizontal = 20.dp),
     )
 }
 
@@ -225,8 +257,9 @@ private fun UpcomingRow(items: List<SubscriptionEntity>, state: SubscriptionsUiS
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
                     Text(
-                        Money.format(s.amountCents) + s.cycle.shortSuffix,
+                        Money.display(s.amountCents, hidden) + s.cycle.shortSuffix,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                     )
@@ -281,10 +314,11 @@ internal fun SubscriptionRow(s: SubscriptionEntity, cat: com.jlees.mibudget.data
         onClick = onClick,
         dim = inactive,
         trailing = {
+            val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
             Column(horizontalAlignment = Alignment.End) {
-                Text(Money.format(s.amountCents) + s.cycle.shortSuffix, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                Text(Money.display(s.amountCents, hidden) + s.cycle.shortSuffix, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 if (s.cycle.unit != com.jlees.mibudget.domain.CycleUnit.MONTH || s.cycle.count != 1) {
-                    Text("≈ ${Money.format(s.monthlyCents)}/mo", color = cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("≈ ${Money.display(s.monthlyCents, hidden)}/mo", color = cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 if (s.autoLog && !inactive) Icon(Sym.Autorenew, "Logged automatically", Modifier.size(14.dp), tint = cs.primary)
             }

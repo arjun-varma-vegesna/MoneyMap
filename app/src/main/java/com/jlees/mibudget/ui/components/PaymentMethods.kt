@@ -124,20 +124,31 @@ fun PaymentMethodField(
     }
     if (creating) {
         val scope = rememberCoroutineScope()
+        var saving by rememberSaveable { mutableStateOf(false) }
         PaymentMethodEditSheet(
             initial = PaymentMethodEntity(name = "", sortOrder = methods.size),
             isNew = true,
             importIcon = importIcon,
             onSave = { m ->
+                if (saving) return@PaymentMethodEditSheet
+                saving = true
                 scope.launch {
-                    onCreate(m)
-                    onSelect(m.id)
-                    creating = false
-                    open = false
+                    try {
+                        onCreate(m)
+                        onSelect(m.id)
+                        creating = false
+                        open = false
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        com.jlees.mibudget.ui.common.Notices.show("Couldn't save that payment method")
+                    } finally {
+                        saving = false
+                    }
                 }
             },
             onDelete = null,
-            onDismiss = { creating = false },
+            onDismiss = { if (!saving) creating = false },
         )
     }
 }

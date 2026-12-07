@@ -78,7 +78,7 @@ fun SubscriptionEditScreen(
     var showScanText by rememberSaveable { mutableStateOf(false) }
     var customCycle by rememberSaveable { mutableStateOf(false) }
     var showResume by rememberSaveable { mutableStateOf(false) }
-    var editingPeriod by rememberSaveable { mutableStateOf<SubscriptionPeriodEntity?>(null) }
+    var editingPeriod by androidx.compose.runtime.remember { mutableStateOf<SubscriptionPeriodEntity?>(null) }
     val syncPrompt by vm.syncPrompt.collectAsStateWithLifecycle()
     val allMethods by vm.paymentMethods.collectAsStateWithLifecycle()
     // Existing subscriptions open as a read-only preview; the Edit button switches to the editor.
@@ -141,9 +141,10 @@ fun SubscriptionEditScreen(
                 PriceSection(form, vm)
 
                 FormHeading("Billing")
-                val pastCount by produceState(0, form.anchorDate, form.cycleUnit, form.cycleCount, form.autoLog, form.status, form.trialEndDate, form.price) {
-                    value = vm.pastPaymentCount()
+                val pastSummary by produceState(0 to 0L, form.anchorDate, form.cycleUnit, form.cycleCount, form.autoLog, form.status, form.trialEndDate, form.price, form.endDate, form.periods) {
+                    value = vm.pastPaymentSummary()
                 }
+                val (pastCount, pastTotal) = pastSummary
                 com.jlees.mibudget.ui.common.FormGroup {
                     val custom = customCycle || form.cycle !in BillingCycle.presets
                     com.jlees.mibudget.ui.common.FormRow(
@@ -174,7 +175,7 @@ fun SubscriptionEditScreen(
                 }
                 if (vm.isNew && pastCount > 0) FormNote(
                     "${com.jlees.mibudget.domain.plural(pastCount, "past payment")} since the start date will be added to your purchases" +
-                        (form.amountCents?.let { " (${Money.format(it * pastCount)} total)" } ?: "") + ".",
+                        (if (pastTotal > 0L) " (${Money.format(pastTotal)} total)" else "") + ".",
                 )
 
                 FormHeading("Status")
@@ -344,7 +345,7 @@ fun SubscriptionEditScreen(
 @Composable
 private fun PriceSection(form: SubscriptionForm, vm: SubscriptionEditViewModel) {
     val p = form.price
-    fun hint(f: PriceField) = if (p.derived == f && p.text(f).isNotBlank()) "Calculated" else null
+    fun hint(f: PriceField) = if (p.hasDerived && p.derived == f && p.text(f).isNotBlank()) "Calculated" else null
     FormHeading("Price")
     com.jlees.mibudget.ui.common.FormGroup {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

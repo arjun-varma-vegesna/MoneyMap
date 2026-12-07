@@ -29,29 +29,32 @@ data class PaymentText(
 object PaymentTextRules {
     // ---- what isn't a payment, whatever amounts it mentions
     private val notPayment = Regex(
-        """\b(otp|one[ -]time password|verification code|is your code|do not share|don'?t share|declined|failed|unsuccessful|""" +
-            """will be debited|to be debited|due (on|date|by)|is due|reminder|requested|has requested|collect request|""" +
-            """pre-?approved|eligible for|loan offer|apply now|cashback of up to|win |won |lucky|""" +
+        """\b(otp|one[ -]time password|verification code|security code|use code|3d[- ]?secure|is your code|do not share|don'?t share|""" +
+            """declined|failed|unsuccessful|insufficient funds|could not be processed|""" +
+            """will be (?:auto[- ]?)?debited|to be debited|scheduled for debit|due (on|date|by)|is due|reminder|requested|has requested|collect request|""" +
+            """pre-?approved|eligible for|loan offer|apply now|cashback of up to|win|won|lucky|""" +
             // paying off a card isn't spending: "Payment of Rs 2000 received on your credit card", "Thank you for your payment"
             """payment (?:of [^.]{0,30})?received|received (?:a |your )?payment|thank you for (?:your|the) payment)\b""",
         RegexOption.IGNORE_CASE,
     )
-    private val outWords = Regex("""\b(debited|debit|spent|paid|sent|purchase|purchased|withdrawn|withdrawal|charged|charge of|plat[aă]|compra|achat|zahlung)\b""", RegexOption.IGNORE_CASE)
+    private val outWords = Regex("""\b(debited|debit(?!\s+card)|spent|paid|sent|purchase|purchased|withdrawn|withdrawal|charged|charge of|plat[aă]|compra|achat|zahlung)\b""", RegexOption.IGNORE_CASE)
     /** Words that say a payment happened but not which way ("Txn of INR 500 credited" is money in): out only when nothing says in. */
     private val eitherWords = Regex("""\b(transaction|txn|payment of|tranzac[tț]ie)\b""", RegexOption.IGNORE_CASE)
     private val inWords = Regex("""\b(credited|received|refund|refunded|deposited|reversed|reversal)\b""", RegexOption.IGNORE_CASE)
+    private val refundWords = Regex("""\b(refund|refunded|reversed|reversal)\b""", RegexOption.IGNORE_CASE)
 
     // ---- amounts: a currency before or after the number ("Rs.500.00", "₹1,250", "$12.40", "45,00 RON", "€8,50")
     private const val CUR = """rs\.?|inr|₹|usd|us\$|\$|£|gbp|€|eur|rp\.?|idr|ron|lei|aud|a\$|cad|c\$|sgd|s\$|aed|sar|myr|rm|php|₱|thb|฿|jpy|¥|krw|₩|ngn|₦|kes|ksh|zar|chf|sek|nok|dkk|pln|zł|czk|huf|try|₺|brl|r\$|mxn|cop|clp|ars|pkr|bdt|৳|vnd|₫"""
-    private val amountBefore = Regex("""(?i)(?<![a-z])($CUR)\s?\.?\s?(\d[\d,.' ]*\d|\d)""")
-    private val amountAfter = Regex("""(?i)(?<![\d,.])(\d[\d,.]*\d|\d)\s?($CUR|rupees)(?![a-z])""")
+    private const val NUM = """(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:[.,]\d{1,2})?"""
+    private val amountBefore = Regex("""(?i)(?<![a-z])($CUR)\s?\.?\s?-?($NUM)(?![\d.,])""")
+    private val amountAfter = Regex("""(?i)(?<![\d,.])($NUM)\s?($CUR|rupees)(?![a-z])""")
     /** SBI-style "debited by 120.0" with no currency at all. */
-    private val amountBare = Regex("""(?i)\b(?:debited|credited|paid|spent)\s+(?:by|for|with|of)\s+(rs\.?|inr|₹)?\s?(\d[\d,.]*\d|\d)""")
+    private val amountBare = Regex("""(?i)\b(?:debited|credited|paid|spent)\s+(?:by|for|with|of)\s+(rs\.?|inr|₹)?\s?($NUM)""")
     /** Amounts right after these are balances or limits, not the payment. */
-    private val notTheAmount = Regex("""(?i)(avl\.?|avail(able)?|bal(ance)?|limit|total due|min(imum)? due|outstanding)\W{0,4}(is\W{0,2})?$""")
+    private val notTheAmount = Regex("""(?i)(avl\.?|avail(able)?|bal(ance)?|lmt|limit|total due|min(imum)? due|outstanding)(?:\s+(?:of|is|now|as\s+on\s+\S+)){0,3}\W{0,4}$""")
 
     // ---- the card or account ("A/c XX1234", "card ending in 1234", "Card 1234", "a/c *1234", "AC X1234")
-    private val last4Regex = Regex("""(?i)\b(?:a/?c|acct|account|card|ac)\b\.?\s*(?:no\.?|number|ending(?:\s+in)?)?\s*[:.]?\s*[x*•·#X]*\s?(\d{3,4})\b|\bending(?:\s+in)?\s+[x*•·#]*(\d{4})\b""")
+    private val last4Regex = Regex("""(?i)\b(?:a/?c|acct|account|card|ac)\b\.?(?:\s+(?:no\.?|number|ending(?:\s+in)?))?(?:\s*[:.])?\s*[x*•·#X]*\s?(\d{3,4})\b|\bending(?:\s+in)?\s+[x*•·#]*(\d{4})\b""")
 
     // ---- dates ("01-12-26", "01/12/2026", "01-Dec-26", "01Dec26", "2026-12-01", "Dec 1, 2026", "1 Dec 2026")
     private val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -78,7 +81,9 @@ object PaymentTextRules {
         Regex("""(?i)\bto\s+([A-Za-z][\w .&'\-]{1,30}?)(?=\s+(?:on|from|via|using|ref|upi)\b|[.\n]|$)"""),
     )
     /** Words a "merchant" candidate can't be: the bank, the account, the person. */
-    private val notMerchant = Regex("""(?i)^(your|you|the|a|an|card|a/?c|acct|account|bank|upi|vpa|ref|on|self|mobile|beneficiary)\b|\bbank\b|\bcard\b|\ba/?c\b""")
+    private val notMerchant = Regex("""(?i)^(your|you|the|a|an|card|a/?c|acct|account|bank|upi|vpa|ref|on|self|mobile|beneficiary|pos|atm)\b|\bbank\b|\bcard\b|\ba/?c\b""")
+    private val monthDay = Regex("""(?i)^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}$""")
+    private val rupeeCurrencies = setOf("INR", "PKR", "LKR", "NPR", "MUR", "SCR")
 
     // ---- banks, by sender ID ("VM-HDFCBK", "AX-ICICIB", "JD-SBIUPI") or by name in the text
     private val banks = listOf(
@@ -104,8 +109,14 @@ object PaymentTextRules {
         val outAt = outWords.find(body)?.range?.first ?: eitherWords.find(body)?.range?.first?.takeIf { !inWords.containsMatchIn(body) }
         val inAt = inWords.find(body)?.range?.first
         if (outAt == null && inAt == null) return null
-        // whichever comes first decides ("A/c debited …; SWIGGY credited" is money out)
-        val out = when { inAt == null -> true; outAt == null -> false; else -> outAt < inAt }
+        // Explicit refunds/reversals are always money in, even if the sentence mentions "your purchase" or "charge of".
+        // Otherwise whichever direction word comes first decides ("A/c debited …; SWIGGY credited" is money out).
+        val out = when {
+            refundWords.containsMatchIn(body) -> false
+            inAt == null -> true
+            outAt == null -> false
+            else -> outAt < inAt
+        }
         val (cents, currency) = amountOf(body) ?: return null
         if (cents <= 0) return null
         return PaymentText(
@@ -126,7 +137,7 @@ object PaymentTextRules {
             amountBare.findAll(body).forEach { add(Triple(it.range.first, it.groupValues[2], it.groupValues[1])) }
         }.sortedBy { it.first }
         for ((at, number, cur) in hits) {
-            if (notTheAmount.containsMatchIn(body.substring(maxOf(0, at - 24), at))) continue
+            if (notTheAmount.containsMatchIn(body.substring(maxOf(0, at - 40), at))) continue
             val code = currencyCode(cur)
             val whole = code?.let { Currencies.fractionDigits(it) == 0 } ?: Money.wholeAmounts
             val cents = Money.parse(number.replace(" ", "").replace("'", ""), wholeAmounts = whole) ?: continue
@@ -136,10 +147,13 @@ object PaymentTextRules {
     }
 
     private fun currencyCode(token: String): String? = when (token.lowercase().trimEnd('.')) {
-        "rs", "inr", "₹", "rupees" -> "INR"; "usd", "us$" -> "USD"; // a bare "$" is whichever dollar the budget is in
+        // "Rs" / "rupees" belongs to the user's own rupee currency if they budget in PKR/LKR/NPR/MUR/SCR, else INR.
+        "rs", "rupees" -> Money.currencyCode.takeIf { it in rupeeCurrencies } ?: "INR"
+        "inr", "₹" -> "INR"; "usd", "us$" -> "USD"; // a bare "$" is whichever dollar the budget is in
         "£", "gbp" -> "GBP"; "€", "eur" -> "EUR"
         "rp", "idr" -> "IDR"; "ron", "lei" -> "RON"; "aud", "a$" -> "AUD"; "cad", "c$" -> "CAD"; "sgd", "s$" -> "SGD"
-        "aed" -> "AED"; "sar" -> "SAR"; "myr", "rm" -> "MYR"; "php", "₱" -> "PHP"; "thb", "฿" -> "THB"; "jpy", "¥" -> "JPY"
+        "aed" -> "AED"; "sar" -> "SAR"; "myr", "rm" -> "MYR"; "php", "₱" -> "PHP"; "thb", "฿" -> "THB"
+        "jpy" -> "JPY"; "¥" -> if (Money.currencyCode == "CNY") "CNY" else "JPY"
         "krw", "₩" -> "KRW"; "ngn", "₦" -> "NGN"; "kes", "ksh" -> "KES"; "zar" -> "ZAR"; "chf" -> "CHF"; "sek" -> "SEK"
         "nok" -> "NOK"; "dkk" -> "DKK"; "pln", "zł" -> "PLN"; "czk" -> "CZK"; "huf" -> "HUF"; "try", "₺" -> "TRY"
         "brl", "r$" -> "BRL"; "mxn" -> "MXN"; "cop" -> "COP"; "clp" -> "CLP"; "ars" -> "ARS"; "pkr" -> "PKR"
@@ -149,10 +163,12 @@ object PaymentTextRules {
 
     internal fun merchantOf(body: String): String? {
         for (p in merchantPatterns) {
-            val raw = p.find(body)?.groupValues?.get(1)?.trim()?.trim('.', ',', '-', '*', ' ') ?: continue
-            if (raw.length < 2 || notMerchant.containsMatchIn(raw) || raw.any { it.isDigit() } && raw.count { it.isLetter() } < 3) continue
-            if (dMonY.matches(raw) || raw.lowercase() in months) continue
-            return tidy(raw)
+            for (m in p.findAll(body)) {
+                val raw = m.groupValues[1].trim().trim('.', ',', '-', '*', ' ')
+                if (raw.length < 2 || notMerchant.containsMatchIn(raw) || (raw.any { it.isDigit() } && raw.count { it.isLetter() } < 3)) continue
+                if (dMonY.matches(raw) || monthDay.matches(raw) || raw.lowercase() in months) continue
+                return tidy(raw)
+            }
         }
         return null
     }
@@ -167,7 +183,10 @@ object PaymentTextRules {
 
     internal fun bankOf(sender: String, body: String): String? {
         val s = sender.uppercase().substringAfter('-')
-        banks.firstOrNull { (key, _) -> s.contains(key) }?.let { return it.second }
+        banks.firstOrNull { (key, _) ->
+            if (key.length >= 4) s.contains(key)
+            else s.startsWith(key)
+        }?.let { return it.second }
         val b = body.uppercase()
         return bankNames.firstOrNull { (re, _) -> re.containsMatchIn(b) }?.second
     }
@@ -175,18 +194,22 @@ object PaymentTextRules {
     /** The date the text names, if it's believable (within 60 days before or 1 after [received]); else null. */
     internal fun dateOf(body: String, received: LocalDate): LocalDate? {
         fun year(y: String) = if (y.length == 2) 2000 + y.toInt() else y.toInt()
+        fun believable(d: LocalDate?) = d != null && !d.isBefore(received.minusDays(60)) && !d.isAfter(received.plusDays(1))
         val candidates = buildList {
-            ymd.find(body)?.let { m -> add(runCatching { LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull()) }
-            dMonY.find(body)?.let { m -> add(runCatching { LocalDate.of(year(m.groupValues[3]), months.indexOf(m.groupValues[2].lowercase()) + 1, m.groupValues[1].toInt()) }.getOrNull()) }
-            monDY.find(body)?.let { m -> add(runCatching { LocalDate.of(m.groupValues[3].toInt(), months.indexOf(m.groupValues[1].lowercase()) + 1, m.groupValues[2].toInt()) }.getOrNull()) }
+            ymd.findAll(body).forEach { m -> add(runCatching { LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()) }.getOrNull()) }
+            dMonY.findAll(body).forEach { m -> add(runCatching { LocalDate.of(year(m.groupValues[3]), months.indexOf(m.groupValues[2].lowercase()) + 1, m.groupValues[1].toInt()) }.getOrNull()) }
+            monDY.findAll(body).forEach { m -> add(runCatching { LocalDate.of(m.groupValues[3].toInt(), months.indexOf(m.groupValues[1].lowercase()) + 1, m.groupValues[2].toInt()) }.getOrNull()) }
             // numbers: day first (India, UK, Europe), then month first (US)
-            dmyNum.find(body)?.let { m ->
+            var foundFullNum = false
+            dmyNum.findAll(body).forEach { m ->
                 val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toInt(); val y = year(m.groupValues[3])
-                add(runCatching { LocalDate.of(y, b, a) }.getOrNull())
-                add(runCatching { LocalDate.of(y, a, b) }.getOrNull())
+                val d1 = runCatching { LocalDate.of(y, b, a) }.getOrNull()
+                val d2 = runCatching { LocalDate.of(y, a, b) }.getOrNull()
+                if (believable(d1) || believable(d2)) foundFullNum = true
+                add(d1); add(d2)
             }
             // no year: this year's (or last year's, for a December text read in January), either way round
-            if (dmyNum.find(body) == null) noYear.find(body)?.let { m ->
+            if (!foundFullNum) noYear.findAll(body).forEach { m ->
                 val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toInt()
                 for (y in listOf(received.year, received.year - 1)) {
                     add(runCatching { LocalDate.of(y, a, b) }.getOrNull())
@@ -194,7 +217,7 @@ object PaymentTextRules {
                 }
             }
         }.filterNotNull()
-        return candidates.firstOrNull { !it.isBefore(received.minusDays(60)) && !it.isAfter(received.plusDays(1)) }
+        return candidates.firstOrNull(::believable)
     }
 
     /**
@@ -204,8 +227,12 @@ object PaymentTextRules {
      */
     fun inBudgetCurrency(t: PaymentText, home: String, rate: (String) -> Double?): PaymentText {
         val from = t.currency?.takeIf { it != home } ?: return t
-        val r = rate(from) ?: return t
+        val r = rate(from)?.takeIf { it.isFinite() && it > 0.0 } ?: return t
         val step = if (Currencies.fractionDigits(home) == 0) 100.0 else 1.0 // no cents in rupiah, yen…
-        return t.copy(amountCents = Math.round(t.amountCents * r / step) * step.toLong(), originalCents = t.amountCents)
+        val raw = t.amountCents.toDouble() * r / step
+        if (!raw.isFinite() || raw > (Long.MAX_VALUE / step)) return t
+        val converted = Math.round(raw) * step.toLong()
+        if (converted <= 0L) return t
+        return t.copy(amountCents = converted, originalCents = t.amountCents)
     }
 }

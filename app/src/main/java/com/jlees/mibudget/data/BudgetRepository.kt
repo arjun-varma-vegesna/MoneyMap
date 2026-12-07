@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.flowOn
 import androidx.room.withTransaction
 import com.jlees.mibudget.data.db.AppDatabase
 import com.jlees.mibudget.data.db.CategoryEntity
+import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtSettlementEntity
+import com.jlees.mibudget.data.db.IncomeEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.displayName
@@ -48,6 +51,8 @@ class BudgetRepository(
     private val subscriptionDao = db.subscriptionDao()
     private val paymentMethodDao = db.paymentMethodDao()
     private val periodDao = db.subscriptionPeriodDao()
+    private val incomeDao = db.incomeDao()
+    private val debtDao = db.debtDao()
 
     val categories: Flow<List<CategoryEntity>> = categoryDao.observeAll()
     // built off the main thread (every screen collecting it would otherwise build it there)
@@ -57,25 +62,54 @@ class BudgetRepository(
     val merchants: Flow<List<String>> = purchaseDao.observeMerchants()
     /** Saved payment methods (including archived ones, last). */
     val paymentMethods: Flow<List<PaymentMethodEntity>> = paymentMethodDao.observeAll()
+    /** Salary and other incomes (strictly separate from purchases/spends and borrows/lends). */
+    val incomes: Flow<List<IncomeEntity>> = incomeDao.observeAll()
+    val incomeTitles: Flow<List<String>> = incomeDao.observeTitles()
+    /** Borrows & Lends (strictly separate from purchases/spends and incomes). */
+    val debts: Flow<List<DebtEntity>> = debtDao.observeAll()
+    val debtSettlements: Flow<List<DebtSettlementEntity>> = debtDao.observeAllSettlements()
+    val debtPeople: Flow<List<String>> = debtDao.observePeople()
 
     // ---------- Purchases ----------
 
+    /** Runs [block] inside a single Room database transaction. */
+    suspend fun <T> runInTransaction(block: suspend () -> T): T = db.withTransaction { block() }
+
     suspend fun purchase(id: String) = purchaseDao.get(id)
+
+    /** Active (non-trashed) purchase by [id], or null if missing or in Recently Deleted. */
+    suspend fun activePurchase(id: String) = purchaseDao.getActive(id)
 
     suspend fun savePurchase(p: PurchaseEntity) =
         purchaseDao.upsert(p.copy(updatedAt = System.currentTimeMillis()))
 
     /** Takes back something just added (the Undo of "Logged a payment"): gone for good, not to Recently Deleted. */
-    suspend fun removePurchase(id: String) { purchaseDao.get(id)?.let { purchaseDao.delete(it) } }
+    suspend fun removePurchase(id: String) {
+        val removed = db.withTransaction {
+            purchaseDao.get(id)?.also { purchaseDao.delete(it) }
+        }
+        removed?.let { deleteReceiptIfUnused(it.receiptFile) }
+    }
 
     /** Moves it to Recently Deleted (Undo, or restore it from there). */
     suspend fun deletePurchase(p: PurchaseEntity) = purchaseDao.trash(listOf(p.id), System.currentTimeMillis())
 
-    /** Bulk delete (to Recently Deleted) in one go. */
-    suspend fun deletePurchases(list: List<PurchaseEntity>) = purchaseDao.trash(list.map { it.id }, System.currentTimeMillis())
+    /** Bulk delete (to Recently Deleted) in one transaction (chunked for SQLite's bind-variable limit). */
+    suspend fun deletePurchases(list: List<PurchaseEntity>) {
+        if (list.isEmpty()) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            list.map { it.id }.chunked(SQL_CHUNK).forEach { purchaseDao.trash(it, now) }
+        }
+    }
 
-    /** Puts deleted purchases back (Undo), in one transaction. */
-    suspend fun restorePurchases(list: List<PurchaseEntity>) = db.withTransaction { purchaseDao.upsertAll(list.map { it.copy(deletedAt = null) }) }
+    /** Puts deleted purchases back (Undo), in one transaction without overwriting concurrent edits. */
+    suspend fun restorePurchases(list: List<PurchaseEntity>) {
+        if (list.isEmpty()) return
+        db.withTransaction {
+            list.map { it.id }.chunked(SQL_CHUNK).forEach { purchaseDao.untrash(it) }
+        }
+    }
 
     /**
      * Refunds [cents] of it (the whole amount by default): it stays in history, marked refunded, and only what's left
@@ -90,43 +124,69 @@ class BudgetRepository(
     val deletedSubscriptions: Flow<List<SubscriptionEntity>> = subscriptionDao.observeDeleted()
 
     suspend fun restoreFromTrash(purchaseIds: List<String>, subscriptionIds: List<String>) = db.withTransaction {
-        if (purchaseIds.isNotEmpty()) purchaseDao.untrash(purchaseIds)
-        if (subscriptionIds.isNotEmpty()) subscriptionDao.untrash(subscriptionIds)
+        purchaseIds.chunked(SQL_CHUNK).forEach { purchaseDao.untrash(it) }
+        subscriptionIds.chunked(SQL_CHUNK).forEach { subscriptionDao.untrash(it) }
     }
 
     /** Deletes one thing in Recently Deleted for good (Delete Forever). */
-    suspend fun purgeOne(purchaseId: String? = null, subscriptionId: String? = null) {
-        purchaseId?.let { id -> purchaseDao.get(id)?.takeIf { it.deletedAt != null }?.let { p ->
-            purchaseDao.deleteMany(listOf(p)); deleteReceiptIfUnused(p.receiptFile)
-        } }
-        subscriptionId?.let { id -> subscriptionDao.get(id)?.takeIf { it.deletedAt != null }?.let { s ->
-            db.withTransaction { periodDao.deleteFor(s.id); subscriptionDao.delete(s) }; deleteReceiptIfUnused(s.receiptFile)
-        } }
-        cleanupIcons()
+    suspend fun purgeOne(purchaseId: String? = null, subscriptionId: String? = null, keepIconKeys: Set<String> = emptySet()) {
+        val receiptsToCheck = ArrayList<String?>()
+        val iconsToCheck = ArrayList<String?>()
+        db.withTransaction {
+            purchaseId?.let { id ->
+                purchaseDao.get(id)?.takeIf { it.deletedAt != null }?.let { p ->
+                    if (purchaseDao.deleteIfTrashed(id) > 0) {
+                        receiptsToCheck += p.receiptFile
+                        iconsToCheck += p.brandKey
+                    }
+                }
+            }
+            subscriptionId?.let { id ->
+                subscriptionDao.get(id)?.takeIf { it.deletedAt != null }?.let { s ->
+                    if (subscriptionDao.deleteIfTrashed(id) > 0) {
+                        periodDao.deleteFor(s.id)
+                        receiptsToCheck += s.receiptFile
+                        iconsToCheck += s.brandKey
+                    }
+                }
+            }
+        }
+        receiptsToCheck.forEach { deleteReceiptIfUnused(it) }
+        iconsToCheck.forEach { deleteIconIfUnused(it, keepIconKeys) }
     }
 
     /**
      * Deletes for good what has been in Recently Deleted since before [before] (now: everything in it), with their
      * history periods, receipt photos and custom icons once nothing else uses them.
      */
-    suspend fun purgeTrash(before: Long): Int {
-        val ps = purchaseDao.trashedBefore(before)
-        val ss = subscriptionDao.trashedBefore(before)
-        if (ps.isEmpty() && ss.isEmpty()) return 0
-        db.withTransaction {
-            purchaseDao.deleteMany(ps)
-            ss.forEach { periodDao.deleteFor(it.id); subscriptionDao.delete(it) }
+    suspend fun purgeTrash(before: Long, keepIconKeys: Set<String> = emptySet()): Int {
+        val (ps, ss) = db.withTransaction {
+            val trashedPs = purchaseDao.trashedBefore(before)
+            val trashedSs = subscriptionDao.trashedBefore(before)
+            if (trashedPs.isNotEmpty()) {
+                trashedPs.map { it.id }.chunked(SQL_CHUNK).forEach { purchaseDao.deleteManyIfTrashed(it) }
+            }
+            trashedSs.forEach { s ->
+                if (subscriptionDao.deleteIfTrashed(s.id) > 0) periodDao.deleteFor(s.id)
+            }
+            trashedPs to trashedSs
         }
-        (ps.map { it.receiptFile } + ss.map { it.receiptFile }).forEach { deleteReceiptIfUnused(it) }
-        cleanupIcons()
+        if (ps.isEmpty() && ss.isEmpty()) return 0
+        (ps.map { it.receiptFile } + ss.map { it.receiptFile }).distinct().forEach { deleteReceiptIfUnused(it) }
+        (ps.map { it.brandKey } + ss.map { it.brandKey }).distinct().forEach { deleteIconIfUnused(it, keepIconKeys) }
         return ps.size + ss.size
     }
 
     /** How many things have been in Recently Deleted since before [before] (what a purge then would delete). */
     suspend fun trashCountBefore(before: Long): Int = purchaseDao.trashedBefore(before).size + subscriptionDao.trashedBefore(before).size
 
-    suspend fun setCategory(purchaseIds: List<String>, categoryId: String?) =
-        purchaseDao.setCategory(purchaseIds, categoryId, System.currentTimeMillis())
+    suspend fun setCategory(purchaseIds: List<String>, categoryId: String?) {
+        if (purchaseIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            purchaseIds.chunked(SQL_CHUNK).forEach { purchaseDao.setCategory(it, categoryId, now) }
+        }
+    }
 
     /**
      * Suggests a category for a merchant: first whatever you used last time for that
@@ -159,6 +219,7 @@ class BudgetRepository(
         if (old != null && old.displayName != m.displayName) {
             paymentMethodDao.renameOnPurchases(m.id, m.displayName)
             paymentMethodDao.renameOnSubscriptions(m.id, m.displayName)
+            paymentMethodDao.renameOnIncomes(m.id, m.displayName)
         }
     }
 
@@ -168,12 +229,22 @@ class BudgetRepository(
      */
     suspend fun deletePaymentMethod(id: String): (suspend () -> Unit)? = db.withTransaction {
         val m = paymentMethodDao.get(id) ?: return@withTransaction null
-        val ps = purchaseDao.getAll().filter { it.paymentMethodId == id }
-        val ss = subscriptionDao.getAll().filter { it.paymentMethodId == id }
+        // Capture all linked IDs including rows in Recently Deleted, and undo with targeted column updates.
+        val pIds = purchaseDao.idsWithPaymentMethod(id)
+        val sIds = subscriptionDao.idsWithPaymentMethod(id)
+        val iIds = incomeDao.idsWithPaymentMethod(id)
         paymentMethodDao.unlinkPurchases(id)
         paymentMethodDao.unlinkSubscriptions(id)
+        paymentMethodDao.unlinkIncomes(id)
         paymentMethodDao.delete(id)
-        suspend { db.withTransaction { paymentMethodDao.upsert(m); purchaseDao.upsertAll(ps); subscriptionDao.upsertAll(ss) } }
+        suspend {
+            db.withTransaction {
+                paymentMethodDao.upsert(m)
+                pIds.chunked(SQL_CHUNK).forEach { purchaseDao.setPaymentMethodForIds(it, id) }
+                sIds.chunked(SQL_CHUNK).forEach { subscriptionDao.setPaymentMethodForIds(it, id) }
+                iIds.chunked(SQL_CHUNK).forEach { incomeDao.setPaymentMethodForIds(it, id) }
+            }
+        }
     }
 
     suspend fun suggestPaymentMethod(merchant: String): String? =
@@ -182,7 +253,7 @@ class BudgetRepository(
 
     // ---------- Categories ----------
 
-    suspend fun saveCategory(c: CategoryEntity) {
+    suspend fun saveCategory(c: CategoryEntity) = db.withTransaction {
         val tree = CategoryTree(categoryDao.getAll())
         require(!tree.wouldCycle(c.id, c.parentId)) { "A category can't be moved inside itself." }
         categoryDao.upsert(c.copy(updatedAt = System.currentTimeMillis()))
@@ -195,18 +266,25 @@ class BudgetRepository(
      */
     suspend fun deleteCategory(id: String): (suspend () -> Unit)? = db.withTransaction {
         val cat = categoryDao.get(id) ?: return@withTransaction null
-        val kids = categoryDao.getAll().filter { it.parentId == id }
-        val ps = purchaseDao.getAll().filter { it.categoryId == id }
-        val ss = subscriptionDao.getAll().filter { it.categoryId == id }
+        val kidIds = categoryDao.idsWithParent(id)
+        val pIds = purchaseDao.idsWithCategory(id)
+        val sIds = subscriptionDao.idsWithCategory(id)
         categoryDao.reparentChildren(id, cat.parentId)
         purchaseDao.reassignCategory(id, cat.parentId)
         subscriptionDao.reassignCategory(id, cat.parentId)
         categoryDao.delete(id)
-        suspend { db.withTransaction { categoryDao.upsert(cat); categoryDao.upsertAll(kids); purchaseDao.upsertAll(ps); subscriptionDao.upsertAll(ss) } }
+        suspend {
+            db.withTransaction {
+                categoryDao.upsert(cat)
+                kidIds.chunked(SQL_CHUNK).forEach { categoryDao.setParentForIds(it, id) }
+                pIds.chunked(SQL_CHUNK).forEach { purchaseDao.setCategoryForIds(it, id) }
+                sIds.chunked(SQL_CHUNK).forEach { subscriptionDao.setCategoryForIds(it, id) }
+            }
+        }
     }
 
     /** Adds built-in categories (with their children) that aren't already present. */
-    suspend fun addTemplates(keys: Set<String>, parentId: String? = null) {
+    suspend fun addTemplates(keys: Set<String>, parentId: String? = null) = db.withTransaction {
         val existing = categoryDao.getAll().mapNotNull { it.templateKey }.toSet()
         val wanted = DefaultCategories.templates.filter { it.key in keys && it.key !in existing }
         val childOnly = DefaultCategories.templates.flatMap { it.children }
@@ -217,7 +295,7 @@ class BudgetRepository(
         categoryDao.upsertAll(entities)
     }
 
-    suspend fun seedDefaults() {
+    suspend fun seedDefaults() = db.withTransaction {
         if (categoryDao.getAll().isEmpty()) {
             categoryDao.upsertAll(DefaultCategories.toEntities(DefaultCategories.templates))
         }
@@ -227,7 +305,14 @@ class BudgetRepository(
 
     suspend fun subscription(id: String) = subscriptionDao.get(id)
 
+    /** Active (non-trashed) subscription by [id], or null if missing or in Recently Deleted. */
+    suspend fun activeSubscription(id: String) = subscriptionDao.getActive(id)
+
     suspend fun allSubscriptions() = subscriptionDao.getAll()
+
+    suspend fun allPurchases() = purchaseDao.getAll()
+
+    suspend fun allCategories() = categoryDao.getAll()
 
     /** Moves it to Recently Deleted; its history periods stay with it until it's purged. */
     suspend fun deleteSubscription(s: SubscriptionEntity) = subscriptionDao.trash(s.id, System.currentTimeMillis())
@@ -305,7 +390,7 @@ class BudgetRepository(
                     )
                     created++
                 }
-                due = sub.cycle.nextOnOrAfter(start, due.plusDays(1))
+                due = Renewals.nextAfterDue(start, sub.cycle, due)
             }
             if (due != sub.nextDueDate) {
                 subscriptionDao.upsert(sub.copy(nextDueDate = due, updatedAt = System.currentTimeMillis()))
@@ -347,11 +432,13 @@ class BudgetRepository(
         val removeIds = toRemove.map { it.id }.toSet()
         val now = System.currentTimeMillis()
         val toUpdate = auto.filter { it.id !in removeIds }.mapNotNull { p ->
-            val u = p.copy(
+            val updated = p.copy(
                 merchant = sub.name, amountCents = priceByDate[p.date] ?: sub.amountCents, categoryId = sub.categoryId,
                 paymentMethod = sub.paymentMethod, paymentMethodId = sub.paymentMethodId, brandKey = sub.brandKey,
-            )
-            if (u != p) u.copy(updatedAt = now) else null
+            ).let { e ->
+                if (e.refundedCents == 0L) e else com.jlees.mibudget.domain.Refunds.apply(e, e.refundedCents, e.refundedOn ?: today)
+            }
+            if (updated != p) updated.copy(updatedAt = now) else null
         }
         val datesTaken = linked.filter { it.id !in removeIds }.map { it.date }.toSet()
         val toAdd = expected.orEmpty().filter { it !in datesTaken }.sorted().map { d ->
@@ -363,6 +450,85 @@ class BudgetRepository(
             )
         }
         return HistorySync(toAdd, toUpdate, toRemove)
+    }
+
+    // ---------- Income (separate section) ----------
+
+    suspend fun income(id: String) = incomeDao.get(id)
+
+    suspend fun allIncomes() = incomeDao.getAll()
+
+    suspend fun saveIncome(income: IncomeEntity) {
+        val clean = com.jlees.mibudget.domain.IncomeMath.sanitized(income)
+        incomeDao.upsert(clean.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Deletes an income entry and returns an Undo callback that restores it. */
+    suspend fun deleteIncome(id: String): (suspend () -> Unit)? = db.withTransaction {
+        val existing = incomeDao.get(id) ?: return@withTransaction null
+        incomeDao.delete(id)
+        suspend { incomeDao.upsert(existing) }
+    }
+
+    // ---------- Borrows & Lends (separate section) ----------
+
+    suspend fun debt(id: String) = debtDao.get(id)
+
+    suspend fun allDebts() = debtDao.getAll()
+
+    suspend fun allDebtSettlements() = debtDao.getAllSettlements()
+
+    suspend fun settlementsForDebt(debtId: String) = debtDao.getSettlementsFor(debtId)
+
+    suspend fun saveDebt(debt: DebtEntity) {
+        val clean = com.jlees.mibudget.domain.DebtLedger.sanitized(debt)
+        debtDao.upsert(clean.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    /**
+     * Records a partial or full clearance on [debtId], subtracting [clearAmountCents] from the remaining amount
+     * inside a single transaction. Returns the [com.jlees.mibudget.domain.ClearanceResult] or null if nothing cleared.
+     */
+    suspend fun clearDebtAmount(
+        debtId: String,
+        clearAmountCents: Long,
+        date: LocalDate = LocalDate.now(),
+        note: String = "",
+    ): com.jlees.mibudget.domain.ClearanceResult? = db.withTransaction {
+        val current = debtDao.get(debtId) ?: return@withTransaction null
+        val res = com.jlees.mibudget.domain.DebtLedger.applyClearance(current, clearAmountCents, date, note)
+            ?: return@withTransaction null
+        debtDao.upsertSettlement(res.settlement)
+        debtDao.upsert(res.updatedDebt)
+        res
+    }
+
+    /**
+     * Removes a clearance record (e.g. Undo or deleting a mistaken settlement) and recalculates the debt's
+     * `settledCents` authoritatively from remaining settlements so the remaining amount stays exact.
+     */
+    suspend fun undoDebtClearance(settlementId: String): Boolean = db.withTransaction {
+        val s = debtDao.getSettlement(settlementId) ?: return@withTransaction false
+        debtDao.deleteSettlement(settlementId)
+        val debt = debtDao.get(s.debtId) ?: return@withTransaction true
+        val remainingSettlements = debtDao.getSettlementsFor(debt.id)
+        val recalculated = com.jlees.mibudget.domain.DebtLedger.recalculateSettled(debt, remainingSettlements)
+        debtDao.upsert(recalculated)
+        true
+    }
+
+    /** Deletes a Borrow/Lend entry and all its clearance history atomically, returning an Undo callback. */
+    suspend fun deleteDebt(id: String): (suspend () -> Unit)? = db.withTransaction {
+        val existing = debtDao.get(id) ?: return@withTransaction null
+        val settlements = debtDao.getSettlementsFor(id)
+        debtDao.deleteSettlementsFor(id)
+        debtDao.delete(id)
+        suspend {
+            db.withTransaction {
+                debtDao.upsert(existing)
+                if (settlements.isNotEmpty()) debtDao.upsertSettlements(settlements)
+            }
+        }
     }
 
     // ---------- Maintenance ----------
@@ -382,6 +548,18 @@ class BudgetRepository(
         if (name == null) return
         // Two quick EXISTS lookups, not loading every purchase and subscription per photo.
         if (!purchaseDao.usesReceipt(name) && !subscriptionDao.usesReceipt(name)) receipts.delete(name)
+    }
+
+    /** Deletes one custom icon photo if nothing in the DB or [keepKeys] still references it. */
+    suspend fun deleteIconIfUnused(iconKey: String?, keepKeys: Set<String> = emptySet()) {
+        val file = (com.jlees.mibudget.icons.IconRef.parse(iconKey) as? com.jlees.mibudget.icons.IconRef.Image)?.file ?: return
+        fun image(key: String?) = (com.jlees.mibudget.icons.IconRef.parse(key) as? com.jlees.mibudget.icons.IconRef.Image)?.file
+        val inUse = keepKeys.any { image(it) == file } ||
+            purchaseDao.imageIconKeys().any { image(it) == file } ||
+            subscriptionDao.imageIconKeys().any { image(it) == file } ||
+            paymentMethodDao.getAll().any { image(it.icon) == file } ||
+            categoryDao.getAll().any { image(it.icon) == file }
+        if (!inUse) paymentIcons.delete(file)
     }
 
     /**
@@ -410,6 +588,9 @@ class BudgetRepository(
         categoryDao.deleteAll()
         paymentMethodDao.deleteAll()
         periodDao.deleteAll()
+        incomeDao.deleteAll()
+        debtDao.deleteAllSettlements()
+        debtDao.deleteAll()
     }.also {
         receipts.cleanupOrphans(emptySet())
         paymentIcons.cleanupOrphans(emptySet())
@@ -417,4 +598,9 @@ class BudgetRepository(
 
     // Raw access for backup/import.
     internal val database get() = db
+
+    private companion object {
+        /** Stay safely below SQLite's 999 bind-variable limit on Android 8–10 (minSdk 26). */
+        const val SQL_CHUNK = 500
+    }
 }

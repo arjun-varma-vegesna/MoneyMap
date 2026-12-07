@@ -9,6 +9,8 @@ import androidx.navigation.toRoute
 import com.jlees.mibudget.AppContainer
 import com.jlees.mibudget.data.AppSettings
 import com.jlees.mibudget.data.ChartType
+import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.IncomeEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionEntity
@@ -56,6 +58,11 @@ data class Overview(
     val upcomingTotal: Long = 0,
     val trialsEndingSoon: List<SubscriptionEntity> = emptyList(),
     val week: List<Pair<LocalDate, Long>> = emptyList(),
+    /** Isolated Income total for this month (never mixed into Spends or Budgets). */
+    val monthIncomeCents: Long = 0,
+    /** Isolated Borrows & Lends open totals (never mixed into Spends or Income). */
+    val owedToMeRemainingCents: Long = 0,
+    val iOweRemainingCents: Long = 0,
 ) {
     val budgetRemaining: Long get() = monthlyBudget - budgetedSpent
     val perDayLeft: Long get() = if (daysLeftInMonth > 0) budgetRemaining.coerceAtLeast(0) / daysLeftInMonth else 0
@@ -109,8 +116,8 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             val key = FoundTextsKey(s.paymentTextsSeenAt, s.readPaymentTexts, c.paymentTexts.hasPermission())
             val now = System.currentTimeMillis()
             if (!foundTextsDue(countedFor, countedAt, key, now)) return@launch
-            countedAt = now; countedFor = key
             foundTexts.value = c.paymentTexts.newCount()
+            countedAt = now; countedFor = key
         }
     }
 
@@ -142,14 +149,27 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     /** Everything you've picked, including purchases a filter has since hidden. */
     private val picked = MutableStateFlow<Set<String>>(emptySet())
 
+    private data class AuxiliaryData(
+        val methods: List<PaymentMethodEntity>,
+        val subs: List<SubscriptionEntity>,
+        val incomes: List<IncomeEntity>,
+        val debts: List<DebtEntity>,
+    )
+
     val state: StateFlow<PurchasesUiState> = combine(
         c.repository.purchases,
         c.repository.categoryTree,
         c.settings.settings,
         filter,
-        combine(c.repository.paymentMethods, c.repository.subscriptions, ::Pair),
-    ) { purchases, tree, settings, f, (methods, subs) ->
-        build(purchases, tree, settings, f, methods, subs)
+        combine(
+            c.repository.paymentMethods,
+            c.repository.subscriptions,
+            c.repository.incomes,
+            c.repository.debts,
+            ::AuxiliaryData,
+        ),
+    ) { purchases, tree, settings, f, aux ->
+        build(purchases, tree, settings, f, aux.methods, aux.subs, aux.incomes, aux.debts)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PurchasesUiState())
 
     /**
@@ -167,6 +187,8 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         f: PurchaseFilter,
         methods: List<PaymentMethodEntity>,
         subs: List<SubscriptionEntity>,
+        incomes: List<IncomeEntity>,
+        debts: List<DebtEntity>,
     ): PurchasesUiState {
         val today = LocalDate.now()
         val list = f.apply(purchases, tree, today, settings.firstDayOfWeek)
@@ -221,7 +243,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             canClear = f.clearedTo(baseFilter) != f,
             rangeLabel = f.datePreset.phrase(f.customRange, today),
             chartParent = parent,
-            overview = if (isScoped) Overview() else overview(purchases, subs, tree, settings, today),
+            overview = if (isScoped) Overview() else overview(purchases, subs, incomes, debts, tree, settings, today),
             today = today,
         )
     }
@@ -229,6 +251,8 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     private fun overview(
         purchases: List<PurchaseEntity>,
         subs: List<SubscriptionEntity>,
+        incomes: List<IncomeEntity>,
+        debts: List<DebtEntity>,
         tree: CategoryTree,
         settings: AppSettings,
         today: LocalDate,
@@ -262,6 +286,10 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
                     !it.trialEndDate.isAfter(today.plusDays(7)) && !it.trialEndDate.isBefore(today.minusDays(30))
             },
             week = (6 downTo 0).map { today.minusDays(it.toLong()) }.map { it to (byDay[it] ?: 0L) },
+            // Strictly independent section totals (never added to or subtracted from Spends/Budgets).
+            monthIncomeCents = com.jlees.mibudget.domain.IncomeMath.summarize(incomes, java.time.YearMonth.from(today)).monthTotalCents,
+            owedToMeRemainingCents = com.jlees.mibudget.domain.DebtLedger.totals(debts).owedToMeRemainingCents,
+            iOweRemainingCents = com.jlees.mibudget.domain.DebtLedger.totals(debts).iOweRemainingCents,
         )
     }
 
@@ -302,10 +330,48 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     /** A row swiped the other way: refunded in full (it stays in history), with Undo (which waits for the refund). */
     fun refundOne(p: PurchaseEntity) {
         val write = c.appScope.launch { c.repository.refundPurchase(p) }
-        com.jlees.mibudget.ui.common.Notices.undo("Refunded ${p.merchant}") { c.appScope.launch { write.join(); c.repository.savePurchase(p) } }
+        val prevRefunded = p.refundedCents
+        val prevRefundedOn = p.refundedOn
+        com.jlees.mibudget.ui.common.Notices.undo("Refunded ${p.merchant}") {
+            c.appScope.launch(c.failures) {
+                write.join()
+                val latest = c.repository.activePurchase(p.id) ?: return@launch
+                val restored = if (prevRefunded == 0L) latest.copy(refundedCents = 0L, refundedOn = null)
+                    else com.jlees.mibudget.domain.Refunds.apply(latest, prevRefunded, prevRefundedOn ?: LocalDate.now())
+                c.repository.savePurchase(restored)
+            }
+        }
     }
 
     fun setChartType(t: ChartType) = viewModelScope.launch { c.settings.update { it.copy(chartType = t) } }
+
+    /** Quick-toggles Privacy Mode (masking amounts with ••••). */
+    fun toggleHideAmounts() = viewModelScope.launch(c.failures) {
+        c.settings.update { it.copy(hideAmounts = !it.hideAmounts) }
+    }
+
+    /** Suggested CSV filename for the currently filtered purchases view. */
+    fun exportFilteredFileName(): String =
+        com.jlees.mibudget.domain.DataExport.suggestedFileName("csv", state.value.rangeLabel)
+
+    /** Exports the currently visible/filtered purchases to a formula-safe RFC 4180 CSV file. */
+    fun exportFilteredCsv(uri: android.net.Uri) = viewModelScope.launch {
+        val snapshot = state.value
+        val items = snapshot.groups.flatMap { it.items }
+        try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val csv = com.jlees.mibudget.domain.DataExport.toCsv(items, snapshot.tree, snapshot.settings.currency)
+                c.context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(csv.toByteArray(Charsets.UTF_8))
+                } ?: throw java.io.IOException("Couldn't open file")
+            }
+            com.jlees.mibudget.ui.common.Notices.show("Exported ${com.jlees.mibudget.domain.plural(items.size, "purchase")} to CSV", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            com.jlees.mibudget.ui.common.Notices.show("Couldn't export CSV")
+        }
+    }
 
     /** Tapping a chart slice drills into that category (or uncategorized). */
     fun drillInto(slice: ChartSlice) = filter.update { f ->
@@ -324,13 +390,14 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     // ---- selection / bulk actions ----
     fun toggleSelect(id: String) = picked.update { s ->
         // Start from what's visible, so a hidden pick doesn't come back when a filter changes.
-        val visible = selection.value
+        val visible = if (s.isEmpty()) s else s.intersect(state.value.visibleIds)
         if (id in visible) visible - id else visible + id
     }
     fun clearSelection() = picked.update { emptySet() }
 
     fun categorizeSelected(categoryId: String?) = viewModelScope.launch(c.failures) {
-        c.repository.setCategory(selection.value.toList(), categoryId)
+        val ids = selection.value.toList()
+        if (ids.isNotEmpty()) c.repository.setCategory(ids, categoryId)
         clearSelection()
     }
 
@@ -342,6 +409,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
     fun deleteSelected(all: List<PurchaseEntity>) {
         val ids = selection.value
         val batch = all.filter { it.id in ids }
+        if (batch.isEmpty()) { clearSelection(); return }
         val write = c.appScope.launch { c.repository.deletePurchases(batch) }
         clearSelection()
         com.jlees.mibudget.ui.common.Notices.undo("Deleted ${com.jlees.mibudget.domain.plural(batch.size, "purchase")}") {

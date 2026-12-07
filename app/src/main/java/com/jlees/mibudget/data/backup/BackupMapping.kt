@@ -12,6 +12,13 @@ import com.jlees.mibudget.data.AppFont
 import com.jlees.mibudget.data.ChartType
 import com.jlees.mibudget.data.ThemeMode
 import com.jlees.mibudget.data.db.CategoryEntity
+import com.jlees.mibudget.data.db.DebtDirection
+import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtReason
+import com.jlees.mibudget.data.db.DebtSettlementEntity
+import com.jlees.mibudget.data.db.IncomeCategory
+import com.jlees.mibudget.data.db.IncomeEntity
+import com.jlees.mibudget.data.db.IncomeFrequency
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -63,13 +70,14 @@ fun PaymentMethodDto.toEntity() = PaymentMethodEntity(
 /** Null when the backup's date can't be read (damaged or hand-edited file). */
 fun PurchaseDto.toEntity(): PurchaseEntity? {
     val day = isoDate(date) ?: return null
+    // A refund only applies to a positive purchase and must lie in [0, amountCents] (guards negative values and Long.MIN_VALUE).
+    val refunded = if (amountCents > 0L && refundedCents in 0L..amountCents) refundedCents else 0L
     return PurchaseEntity(
         id = id, merchant = merchant, amountCents = amountCents, date = day,
         categoryId = categoryId, note = note, paymentMethod = paymentMethod, brandKey = safeIcon(brandKey), receiptFile = plainName(receiptFile),
         source = enumOr(source, PurchaseSource.IMPORT), subscriptionId = subscriptionId, createdAt = createdAt, updatedAt = updatedAt,
-        // a refund can't be more than what was paid (a hand-edited or damaged file)
-        refundedCents = if (kotlin.math.abs(refundedCents) <= kotlin.math.abs(amountCents)) refundedCents else 0,
-        refundedOn = isoDate(refundedOn),
+        refundedCents = refunded,
+        refundedOn = if (refunded == 0L) null else isoDate(refundedOn),
     )
 }
 
@@ -125,3 +133,62 @@ fun AppSettings.applyDto(d: SettingsDto) = copy(
     hapticFeedback = d.haptics,
     hideFromScreenshots = d.hideFromScreenshots,
 )
+
+fun IncomeEntity.toDto() = IncomeDto(
+    id, title, amountCents, date.toString(), category.name, frequency.name,
+    paymentMethod, paymentMethodId, note, createdAt, updatedAt,
+)
+
+fun IncomeDto.toEntity(): IncomeEntity? {
+    val day = isoDate(date) ?: return null
+    if (amountCents < 0L) return null
+    return IncomeEntity(
+        id = id,
+        title = title.trim().ifEmpty { "Income" },
+        amountCents = amountCents,
+        date = day,
+        category = enumOr(category, IncomeCategory.OTHER),
+        frequency = enumOr(frequency, IncomeFrequency.ONE_TIME),
+        paymentMethod = paymentMethod,
+        paymentMethodId = paymentMethodId,
+        note = note,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+fun DebtEntity.toDto() = DebtDto(
+    id, personName, direction.name, amountCents, settledCents, reason.name, customReason,
+    date.toString(), dueDate?.toString(), note, createdAt, updatedAt,
+)
+
+fun DebtDto.toEntity(): DebtEntity? {
+    val day = isoDate(date) ?: return null
+    if (amountCents <= 0L) return null
+    return DebtEntity(
+        id = id,
+        personName = personName.trim().ifEmpty { "Person" },
+        direction = enumOr(direction, DebtDirection.OWED_TO_ME),
+        amountCents = amountCents,
+        settledCents = settledCents.coerceIn(0L, amountCents),
+        reason = enumOr(reason, DebtReason.OTHER),
+        customReason = customReason,
+        date = day,
+        dueDate = isoDate(dueDate),
+        note = note,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+fun DebtSettlementEntity.toDto() = DebtSettlementDto(
+    id, debtId, amountCents, date.toString(), note, createdAt,
+)
+
+fun DebtSettlementDto.toEntity(): DebtSettlementEntity? {
+    val day = isoDate(date) ?: return null
+    if (amountCents <= 0L) return null
+    return DebtSettlementEntity(
+        id = id, debtId = debtId, amountCents = amountCents, date = day, note = note, createdAt = createdAt,
+    )
+}

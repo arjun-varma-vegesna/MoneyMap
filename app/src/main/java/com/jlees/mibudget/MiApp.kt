@@ -63,9 +63,20 @@ class MiApp : Application() {
                 container.brands.warm(subs, resources.displayMetrics.density, listOf(44, 40, 22))
                 container.brands.warm(recent, resources.displayMetrics.density, listOf(44))
             }
-            startupTasks()
+            try {
+                startupTasks()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Startup tasks must never abort trash purging or storage cleanup.
+            }
             // Recently Deleted keeps things as long as Settings › Recently Deleted says, then they go for good (with their photos).
-            runCatching { container.repository.purgeTrash(com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), container.settings.current().keepDeleted.days)) }
+            runCatching {
+                container.repository.purgeTrash(
+                    com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), container.settings.current().keepDeleted.days),
+                    keepIconKeys = container.pendingAdds.iconKeys(),
+                )
+            }
             cleanupStorage() // only at launch: nothing is using temporary files yet
         }
     }

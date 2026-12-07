@@ -81,7 +81,7 @@ data class PurchaseEntity(
 /** What actually counts as spent: the amount less anything refunded. Budgets, charts and totals use this. */
 val PurchaseEntity.spentCents: Long get() = amountCents - refundedCents
 val PurchaseEntity.isRefunded: Boolean get() = refundedCents != 0L
-val PurchaseEntity.fullyRefunded: Boolean get() = refundedCents != 0L && refundedCents == amountCents
+val PurchaseEntity.fullyRefunded: Boolean get() = amountCents > 0L && refundedCents >= amountCents
 
 enum class SubscriptionStatus(val label: String) { ACTIVE("Active"), TRIAL("Free trial"), PAUSED("Paused"), CANCELLED("Cancelled") }
 
@@ -172,3 +172,109 @@ val SubscriptionEntity.cycle: BillingCycle get() = BillingCycle(cycleUnit, cycle
 val SubscriptionEntity.monthlyCents: Long get() = cycle.monthlyCost(amountCents)
 val SubscriptionEntity.yearlyCents: Long get() = cycle.yearlyCost(amountCents)
 val SubscriptionEntity.isLive: Boolean get() = status == SubscriptionStatus.ACTIVE || status == SubscriptionStatus.TRIAL
+
+// ---------- Income (DB v8 — strictly separate from Spends and Borrows/Lends) ----------
+
+enum class IncomeCategory(val label: String) {
+    SALARY("Salary"),
+    FREELANCE("Freelance"),
+    BUSINESS("Business"),
+    BONUS("Bonus"),
+    INVESTMENT("Investment"),
+    RENTAL("Rental"),
+    GIFT("Gift"),
+    OTHER("Other"),
+}
+
+enum class IncomeFrequency(val label: String, val perMonth: Double) {
+    ONE_TIME("One-time", 0.0),
+    WEEKLY("Weekly", 52.0 / 12.0),
+    BIWEEKLY("Biweekly", 26.0 / 12.0),
+    MONTHLY("Monthly", 1.0),
+    YEARLY("Yearly", 1.0 / 12.0),
+}
+
+/** A salary or other income entry (DB v8). Never mixed into Purchases / Spends or Budgets. */
+@Entity(tableName = "incomes", indices = [Index("date")])
+data class IncomeEntity(
+    @PrimaryKey val id: String = newId(),
+    val title: String,
+    /** Always positive, in minor units (cents). */
+    val amountCents: Long,
+    val date: LocalDate,
+    val category: IncomeCategory = IncomeCategory.SALARY,
+    val frequency: IncomeFrequency = IncomeFrequency.ONE_TIME,
+    val paymentMethod: String = "",
+    val paymentMethodId: String? = null,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+// ---------- Borrows / Lends (DB v8 — strictly separate from Spends and Income) ----------
+
+enum class DebtDirection(val label: String) {
+    /** Someone owes me (I lent money / paid for them). */
+    OWED_TO_ME("Owed to Me"),
+    /** I need to give someone (I borrowed money / owe them). */
+    I_OWE("I Owe"),
+}
+
+enum class DebtReason(val label: String) {
+    FOOD("Food & Dining"),
+    RENT_BILLS("Rent & Bills"),
+    TRAVEL("Travel"),
+    SHOPPING("Shopping"),
+    SPLIT_BILL("Split Bill"),
+    LOAN("Personal Loan"),
+    EMERGENCY("Emergency"),
+    FAMILY("Family"),
+    GIFT("Gift"),
+    OTHER("Other"),
+}
+
+/**
+ * Money lent to someone ([DebtDirection.OWED_TO_ME]) or borrowed from someone ([DebtDirection.I_OWE]).
+ * Clearing part or all of the amount increments [settledCents] (backed by [DebtSettlementEntity] history),
+ * so [remainingCents] always reflects `amountCents - settledCents`. Never mixed into Spends or Income.
+ */
+@Entity(
+    tableName = "debts",
+    indices = [Index("direction"), Index("personName"), Index("date")],
+)
+data class DebtEntity(
+    @PrimaryKey val id: String = newId(),
+    val personName: String,
+    val direction: DebtDirection,
+    /** Original total amount in minor units (cents), always > 0. */
+    val amountCents: Long,
+    /** Total amount cleared/paid back so far in cents (clamped in 0..amountCents). */
+    val settledCents: Long = 0L,
+    val reason: DebtReason = DebtReason.OTHER,
+    /** Optional specific reason text (e.g. "Goa trip hotel"). */
+    val customReason: String = "",
+    val date: LocalDate,
+    val dueDate: LocalDate? = null,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+val DebtEntity.remainingCents: Long get() = (amountCents - settledCents).coerceAtLeast(0L)
+val DebtEntity.isSettled: Boolean get() = amountCents > 0L && settledCents >= amountCents
+val DebtEntity.reasonLabel: String get() = customReason.trim().ifEmpty { reason.label }
+
+/** One partial or full clearance payment recorded against a [DebtEntity] (DB v8). */
+@Entity(
+    tableName = "debt_settlements",
+    indices = [Index("debtId"), Index("date")],
+)
+data class DebtSettlementEntity(
+    @PrimaryKey val id: String = newId(),
+    val debtId: String,
+    /** Amount cleared in this payment, in cents (> 0). */
+    val amountCents: Long,
+    val date: LocalDate,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)

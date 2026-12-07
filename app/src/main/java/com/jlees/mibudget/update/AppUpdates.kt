@@ -35,42 +35,80 @@ class AppUpdates(private val c: AppContainer) {
     var message by mutableStateOf<Pair<String, String>?>(null)
 
     private val current get() = BuildConfig.VERSION_NAME.removeSuffix("-dev")
+    @Volatile private var downloading = false
 
     /** At launch: What's New after an update, then a quiet update check (if it's on). Never in dev builds. */
     fun atLaunch() = c.appScope.launch {
+        if (BuildConfig.DEBUG) return@launch
         val s = c.settings.current()
         when (Updates.whatsNewStep(s.lastWhatsNew, current, s.walkthroughDone)) {
             WhatsNewStep.NONE -> {}
             WhatsNewStep.RECORD -> record()
             WhatsNewStep.SHOW -> {
                 // offline: try again next launch; no release for this version: nothing to show, ever
-                val r = runCatching { Updates.notes(current) }
-                if (r.isSuccess) r.getOrNull()?.takeIf { it.blocks.isNotEmpty() }?.let { notes = it } ?: record()
+                val r = try { Result.success(Updates.notes(current)) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { Result.failure(e) }
+                if (r.isSuccess) {
+                    val found = r.getOrNull()?.takeIf { it.blocks.isNotEmpty() }
+                    if (found != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { notes = found }
+                    else record()
+                }
             }
         }
         // at most every 12 hours once a check found nothing new; a found update is offered at every launch
         val now = System.currentTimeMillis()
-        if (!BuildConfig.DEBUG && Updates.dueForCheck(now, s.lastUpdateCheck)) {
+        if (Updates.dueForCheck(now, s.lastUpdateCheck)) {
             val r = Updates.check(current)
-            r.getOrNull()?.let { offer = it } ?: if (r.isSuccess) c.settings.update { it.copy(lastUpdateCheck = now) } else Unit
+            val found = r.getOrNull()
+            if (found != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { offer = found }
+            else if (r.isSuccess) c.settings.update { it.copy(lastUpdateCheck = now) }
         }
     }
 
     /** Settings › About › Check for Updates: says so when there's nothing new. */
     fun checkNow() = c.appScope.launch {
-        if (BuildConfig.DEBUG) { message = "Development Build" to "mi. Budget dev is a separate app for development and doesn't update from GitHub releases."; return@launch }
-        Updates.check(current)
-            .onSuccess { r -> if (r != null) offer = r else message = "Up to Date" to "mi. Budget $current is the latest version." }
-            .onFailure { message = "Couldn't Check for Updates" to "GitHub couldn't be reached. Check your connection and try again." }
+        if (BuildConfig.DEBUG) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                message = "Development Build" to "mi. Budget dev is a separate app for development and doesn't update from GitHub releases."
+            }
+            return@launch
+        }
+        val res = Updates.check(current)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            res.onSuccess { r -> if (r != null) offer = r else message = "Up to Date" to "mi. Budget $current is the latest version." }
+                .onFailure { message = "Couldn't Check for Updates" to "GitHub couldn't be reached. Check your connection and try again." }
+        }
     }
 
     fun install() {
+        if (downloading) {
+            Notices.show("Update is already downloading…")
+            return
+        }
         val r = offer ?: return
         offer = null
+        downloading = true
         Notices.show("Downloading update…")
         c.appScope.launch {
-            runCatching { Updates.downloadAndInstall(c.context, r) }
-                .onFailure { message = "Update Failed" to "Couldn't download the update. Try again later." }
+            try {
+                val file = Updates.downloadApk(c.context, r)
+                try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Updates.launchInstaller(c.context, file) }
+                } catch (_: Exception) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        message = "Couldn't Open Installer" to "The update finished downloading, but Android couldn't open the installer. Try again from Settings › About."
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    message = "Update Failed" to "Couldn't download the update. Try again later."
+                }
+            } finally {
+                downloading = false
+            }
         }
     }
 

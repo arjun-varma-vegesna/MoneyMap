@@ -93,6 +93,16 @@ fun shakeOffset(wrong: Boolean): Float {
     return x.value
 }
 
+/** A sideways shake (dp offset) each time [trigger] increments (> 0): shakes on every blocked gesture, not every other. */
+@Composable
+fun shakeOffset(trigger: Int): Float {
+    val x = remember { Animatable(0f) }
+    LaunchedEffect(trigger) {
+        if (trigger > 0) x.animateTo(0f, keyframes { durationMillis = 300; -8f at 50; 8f at 100; -6f at 150; 6f at 200; -3f at 250 })
+    }
+    return x.value
+}
+
 /**
  * Haptic feedback at a gesture's decision points (a swipe passing the point where it acts, a long press opening
  * something). Off with Settings › Look & Feel › Gesture Haptics; Android's own touch-feedback setting applies too.

@@ -27,6 +27,8 @@ class SettingsCtx(
     val openRecentlyDeleted: () -> Unit,
     val replayWalkthrough: () -> Unit,
     val exportBackup: () -> Unit,
+    val exportCsv: () -> Unit = {},
+    val exportQif: () -> Unit = {},
     val openUrl: (String) -> Unit,
     // confirmations
     val askResetSettings: () -> Unit,

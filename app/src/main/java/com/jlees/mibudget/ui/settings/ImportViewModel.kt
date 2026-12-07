@@ -47,33 +47,45 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
     val localTree: StateFlow<CategoryTree> = c.repository.categoryTree.stateIn(viewModelScope, SharingStarted.Eagerly, CategoryTree.EMPTY)
 
-    fun load(uri: Uri) = viewModelScope.launch {
-        if (_state.value.importing) return@launch
-        _state.value.backup?.release() // "Other file": the previous one's unpacked copy can go
-        _state.value = ImportUiState(loading = true)
-        runCatching { c.backup.load(uri) }
-            .onSuccess { b ->
-                val tree = b.categoryTree
-                val known = tree.byId.keys
-                val counts = tree.all.associate { cat ->
-                    val ids = tree.subtreeIds(cat.id)
-                    val ps = b.file.purchases.filter { it.categoryId in ids }
-                    cat.id to BackupCounts(ps.size, b.file.subscriptions.count { it.categoryId in ids }, ps.sumOf { it.amountCents })
+    private var loadJob: kotlinx.coroutines.Job? = null
+
+    fun load(uri: Uri) {
+        if (_state.value.importing) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val prev = _state.value.backup
+            _state.value = ImportUiState(loading = true)
+            if (prev != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { prev.release() } // "Other file": the previous one's unpacked copy can go
+            try {
+                val b = c.backup.load(uri)
+                val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val tree = b.categoryTree
+                    val known = tree.byId.keys
+                    val counts = tree.all.associate { cat ->
+                        val ids = tree.subtreeIds(cat.id)
+                        val ps = b.file.purchases.filter { it.categoryId in ids }
+                        cat.id to BackupCounts(ps.size, b.file.subscriptions.count { it.categoryId in ids }, ps.sumOf { it.amountCents })
+                    }
+                    ImportUiState(
+                        backup = b,
+                        counts = counts,
+                        uncategorizedPurchases = b.file.purchases.count { it.categoryId == null || it.categoryId !in known },
+                        uncategorizedSubscriptions = b.file.subscriptions.count { it.categoryId == null || it.categoryId !in known },
+                        plan = ImportPlan(
+                            categoryIds = known,
+                            includeUncategorizedPurchases = true,
+                            includeUncategorizedSubscriptions = true,
+                            includeSettings = false,
+                        ),
+                    )
                 }
-                _state.value = ImportUiState(
-                    backup = b,
-                    counts = counts,
-                    uncategorizedPurchases = b.file.purchases.count { it.categoryId == null || it.categoryId !in known },
-                    uncategorizedSubscriptions = b.file.subscriptions.count { it.categoryId == null || it.categoryId !in known },
-                    plan = ImportPlan(
-                        categoryIds = known,
-                        includeUncategorizedPurchases = true,
-                        includeUncategorizedSubscriptions = true,
-                        includeSettings = false,
-                    ),
-                )
+                _state.value = prepared
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.value = ImportUiState(error = e.readable("Couldn't read that file"))
             }
-            .onFailure { _state.value = ImportUiState(error = it.readable("Couldn't read that file")) }
+        }
     }
 
     /** Checking a folder checks everything inside it; unchecking unchecks the whole subtree. */
@@ -116,7 +128,7 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
             } finally {
                 // The photos are copied in (or the import failed): the unpacked backup can go, unless
                 // you're still on the screen and might try again.
-                if (cleared || _state.value.result != null) b.release()
+                if (cleared || _state.value.result != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { b.release() }
             }
         }
     }
@@ -127,6 +139,7 @@ class ImportViewModel(private val c: AppContainer) : ViewModel() {
     override fun onCleared() {
         cleared = true
         // Mid-import, the import releases it when it's done.
-        if (!_state.value.importing) _state.value.backup?.release()
+        val b = if (!_state.value.importing) _state.value.backup else null
+        if (b != null) c.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { b.release() }
     }
 }

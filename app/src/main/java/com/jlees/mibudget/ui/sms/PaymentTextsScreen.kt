@@ -60,13 +60,20 @@ class PaymentTextsViewModel(private val c: AppContainer) : ViewModel() {
     fun load() {
         loading?.cancel()
         loading = viewModelScope.launch {
-            permitted.value = c.paymentTexts.hasPermission()
-            enabled.value = c.settings.current().readPaymentTexts
-            if (!permitted.value || !enabled.value) { found.value = emptyList(); return@launch }
-            found.value = null
-            val since = System.currentTimeMillis() - range.value.days * 86_400_000L
-            found.value = c.paymentTexts.find(since, useAi = false).withoutDismissed()
-            if (c.nanoScanner.readyAsScanner(c.settings)) found.value = c.paymentTexts.find(since, useAi = true).withoutDismissed()
+            try {
+                permitted.value = c.paymentTexts.hasPermission()
+                enabled.value = c.settings.current().readPaymentTexts
+                if (!permitted.value || !enabled.value) { found.value = emptyList(); return@launch }
+                found.value = null
+                val since = System.currentTimeMillis() - range.value.days * 86_400_000L
+                found.value = c.paymentTexts.find(since, useAi = false).withoutDismissed()
+                if (c.nanoScanner.readyAsScanner(c.settings)) found.value = c.paymentTexts.find(since, useAi = true).withoutDismissed()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                found.value = emptyList()
+                com.jlees.mibudget.ui.common.Notices.show("Couldn't read messages")
+            }
         }
     }
 
@@ -89,12 +96,28 @@ class PaymentTextsViewModel(private val c: AppContainer) : ViewModel() {
     /** A purchase from [t], handed to the editor the way a scan is (filled in, nothing saved until Add). */
     fun prepare(t: FoundText) { c.scanDraft.set(t.text.toScanDraft(t.body, c.brands)) }
 
+    private var refundJob: kotlinx.coroutines.Job? = null
+
     /** Money that came in, applied as a refund of the purchase it matches (on top of any refund already there), with Undo. */
     fun refund(t: FoundText) {
+        if (refundJob?.isActive == true) return
         val p = t.refundOf ?: return
-        viewModelScope.launch(c.failures) {
-            c.repository.refundPurchase(p, (p.refundedCents + t.text.amountCents).coerceAtMost(p.amountCents))
-            com.jlees.mibudget.ui.common.Notices.undo("Refunded ${p.merchant}") { c.appScope.launch { c.repository.savePurchase(p) } }
+        refundJob = viewModelScope.launch(c.failures) {
+            val latest = c.repository.activePurchase(p.id) ?: run { load(); return@launch }
+            val nextRefund = (latest.refundedCents + t.text.amountCents).coerceAtMost(latest.amountCents)
+            c.repository.refundPurchase(latest, nextRefund)
+            val prevRefunded = latest.refundedCents
+            val prevRefundedOn = latest.refundedOn
+            val vmRef = java.lang.ref.WeakReference(this@PaymentTextsViewModel)
+            com.jlees.mibudget.ui.common.Notices.undo("Refunded ${latest.merchant}") {
+                c.appScope.launch(c.failures) {
+                    val cur = c.repository.activePurchase(latest.id) ?: return@launch
+                    val restored = if (prevRefunded == 0L) cur.copy(refundedCents = 0L, refundedOn = null)
+                        else com.jlees.mibudget.domain.Refunds.apply(cur, prevRefunded, prevRefundedOn ?: java.time.LocalDate.now())
+                    c.repository.savePurchase(restored)
+                    vmRef.get()?.load()
+                }
+            }
             load()
         }
     }

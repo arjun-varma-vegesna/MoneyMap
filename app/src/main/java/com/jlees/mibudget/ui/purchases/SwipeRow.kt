@@ -52,10 +52,14 @@ internal fun SwipeRow(
     val tx = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var width by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var deleting by remember { androidx.compose.runtime.mutableStateOf(false) }
     val refund by androidx.compose.runtime.rememberUpdatedState(onRefund)
     val delete by androidx.compose.runtime.rememberUpdatedState(onDelete)
     val canRight by androidx.compose.runtime.rememberUpdatedState(canRefund)
     val progress = { tx.value / width }
+    androidx.compose.runtime.LaunchedEffect(enabled) {
+        if (!enabled && !deleting) tx.snapTo(0f)
+    }
     Box(modifier.fillMaxWidth().onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
         // what's behind: only the side being uncovered, in its action's colour, taking the row's shape. Which side (or
         // none) is all composition reads; how far is read while drawing, so a swipe doesn't rebuild the row every frame
@@ -87,6 +91,7 @@ internal fun SwipeRow(
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (deleting) return@awaitEachGesture
                         // wait until it's clearly one way: sideways (and SIDEWAYS times more than up or down) takes it;
                         // up or down first leaves it to the list's scrolling
                         var total = androidx.compose.ui.geometry.Offset.Zero
@@ -94,13 +99,13 @@ internal fun SwipeRow(
                         while (true) {
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                            if (!c.pressed || c.isConsumed) return@awaitEachGesture
+                            if (!c.pressed || c.isConsumed || deleting) return@awaitEachGesture
                             total += c.positionChange()
                             val ax = kotlin.math.abs(total.x); val ay = kotlin.math.abs(total.y)
                             if (ay > slop && ay * rules.SIDEWAYS >= ax) return@awaitEachGesture
                             if (ax > slop && ax >= ay * rules.SIDEWAYS && (total.x < 0 || canRight)) { claimed = true; c.consume(); break }
                         }
-                        if (!claimed) return@awaitEachGesture
+                        if (!claimed || deleting) return@awaitEachGesture
                         scope.launch { tx.stop() }
                         val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                         var armed = false
@@ -120,7 +125,14 @@ internal fun SwipeRow(
                         val acts = rules.acts(at, speed)
                         if (acts && at < 0) {
                             // deleted: it slides off the way it was going (exit 200), then leaves the list
-                            scope.launch { tx.animateTo(-width, com.jlees.mibudget.ui.common.Motion.exit(200)); delete() }
+                            deleting = true
+                            scope.launch {
+                                try {
+                                    tx.animateTo(-width, com.jlees.mibudget.ui.common.Motion.exit(200))
+                                } finally {
+                                    delete()
+                                }
+                            }
                         } else {
                             if (acts) refund()
                             // refunded (it stays in the list) or let go short: back home, keeping the fling's speed

@@ -129,17 +129,23 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     fun downloadNano() {
         // One request at a time: tapping again while Android is fetching it doesn't start another.
         if (nanoJob?.isActive == true) return
+        val vmRef = java.lang.ref.WeakReference(this)
         nanoJob = c.appScope.launch {
-            runCatching {
-                c.nanoScanner.download().collect { nanoMessage.value = it }
-            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) nanoMessage.value = "Couldn't start the download" }
-            refreshEngines()
+            try {
+                c.nanoScanner.download().collect { msg -> vmRef.get()?.nanoMessage?.value = msg }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                vmRef.get()?.nanoMessage?.value = "Couldn't start the download"
+            }
+            vmRef.get()?.refreshEngines()
         }
     }
 
     private companion object {
         /** Shared by every Settings screen instance, since the download outlives them. */
         @Volatile var nanoJob: kotlinx.coroutines.Job? = null
+        @Volatile var dataJob: kotlinx.coroutines.Job? = null
     }
 
     init {
@@ -151,7 +157,10 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** Saved › Empty Recently Deleted (asked first: it can't be undone). */
-    fun emptyTrash() = c.appScope.launch { c.repository.purgeTrash(before = Long.MAX_VALUE); say("Emptied Recently Deleted") }
+    fun emptyTrash() = c.appScope.launch {
+        c.repository.purgeTrash(before = Long.MAX_VALUE, keepIconKeys = c.pendingAdds.iconKeys())
+        say("Emptied Recently Deleted")
+    }
 
     /**
      * Saved › Keep Deleted Items. A shorter time that would delete things already in Recently Deleted asks first ([ask]
@@ -166,7 +175,10 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     /** The shorter time, confirmed: set, and what's been in Recently Deleted longer goes now (not at the next launch). */
     fun shortenKeepDeleted(k: com.jlees.mibudget.data.KeepDeleted) = c.appScope.launch {
         c.settings.update { it.copy(keepDeleted = k) }
-        val n = c.repository.purgeTrash(com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), k.days))
+        val n = c.repository.purgeTrash(
+            before = com.jlees.mibudget.domain.Trash.purgeBefore(System.currentTimeMillis(), k.days),
+            keepIconKeys = c.pendingAdds.iconKeys(),
+        )
         say("Deleted ${com.jlees.mibudget.domain.plural(n, "item")} for good")
     }
 
@@ -187,11 +199,58 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     fun update(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { c.settings.update(transform) }
 
     fun exportFileName() = c.backup.suggestedFileName()
+    fun exportCsvFileName() = com.jlees.mibudget.domain.DataExport.suggestedFileName("csv")
+    fun exportQifFileName() = com.jlees.mibudget.domain.DataExport.suggestedFileName("qif")
 
     fun export(uri: Uri) = viewModelScope.launch {
-        runCatching { c.backup.export(uri) }
-            .onSuccess { say("Exported $it records", done = true) }
-            .onFailure { say("Couldn't export your data") }
+        try {
+            val count = c.backup.export(uri)
+            say("Exported $count records", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't export your data")
+        }
+    }
+
+    /** Exports all active purchases as formula-safe RFC 4180 CSV for spreadsheets and other budgeting apps. */
+    fun exportCsv(uri: Uri) = viewModelScope.launch {
+        try {
+            val count = withContext(Dispatchers.IO) {
+                val purchases = c.repository.allPurchases()
+                val tree = com.jlees.mibudget.domain.CategoryTree(c.repository.allCategories())
+                val csv = com.jlees.mibudget.domain.DataExport.toCsv(purchases, tree, c.settings.current().currency)
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(csv.toByteArray(Charsets.UTF_8))
+                } ?: throw java.io.IOException("Couldn't open file")
+                purchases.size
+            }
+            say("Exported ${com.jlees.mibudget.domain.plural(count, "purchase")} to CSV", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't export CSV")
+        }
+    }
+
+    /** Exports all active purchases as QIF (Quicken Interchange Format) for YNAB, Actual Budget, GnuCash & Firefly III. */
+    fun exportQif(uri: Uri) = viewModelScope.launch {
+        try {
+            val count = withContext(Dispatchers.IO) {
+                val purchases = c.repository.allPurchases()
+                val tree = com.jlees.mibudget.domain.CategoryTree(c.repository.allCategories())
+                val qif = com.jlees.mibudget.domain.DataExport.toQif(purchases, tree, c.settings.current().currency)
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(qif.toByteArray(Charsets.UTF_8))
+                } ?: throw java.io.IOException("Couldn't open file")
+                purchases.size
+            }
+            say("Exported ${com.jlees.mibudget.domain.plural(count, "purchase")} to QIF", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't export QIF")
+        }
     }
 
     fun checkRemindersNow() {
@@ -204,55 +263,86 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     val fxInfo = MutableStateFlow<com.jlees.mibudget.data.FxRepository.Rates?>(null)
     val fxBusy = MutableStateFlow(false)
 
-    fun loadFxInfo() = viewModelScope.launch { fxInfo.value = runCatching { c.fx.current() }.getOrNull() }
+    fun loadFxInfo() = viewModelScope.launch {
+        fxInfo.value = try { c.fx.current() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+    }
 
     /** Download (or update) the daily-updates pack. */
     fun downloadFxPack() = viewModelScope.launch {
         if (fxBusy.value) return@launch
         fxBusy.value = true
-        runCatching { c.fx.downloadPack() }
-            .onSuccess {
-                fxInfo.value = it
-                say("Rates updated to ${fxDate(it.table.date)}", done = true)
-            }
-            .onFailure { say("Couldn't download rates") }
-        fxBusy.value = false
+        try {
+            val it = c.fx.downloadPack()
+            fxInfo.value = it
+            say("Rates updated to ${fxDate(it.table.date)}", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't download rates")
+        } finally {
+            fxBusy.value = false
+        }
     }
 
     fun deleteFxPack() = viewModelScope.launch {
-        runCatching { c.fx.deletePack() }
-        fxInfo.value = runCatching { c.fx.current() }.getOrNull()
+        try { c.fx.deletePack() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) {}
+        fxInfo.value = try { c.fx.current() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
         say("Using the built-in rates")
     }
 
 
-    fun restoreSafetyBackup() = viewModelScope.launch {
-        runCatching {
-            val loaded = c.backup.load(Uri.fromFile(safetyFile))
+    fun restoreSafetyBackup() {
+        if (dataJob?.isActive == true) return
+        val vmRef = java.lang.ref.WeakReference(this)
+        dataJob = c.appScope.launch {
             try {
-                // Exactly as it was: original ids, icons and colors, no merging with the new defaults.
-                c.backup.restoreExact(loaded)
-            } finally {
-                loaded.release()
+                val loaded = c.backup.load(Uri.fromFile(safetyFile))
+                val r = try {
+                    // Exactly as it was: original ids, icons and colors, no merging with the new defaults.
+                    c.backup.restoreExact(loaded)
+                } finally {
+                    withContext(Dispatchers.IO) { loaded.release() }
+                }
+                withContext(Dispatchers.IO) { com.jlees.mibudget.data.SafetyCopy.delete(app) }
+                vmRef.get()?._safety?.value = null
+                val msg = "Restored ${r.purchasesAdded} purchases and ${r.subscriptionsAdded} subscriptions"
+                vmRef.get()?.say(msg, done = true) ?: com.jlees.mibudget.ui.common.Notices.show(msg, done = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                val msg = "Couldn't restore the safety copy"
+                vmRef.get()?.say(msg) ?: com.jlees.mibudget.ui.common.Notices.show(msg)
             }
-        }.onSuccess {
-            safetyFile.delete()
-            _safety.value = null
-            say("Restored ${it.purchasesAdded} purchases and ${it.subscriptionsAdded} subscriptions", done = true)
-        }.onFailure { say("Couldn't restore the safety copy") }
+        }
     }
 
-    fun eraseAll() = viewModelScope.launch {
-        // Safety net: keep a full copy on the phone for a week, so a mistaken erase can be undone.
-        runCatching { c.backup.export(Uri.fromFile(safetyFile)) }
-            .onFailure { say("Nothing was wiped: couldn't make a safety copy"); return@launch }
-        _safety.value = withContext(Dispatchers.IO) { safetyInfo() }
-        c.repository.eraseEverything()
-        // Their photos were just erased too, so unfinished adds can't be resumed any more.
-        com.jlees.mibudget.scan.ScanKind.entries.forEach { c.pendingAdds.clear(it, deleteReceipt = false) }
-        // and the settings: the app starts fresh (but the walkthrough and What's New aren't shown again)
-        c.settings.update { it.reset().copy(defaultsSeeded = false, searchHistory = emptyList()) }
-        app.startupTasks() // re-seed default categories
-        say("Wiped all data")
+    fun eraseAll() {
+        if (dataJob?.isActive == true) return
+        val vmRef = java.lang.ref.WeakReference(this)
+        dataJob = c.appScope.launch {
+            // Safety net: write to a temp file and commit atomically so an existing safety copy is never corrupted.
+            val tmp = withContext(Dispatchers.IO) { com.jlees.mibudget.data.SafetyCopy.tempFile(app) }
+            try {
+                c.backup.export(Uri.fromFile(tmp))
+                withContext(Dispatchers.IO) { com.jlees.mibudget.data.SafetyCopy.commit(app, tmp) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                withContext(Dispatchers.IO) { tmp.delete() }
+                throw e
+            } catch (_: Throwable) {
+                withContext(Dispatchers.IO) { tmp.delete() }
+                val msg = "Nothing was wiped: couldn't make a safety copy"
+                vmRef.get()?.say(msg) ?: com.jlees.mibudget.ui.common.Notices.show(msg)
+                return@launch
+            }
+            vmRef.get()?._safety?.value = withContext(Dispatchers.IO) { safetyInfo() }
+            c.repository.eraseEverything()
+            // Their photos were just erased too, so unfinished adds can't be resumed any more.
+            com.jlees.mibudget.scan.ScanKind.entries.forEach { c.pendingAdds.clear(it, deleteReceipt = false) }
+            // and the settings: the app starts fresh (but the walkthrough and What's New aren't shown again)
+            c.settings.update { it.reset().copy(defaultsSeeded = false, searchHistory = emptyList()) }
+            app.startupTasks() // re-seed default categories
+            val msg = "Wiped all data"
+            vmRef.get()?.say(msg) ?: com.jlees.mibudget.ui.common.Notices.show(msg)
+        }
     }
 }

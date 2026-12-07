@@ -23,7 +23,7 @@ This picture is one page of a bank or card statement. List every transaction on 
             val o = e as? JsonObject ?: return@mapNotNull null
             val date = o.text("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.takeIf { !it.isAfter(today.plusDays(1)) && it.isAfter(today.minusYears(3)) } ?: return@mapNotNull null
             val cents = o["amount"].cents()?.let { kotlin.math.abs(it) } ?: return@mapNotNull null
-            val desc = o.text("description") ?: return@mapNotNull null
+            val desc = o.text("description")?.take(120) ?: return@mapNotNull null
             if (cents <= 0) null else StatementRow(date, desc, cents, o.text("direction")?.lowercase() != "in", byAi = true)
         }
     }

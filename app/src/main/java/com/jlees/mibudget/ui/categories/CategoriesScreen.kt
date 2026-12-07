@@ -62,13 +62,17 @@ fun CategoriesScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
-    var editing by rememberSaveable { mutableStateOf<Pair<CategoryEntity, Boolean>?>(null) } // entity, isNew
-    var budgetEditing by rememberSaveable { mutableStateOf<CategoryEntity?>(null) }
+    var editing by androidx.compose.runtime.remember { mutableStateOf<Pair<CategoryEntity, Boolean>?>(null) } // entity, isNew
+    var budgetEditing by androidx.compose.runtime.remember { mutableStateOf<CategoryEntity?>(null) }
     var pickForBudget by rememberSaveable { mutableStateOf(false) }
     var showTemplates by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
     val folder = state.folder
     val atRoot = vm.folderId == null
+    if (!state.loading && !atRoot && folder == null) {
+        com.jlees.mibudget.ui.components.ItemNotFound("Category Not Found") { onBack?.invoke() ?: onJumpToFolder(null) }
+        return
+    }
 
     fun newCategory() {
         editing = CategoryEntity(name = "", parentId = folder?.id, icon = folder?.icon ?: "folder", color = folder?.color ?: 0xFF5C6BC0.toInt()) to true
@@ -133,7 +137,7 @@ fun CategoriesScreen(
                     com.jlees.mibudget.ui.common.EmptyLine(Sym.Savings, "No Budgets Yet")
                 }
                 items(state.budgets.filter { q.isEmpty() || it.category.name.contains(q, ignoreCase = true) }, key = { "b-" + it.category.id }, span = { GridItemSpan(maxLineSpan) }) { s ->
-                    BudgetRow(s, state.tree.pathLabel(s.category.parentId), onClick = { budgetEditing = s.category })
+                    BudgetRow(s, state.tree.pathLabel(s.category.parentId), onClick = { budgetEditing = s.category }, projection = state.projections[s.category.id])
                 }
                 return@LazyVerticalGrid
             }

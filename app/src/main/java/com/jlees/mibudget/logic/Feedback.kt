@@ -12,7 +12,9 @@ object Feedback {
     fun featureRequest(version: String) = issueForm("feature_request.yml", "version" to version)
 
     /** A new issue from form [template], with [fields] (form field id → value) filled in; blank ones left out. */
-    fun issueForm(template: String, vararg fields: Pair<String, String?>): String =
-        "$REPO/issues/new?template=$template" + fields.filter { !it.second.isNullOrBlank() }
-            .joinToString("") { (k, v) -> "&$k=" + URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
+    fun issueForm(template: String, vararg fields: Pair<String, String?>): String {
+        fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        return "$REPO/issues/new?template=${enc(template)}" + fields.filter { !it.second.isNullOrBlank() }
+            .joinToString("") { (k, v) -> "&${enc(k)}=${enc(v!!)}" }
+    }
 }

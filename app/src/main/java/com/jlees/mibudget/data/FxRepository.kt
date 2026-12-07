@@ -1,14 +1,20 @@
 package com.jlees.mibudget.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import android.content.Context
 import com.jlees.mibudget.MiApp
 import com.jlees.mibudget.domain.FxTable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,6 +32,8 @@ import java.util.concurrent.TimeUnit
  */
 class FxRepository(private val context: Context) {
     private val pack get() = File(context.filesDir, "fx/rates.json")
+    private val packLock = Mutex()
+    @Volatile private var packGeneration = 0L
 
     enum class Source { BUILT_IN, PACK }
 
@@ -54,23 +62,41 @@ class FxRepository(private val context: Context) {
 
     /** Installs or updates the daily-updates pack. Throws with a readable message on failure. */
     suspend fun downloadPack(): Rates = withContext(Dispatchers.IO) {
+        val gen = packGeneration
         // v2 covers ~160 currencies; v1 (ECB's ~30) is the fallback.
-        val text = runCatching { get("https://api.frankfurter.dev/v2/rates") }
-            .recoverCatching { get("https://api.frankfurter.dev/v1/latest") }
-            .getOrElse { throw IllegalStateException("Couldn't download rates — check your connection") }
+        val text = try {
+            get("https://api.frankfurter.dev/v2/rates")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            try {
+                get("https://api.frankfurter.dev/v1/latest")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                throw IllegalStateException("Couldn't download rates — check your connection")
+            }
+        }
         val table = FxTable.parse(text) ?: throw IllegalStateException("The rate service sent something unexpected")
-        writeAtomically(pack, text)
-        schedule(context, true)
-        Rates(table, Source.PACK, pack.lastModified())
+        packLock.withLock {
+            // If the user deleted the pack while this download was in flight, don't resurrect it or re-enable daily polling.
+            if (packGeneration != gen) throw CancellationException("Rate pack was removed during download")
+            writeAtomically(pack, text)
+            schedule(context, true)
+            Rates(table, Source.PACK, pack.lastModified())
+        }
     }
 
     /** Removes the pack and stops the daily updates; the built-in rates are used again. */
     suspend fun deletePack() = withContext(Dispatchers.IO) {
-        schedule(context, false)
-        pack.delete()
-        File(pack.path + ".tmp").delete()
-        // Leftover from an earlier version that kept a temporary copy.
-        File(context.cacheDir, "fx").deleteRecursively()
+        packLock.withLock {
+            packGeneration++
+            schedule(context, false)
+            pack.delete()
+            pack.parentFile?.listFiles()?.filter { it.name.startsWith("rates.json") && it.name.endsWith(".tmp") }?.forEach { it.delete() }
+            // Leftover from an earlier version that kept a temporary copy.
+            File(context.cacheDir, "fx").deleteRecursively()
+        }
         Unit
     }
 
@@ -82,13 +108,16 @@ class FxRepository(private val context: Context) {
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "mi. Budget (Android)")
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            val out = ByteArrayOutputStream()
+            conn.inputStream.use { copyCapped(it, out, MAX_RESPONSE_BYTES, "Rate response too large") }
+            return out.toString(Charsets.UTF_8.name())
         } finally {
             conn.disconnect()
         }
     }
 
     companion object {
+        private const val MAX_RESPONSE_BYTES = 1L * 1024 * 1024
         private const val JOB_DAILY = 1001
         private const val JOB_RETRY = 1002
 
@@ -133,21 +162,32 @@ class FxRepository(private val context: Context) {
  * background scope; a failed daily run gets one retry (scheduleRetry), a failed retry waits for tomorrow.
  */
 class FxRatesJob : android.app.job.JobService() {
-    private var work: kotlinx.coroutines.Job? = null
+    private val works = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: android.app.job.JobParameters): Boolean {
         val container = (application as MiApp).container
-        work = container.appScope.launch {
-            val fx = container.fx
-            val ok = !fx.hasPack() || runCatching { fx.downloadPack() }.isSuccess
-            if (!ok && FxRepository.isDaily(params.jobId)) FxRepository.scheduleRetry(applicationContext)
-            jobFinished(params, false)
-        }
+        works.put(params.jobId, container.appScope.launch {
+            try {
+                val fx = container.fx
+                val ok = if (!fx.hasPack()) true else try {
+                    fx.downloadPack()
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (!ok && FxRepository.isDaily(params.jobId)) FxRepository.scheduleRetry(applicationContext)
+                jobFinished(params, false)
+            } finally {
+                works.remove(params.jobId)
+            }
+        })?.cancel()
         return true
     }
 
     override fun onStopJob(params: android.app.job.JobParameters): Boolean {
-        work?.cancel()
+        works.remove(params.jobId)?.cancel()
         return false
     }
 }

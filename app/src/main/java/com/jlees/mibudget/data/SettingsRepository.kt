@@ -4,14 +4,16 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
 /**
@@ -31,18 +33,33 @@ class SettingsRepository(
 
     init {
         io.launch {
-            val loaded = if (!file.exists()) null else runCatching { json.decodeFromString<AppSettings>(file.readText()) }
-                // a damaged file is kept aside (the next save would overwrite it), so it can still be recovered, and the
-                // app says so once
+            val loaded = if (!file.isFile) null else runCatching { decodeSettings(file.readText()) }
+                // a damaged file is moved aside once so it can still be recovered without piling up copies on every launch
                 .onFailure {
-                    runCatching { file.copyTo(File(file.parentFile, "settings.json.broken-${System.currentTimeMillis()}")) }
+                    runCatching {
+                        val aside = File(file.parentFile, "settings.json.broken-${System.currentTimeMillis()}")
+                        if (!file.renameTo(aside)) {
+                            file.copyTo(aside, overwrite = true)
+                            file.delete()
+                        }
+                    }
                     keptAside = true
                 }
                 .getOrNull()
             val first = (loaded ?: AppSettings()).sanitized().migrated()
             com.jlees.mibudget.domain.Money.currencyCode = first.currency // before anything shows an amount
+            com.jlees.mibudget.domain.Money.hideAmounts = first.hideAmounts
             state.compareAndSet(null, first)
         }
+    }
+
+    /** Decodes JSON, treating a missing `settingsVersion` key as version 0 so migrations still run on legacy files. */
+    internal fun decodeSettings(raw: String): AppSettings {
+        val elem = json.parseToJsonElement(raw)
+        val normalized = if (elem is JsonObject && "settingsVersion" !in elem) {
+            JsonObject(elem + ("settingsVersion" to JsonPrimitive(0)))
+        } else elem
+        return json.decodeFromJsonElement(AppSettings.serializer(), normalized)
     }
 
     /** True when the saved settings couldn't be read this launch and were kept aside (the defaults apply). */
@@ -54,13 +71,20 @@ class SettingsRepository(
 
     suspend fun current(): AppSettings = settings.first()
 
-    suspend fun update(transform: (AppSettings) -> AppSettings) = lock.withLock {
-        val next = transform(current())
-        com.jlees.mibudget.domain.Money.currencyCode = next.currency
-        state.value = next
-        // A failed save never crashes whoever changed a setting (a toggle, a search, the reminder job): it says so instead
-        withContext(Dispatchers.IO) { runCatching { writeAtomically(file, json.encodeToString(AppSettings.serializer(), next)) } }
-            .onFailure { onSaveFailed() }
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        // Run inside the repository's own app-lifetime scope so popping a screen (e.g. Currency / Walkthrough) never
+        // cancels flushing settings.json to disk.
+        io.async {
+            lock.withLock {
+                val next = transform(current()).sanitized()
+                com.jlees.mibudget.domain.Money.currencyCode = next.currency
+                com.jlees.mibudget.domain.Money.hideAmounts = next.hideAmounts
+                state.value = next
+                // A failed save never crashes whoever changed a setting (a toggle, a search, the reminder job): it says so instead
+                runCatching { writeAtomically(file, json.encodeToString(AppSettings.serializer(), next)) }
+                    .onFailure { onSaveFailed() }
+            }
+        }.await()
     }
 
     suspend fun sentReminders(): Set<String> = current().sentReminders
@@ -68,6 +92,12 @@ class SettingsRepository(
     /** Keeps the set small: only the most recent 300 keys matter. */
     suspend fun markRemindersSent(keys: Collection<String>) {
         if (keys.isNotEmpty()) update { it.copy(sentReminders = (it.sentReminders + keys).toList().takeLast(300).toSet()) }
+    }
+
+    suspend fun sentBudgetAlerts(): Set<String> = current().sentBudgetAlerts
+
+    suspend fun markBudgetAlertsSent(keys: Collection<String>) {
+        if (keys.isNotEmpty()) update { it.copy(sentBudgetAlerts = (it.sentBudgetAlerts + keys).toList().takeLast(300).toSet()) }
     }
 
     /** Remembers a search typed in the Pill (newest first; at most 10), when Recent Searches is on. */

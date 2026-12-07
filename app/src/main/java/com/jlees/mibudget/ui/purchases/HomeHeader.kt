@@ -46,7 +46,13 @@ import androidx.compose.runtime.setValue
  * month), filters, and Settings.
  */
 @Composable
-internal fun HomeHeader(title: String, preset: DatePreset, onPreset: (DatePreset) -> Unit) {
+internal fun HomeHeader(
+    title: String,
+    preset: DatePreset,
+    onPreset: (DatePreset) -> Unit,
+    hideAmounts: Boolean = false,
+    onToggleHideAmounts: (() -> Unit)? = null,
+) {
     var menu by rememberSaveable { mutableStateOf(false) }
     ClockAndDate()
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -66,6 +72,15 @@ internal fun HomeHeader(title: String, preset: DatePreset, onPreset: (DatePreset
                         onClick = { menu = false; onPreset(p) },
                     )
                 }
+            }
+        }
+        if (onToggleHideAmounts != null) {
+            androidx.compose.material3.IconButton(onClick = onToggleHideAmounts) {
+                Icon(
+                    Sym.VisibilityOff,
+                    contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
+                    tint = if (hideAmounts) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                )
             }
         }
     }
@@ -121,13 +136,14 @@ internal fun UncategorizedNudge(count: Int, onReview: () -> Unit) {
 @Composable
 internal fun DayHeader(date: LocalDate, total: Long, background: androidx.compose.ui.graphics.Color) {
     val label = com.jlees.mibudget.ui.components.dayLabel(date)
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     Row(
         // as mi. Browser's list headers: 20 in, 10 above and below, 14sp bold onSurfaceVariant
         Modifier.fillMaxWidth().background(background).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(Money.format(total), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(Money.display(total, hidden), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 

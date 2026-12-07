@@ -107,11 +107,17 @@ data class AppSettings(
     val renewalReminders: Boolean = true,
     /** Days before a renewal to notify (0 = on the day). */
     val reminderDaysBefore: Int = 1,
+    /** Notify when a category budget reaches [budgetAlertThresholdPct]% or 100%. */
+    val budgetAlerts: Boolean = false,
+    /** Percentage threshold for early budget alerts (e.g. 75, 80, 90). */
+    val budgetAlertThresholdPct: Int = 80,
     val scanEngine: ScanEngine = ScanEngine.STANDARD,
     // ---- Saved
     val keepDeleted: KeepDeleted = KeepDeleted.MONTH,
     // ---- Privacy & Security
     val hideFromScreenshots: Boolean = false,
+    /** Privacy mode: mask monetary amounts on screen (••••) until toggled off. */
+    val hideAmounts: Boolean = false,
     /**
      * Settings › Budget › Payment Texts: bank and payment texts on this phone are read and offered as purchases. Needs
      * SMS permission, so it's off until asked for (the switch, or From Messages in the + menu).
@@ -130,6 +136,10 @@ data class AppSettings(
     val defaultsSeeded: Boolean = false,
     /** Keys of renewal reminders already shown (so each fires once). */
     val sentReminders: Set<String> = emptySet(),
+    /** Keys of budget threshold alerts already shown (so each fires once per period & level). */
+    val sentBudgetAlerts: Set<String> = emptySet(),
+    /** Normalized merchant names dismissed from the Recurring-Charge Detector. */
+    val dismissedRecurringMerchants: Set<String> = emptySet(),
     /** When the Payment Texts list was last opened: the start screen's "Found in Messages" counts texts since. */
     val paymentTextsSeenAt: Long = 0,
     /** Payment texts dismissed from the list (one id per text), so they aren't offered again; the most recent 500. */
@@ -141,11 +151,18 @@ data class AppSettings(
     fun sanitized() = copy(
         fontScale = (Math.round(fontScale.coerceIn(0.8f, 1.2f) * 10) / 10f),
         cornerRadius = cornerRadius.takeIf { it in CORNER_CHOICES } ?: 28,
-        accentColor = accentColor.takeIf { it == DYNAMIC_ACCENT || it.uppercase() in ACCENTS } ?: APP_ACCENT,
+        accentColor = when {
+            accentColor == DYNAMIC_ACCENT -> DYNAMIC_ACCENT
+            accentColor.uppercase() in ACCENTS -> accentColor.uppercase()
+            else -> APP_ACCENT
+        },
         reminderDaysBefore = reminderDaysBefore.coerceIn(0, 14),
+        budgetAlertThresholdPct = budgetAlertThresholdPct.coerceIn(50, 100),
         currency = currency.uppercase().takeIf { it in CURRENCIES } ?: "USD",
         searchHistory = searchHistory.filter { it.isNotBlank() }.take(MAX_SEARCHES),
         sentReminders = sentReminders.toList().takeLast(300).toSet(),
+        sentBudgetAlerts = sentBudgetAlerts.toList().takeLast(300).toSet(),
+        dismissedRecurringMerchants = dismissedRecurringMerchants.filter { it.isNotBlank() }.takeLast(200).toSet(),
         paymentTextsDismissed = paymentTextsDismissed.toList().takeLast(500).toSet(),
     )
 
@@ -162,14 +179,16 @@ data class AppSettings(
     /** Without what belongs to this phone only, for a backup. */
     fun forBackup() = copy(
         lastWhatsNew = "", walkthroughDone = false, lastUpdateCheck = 0,
-        defaultsSeeded = false, sentReminders = emptySet(),
+        defaultsSeeded = false, sentReminders = emptySet(), sentBudgetAlerts = emptySet(),
+        dismissedRecurringMerchants = emptySet(),
         readPaymentTexts = false, paymentTextsSeenAt = 0, paymentTextsDismissed = emptySet(),
     )
 
     /** An imported backup's settings, keeping this phone's own state. */
     fun restoredFrom(b: AppSettings) = b.sanitized().migrated().copy(
         lastWhatsNew = lastWhatsNew, walkthroughDone = walkthroughDone, lastUpdateCheck = lastUpdateCheck,
-        defaultsSeeded = defaultsSeeded, sentReminders = sentReminders,
+        defaultsSeeded = defaultsSeeded, sentReminders = sentReminders, sentBudgetAlerts = sentBudgetAlerts,
+        dismissedRecurringMerchants = dismissedRecurringMerchants,
         readPaymentTexts = readPaymentTexts, paymentTextsSeenAt = paymentTextsSeenAt, paymentTextsDismissed = paymentTextsDismissed,
     )
 
@@ -177,7 +196,8 @@ data class AppSettings(
     fun reset() = AppSettings().copy(
         searchHistory = searchHistory, lastWhatsNew = lastWhatsNew,
         walkthroughDone = walkthroughDone, lastUpdateCheck = lastUpdateCheck, defaultsSeeded = defaultsSeeded,
-        sentReminders = sentReminders, scanEngine = scanEngine,
+        sentReminders = sentReminders, sentBudgetAlerts = sentBudgetAlerts,
+        dismissedRecurringMerchants = dismissedRecurringMerchants, scanEngine = scanEngine,
         paymentTextsSeenAt = paymentTextsSeenAt, paymentTextsDismissed = paymentTextsDismissed,
     )
 
@@ -198,6 +218,7 @@ val CORNER_CHOICES = listOf(0, 12, 28)
 /** "#RRGGBB" → ARGB, mi. Budget's green when it isn't a colour. */
 fun hexColor(hex: String?): Long {
     val h = hex?.removePrefix("#") ?: return 0xFF34C759
-    return h.toLongOrNull(16)?.takeIf { h.length == 6 }?.let { 0xFF000000 or it } ?: 0xFF34C759
+    if (h.length != 6 || !h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return 0xFF34C759
+    return h.toLongOrNull(16)?.let { 0xFF000000 or it } ?: 0xFF34C759
 }
 

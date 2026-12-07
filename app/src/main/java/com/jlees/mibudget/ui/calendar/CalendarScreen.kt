@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.jlees.mibudget.data.db.spentCents
 import com.jlees.mibudget.domain.Money
 import com.jlees.mibudget.ui.AppViewModels
 import com.jlees.mibudget.ui.components.ItemIcon
@@ -91,6 +92,7 @@ fun CalendarScreen(
     val monthRenewals = rememberRenewals(data, visibleMonth)
     val monthTotal = remember(data, visibleMonth) { data.monthTotal(visibleMonth) }
     val upcomingInMonth = remember(monthRenewals) { monthRenewals.values.flatten().filter { it.projected } }
+    val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
 
     var ownQuery by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
     val q = ownQuery.trim()
@@ -123,7 +125,7 @@ fun CalendarScreen(
                         Text(visibleMonth.format(monthTitle), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                         Text(
                             buildString {
-                                append("${Money.format(monthTotal)} spent")
+                                append("${Money.display(monthTotal, hidden)} spent")
                                 if (upcomingInMonth.isNotEmpty()) append(" · ${com.jlees.mibudget.domain.plural(upcomingInMonth.size, "upcoming renewal")}")
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -150,6 +152,7 @@ fun CalendarScreen(
 
             // ----- Selected day -----
             val dayPurchases = data.purchasesByDate[selected].orEmpty().filter { q.isEmpty() || it.merchant.contains(q, ignoreCase = true) }
+            val dayTotal = if (q.isEmpty()) data.totalsByDate[selected] ?: 0L else dayPurchases.sumOf { it.spentCents }
             // Logged payments already appear as purchases; list upcoming + unlogged past renewals here.
             val dayRenewals = monthRenewals[selected].orEmpty().filter { it.projected || !it.logged }
             item(key = "day-header") {
@@ -161,7 +164,7 @@ fun CalendarScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${Money.format(data.totalsByDate[selected] ?: 0L)} · ${com.jlees.mibudget.domain.plural(dayPurchases.size, "purchase")}",
+                            "${Money.display(dayTotal, hidden)} · ${com.jlees.mibudget.domain.plural(dayPurchases.size, "purchase")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -185,7 +188,7 @@ fun CalendarScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Sym.Autorenew, null, Modifier.size(16.dp), tint = cs.tertiary)
                             Spacer(Modifier.width(4.dp))
-                            Text(Money.format(r.amountCents), color = cs.onSurface, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                            Text(Money.display(r.amountCents, hidden), color = cs.onSurface, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
                         }
                     },
                 )
@@ -317,7 +320,7 @@ private fun DayCell(
             )
             Spacer(Modifier.weight(1f))
             if (total != 0L) Text(
-                Money.formatCompact(total),
+                Money.displayCompact(total, com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts),
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,

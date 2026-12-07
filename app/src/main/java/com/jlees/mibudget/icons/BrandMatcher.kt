@@ -91,11 +91,14 @@ class BrandMatcher(val brands: List<Brand>) {
     }
 
     companion object {
-        private val NON_ALNUM = Regex("[^a-z0-9]+")
+        private val COMBINING_MARKS = Regex("\\p{Mn}+")
+        private val NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
         private val NOISE_PREFIXES = listOf("sq ", "tst ", "sp ", "pp ", "paypal ", "dd ", "pos ", "ach ", "debit ", "purchase ", "checkcard ", "google ", "apple pay ")
 
         fun normalize(s: String): String =
-            s.lowercase()
+            java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replace(COMBINING_MARKS, "")
+                .lowercase()
                 .replace("+", " plus ")
                 .replace("&", " ")
                 .replace("'", "")

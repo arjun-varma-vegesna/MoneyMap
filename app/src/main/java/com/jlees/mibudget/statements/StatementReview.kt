@@ -26,6 +26,13 @@ object StatementReview {
      */
     fun refunds(picked: List<Candidate>): Map<PurchaseEntity, Long> = picked.filter { it.refundOf != null }
         .groupBy { it.refundOf!!.id }
-        .map { (_, cs) -> val p = cs.first().refundOf!!; p to (p.refundedCents + cs.sumOf { it.row.amountCents }).coerceAtMost(p.amountCents) }
+        .map { (_, cs) ->
+            val p = cs.first().refundOf!!
+            val total = cs.fold(p.refundedCents.coerceAtLeast(0L)) { acc, c ->
+                val add = c.row.amountCents.coerceAtLeast(0L)
+                if (acc > p.amountCents - add) p.amountCents else acc + add
+            }.coerceIn(0L, p.amountCents.coerceAtLeast(0L))
+            p to total
+        }
         .toMap()
 }
