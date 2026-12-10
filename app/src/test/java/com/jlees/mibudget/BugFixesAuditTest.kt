@@ -98,6 +98,7 @@ class BugFixesAuditTest {
     }
 
     @Test fun moneyFormatCompactBoundaryAndNegative() {
+        Money.currencyCode = "USD"
         assertEquals("$1M", Money.formatCompact(99_995_000L)) // $999,950 rounds to $1M, not $1000k
         assertTrue(Money.formatCompact(-150_000L).startsWith("-"))
     }
@@ -393,6 +394,6 @@ class BugFixesAuditTest {
         assertEquals("#FF9500", sanitized.accentColor)
         assertEquals(50, sanitized.budgetAlertThresholdPct)
         assertEquals(100, AppSettings(budgetAlertThresholdPct = 100).sanitized().budgetAlertThresholdPct)
-        assertEquals("#34C759", AppSettings(accentColor = "ff9500").sanitized().accentColor)
+        assertEquals("#AF52DE", AppSettings(accentColor = "ff9500").sanitized().accentColor)
     }
 }

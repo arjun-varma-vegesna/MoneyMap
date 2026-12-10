@@ -24,9 +24,9 @@
 - **Loans & EMI Amortization:** Track bank and personal loans with reducing-balance EMI calculations, automatic monthly progression as due dates pass, and a full month-by-month amortization schedule.
 - **Charts, Insights & Forecasting:** Donut, pie, rings, bars, and trend charts with drill-down, spending insights, budget forecasting, recurring charge detection, and customizable Homepage cards & Library tabs.
 - **On-device scanning & imports:** Scan receipts (ML Kit + optional Gemini Nano), read bank/UPI payment texts locally, and import bank statements (CSV, Excel, OFX, QIF, PDF, or images).
-- **Excel (.xlsx), CSV, QIF & Full Backups:** Export a 5-sheet Excel workbook (`Purchases`, `Income`, `Borrows_Lends`, `Loans`, `Subscriptions`), formula-safe CSV, QIF, or full `.mibudgetdata` backups with receipt photos, and import spreadsheets directly.
+- **Excel (.xlsx), CSV, QIF & Full Backups:** Export a 5-sheet Excel workbook (`Purchases`, `Income`, `Borrows_Lends`, `Loans`, `Subscriptions`), formula-safe CSV, QIF, or full `.moneymapdata` backups with receipt photos, and import spreadsheets directly.
 - **Built-in Tools:** Calculator, check splitter, tip calculator, offline currency converter (~150 currencies), and a This Month home-screen widget.
-- **Privacy & Personalization:** Light, Dark, and Pure Black themes (with theme-matched opening animation), Dark/Light launcher icons, Hide Amounts privacy mode, and Hide From Screenshots (`FLAG_SECURE`).
+- **Privacy & Personalization:** Defaults to Light (White) + Violet theme and Indian Rupee (INR), with Dark/Pure Black modes, Dark/Light launcher icons, Hide Amounts privacy mode, and Hide From Screenshots (`FLAG_SECURE`).
 
 See every feature and gesture in the **[User Guide](USER_GUIDE.md)**.
 

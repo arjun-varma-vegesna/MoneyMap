@@ -1,9 +1,9 @@
 <resources>
-    <!-- Pre-Android 12 Light opening screen: pure white background with centered Money Map logo only (no text). -->
+    <!-- Pre-Android 12 Light launch: clean solid white window matching the selected theme. -->
     <style name="Theme.Mi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">@drawable/launch_screen</item>
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 </resources>

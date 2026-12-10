@@ -156,7 +156,7 @@ Open the **Tools (`⋮`)** button next to `+` on the main bar:
 
 Open **Settings › Backup & Reset**:
 
-- **Back Up / Restore (`.mibudgetdata`):** Saves **everything** — purchases, receipt photos, subscriptions, income, borrows & lends (with settlements and interest rules), loans, categories, budgets, payment methods, and settings — into a portable file you keep anywhere.
+- **Back Up / Restore (`.moneymapdata`):** Saves **everything** — purchases, receipt photos, subscriptions, income, borrows & lends (with settlements and interest rules), loans, categories, budgets, payment methods, and settings — into a portable `.moneymapdata` file you keep anywhere (older `.mibudgetdata` backups still import seamlessly).
 - **Export Excel (`.xlsx`):** Generates a multi-sheet Excel workbook with five separate tabs: `Purchases`, `Income`, `Borrows_Lends`, `Loans`, and `Subscriptions`.
 - **Export CSV (All Data):** Generates a UTF-8 formula-safe CSV containing all five data types in one spreadsheet.
 - **Import Excel / CSV:** Import purchases, salary/income, borrows, and loans directly from `.xlsx` or `.csv` files.
@@ -167,7 +167,7 @@ Open **Settings › Backup & Reset**:
 
 ## 12. Privacy & Appearance
 
-- **Theme & Opening Screen:** Choose **Light**, **Dark**, or **Follow System** (plus **Pure Black** for OLED) in **Settings › Look & Feel**. Money Map's animated opening screen automatically matches your chosen Light (pure white) or Dark (pure black) theme.
+- **Theme & Opening Screen:** Defaults to **Light** (White) with **Violet** accent and **Indian Rupee (INR)**. Choose **Light**, **Dark**, or **Follow System** (plus **Pure Black** for OLED) in **Settings › Look & Feel** — Money Map launches cleanly on a solid white or black background matching your theme.
 - **App Icon:** Switch between **Dark** (black) and **Light** (white) home-screen icons in **Settings › Look & Feel › App Icon**.
 - **Privacy Mode (Hide Amounts):** Mask displayed currency amounts when using the app in public.
 - **Hide From Screenshots:** Enable in **Settings › Privacy & Security** to block screenshots and blank the app preview in Android Recents.

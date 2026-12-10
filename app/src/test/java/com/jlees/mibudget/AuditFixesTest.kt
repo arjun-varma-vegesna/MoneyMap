@@ -57,11 +57,17 @@ class AuditFixesTest {
     }
 
     @Test fun compactRoundsInsteadOfTruncating() {
-        assertEquals("$1,235", Money.formatCompact(123_499))
-        assertEquals("$1,234", Money.formatCompact(123_449))
-        assertEquals("$12.5k", Money.formatCompact(1_249_999))
-        assertEquals("-$1,235", Money.formatCompact(-123_499))
-        assertEquals("$5.25", Money.formatCompact(525))
+        val prev = Money.currencyCode
+        Money.currencyCode = "USD"
+        try {
+            assertEquals("$1,235", Money.formatCompact(123_499))
+            assertEquals("$1,234", Money.formatCompact(123_449))
+            assertEquals("$12.5k", Money.formatCompact(1_249_999))
+            assertEquals("-$1,235", Money.formatCompact(-123_499))
+            assertEquals("$5.25", Money.formatCompact(525))
+        } finally {
+            Money.currencyCode = prev
+        }
     }
 
     @Test fun yearlyCostRoundsOnce() {

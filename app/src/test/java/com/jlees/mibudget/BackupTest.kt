@@ -60,7 +60,7 @@ class BackupTest {
     @After fun tearDown() = db.close()
 
     private fun exportToFile(): Uri = runBlocking {
-        val f = File(ctx.cacheDir, "test.mibudgetdata").apply { delete() }
+        val f = File(ctx.cacheDir, "test.moneymapdata").apply { delete() }
         backup.export(Uri.fromFile(f))
         Uri.fromFile(f)
     }
@@ -178,7 +178,7 @@ class BackupTest {
     }
 
     @Test fun aBackupWithAnOversizedFileIsRefused() = runBlocking {
-        val f = File(ctx.cacheDir, "big.mibudgetdata")
+        val f = File(ctx.cacheDir, "big.moneymapdata")
         ZipOutputStream(f.outputStream().buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("receipts/huge.jpg"))
             val zeros = ByteArray(1024 * 1024)
@@ -189,7 +189,7 @@ class BackupTest {
             backup.load(Uri.fromFile(f))
             fail("an oversized backup loaded")
         } catch (e: IllegalStateException) {
-            assertEquals("This backup has a file too big to be from mi. Budget", e.message)
+            assertEquals("This backup has a file too big to be from Money Map", e.message)
         }
         f.delete()
         Unit

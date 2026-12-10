@@ -25,7 +25,6 @@ class MainActivity : ComponentActivity() {
     private var openSubscriptionId by mutableStateOf<String?>(null)
     private var openLibrary by mutableStateOf(false)
     private var addPurchase by mutableStateOf(false)
-    private var splashExitView: android.view.View? = null
 
     companion object {
         /** The widget's heading: open the Library. */
@@ -54,40 +53,6 @@ class MainActivity : ComponentActivity() {
         val container = (application as MiApp).container
         if (savedInstanceState == null) {
             handleIntent(intent)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                splashScreen.setOnExitAnimationListener { splashView ->
-                    val reduced = runCatching {
-                        android.provider.Settings.Global.getFloat(
-                            contentResolver,
-                            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                            1f,
-                        ) <= 0f
-                    }.getOrDefault(false)
-                    if (reduced) {
-                        splashView.remove()
-                        return@setOnExitAnimationListener
-                    }
-                    // Let the native AVD logo animation (1330ms: pin settle -> coin pop -> ring draw -> rupee show)
-                    // finish smoothly inside the single opening screen, then fade directly into Home.
-                    val elapsed = splashView.iconAnimationStart?.let {
-                        java.time.Duration.between(it, java.time.Instant.now()).toMillis()
-                    } ?: 0L
-                    val reported = splashView.iconAnimationDuration?.toMillis() ?: 0L
-                    val total = maxOf(reported, 1350L).coerceAtMost(1600L)
-                    val waitMs = (total + 90L - elapsed).coerceIn(0L, 1450L)
-                    splashExitView = splashView
-                    splashView.animate()
-                        .alpha(0f)
-                        .setStartDelay(waitMs)
-                        .setDuration(220L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator())
-                        .withEndAction {
-                            splashExitView = null
-                            splashView.remove()
-                        }
-                        .start()
-                }
-            }
         } else {
             sharedImage = savedInstanceState.getString(KEY_SHARED_IMAGE)
             sharedText = savedInstanceState.getString(KEY_SHARED_TEXT)
@@ -167,12 +132,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        splashExitView?.animate()?.cancel()
-        splashExitView = null
-        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

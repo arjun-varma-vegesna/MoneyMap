@@ -1,7 +1,7 @@
 <resources>
-    <!-- Dark app icon background (pure black to blend seamlessly into the dark opening screen) -->
-    <color name="icon_background">#000000</color>
-    <!-- Light app icon background (pure white to blend seamlessly into the light opening screen) -->
+    <!-- Dark app icon background (exact near-black matching the Dark icon design) -->
+    <color name="icon_background">#0D0D0F</color>
+    <!-- Light app icon background (pure white matching the Light icon design) -->
     <color name="icon_background_light">#FFFFFF</color>
     <!-- Opening screen background for Light theme (values-night overrides this to pure black) -->
     <color name="splash_background">#FFFFFF</color>

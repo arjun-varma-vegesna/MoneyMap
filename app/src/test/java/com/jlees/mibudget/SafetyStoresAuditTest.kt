@@ -176,7 +176,7 @@ class SafetyStoresAuditTest {
         try {
             backup.export(Uri.fromFile(goodZip))
             settings.update { it.reset() }
-            assertEquals("USD", settings.current().currency)
+            assertEquals("INR", settings.current().currency)
             assertFalse(settings.current().hideAmounts)
 
             val loaded = backup.load(Uri.fromFile(goodZip))

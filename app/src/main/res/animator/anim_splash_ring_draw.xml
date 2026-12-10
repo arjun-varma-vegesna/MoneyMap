@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="650"
-    android:interpolator="@interpolator/interp_splash_ease_out"
-    android:propertyName="trimPathEnd"
-    android:startOffset="680"
-    android:valueFrom="0.0"
-    android:valueTo="1.0"
-    android:valueType="floatType" />

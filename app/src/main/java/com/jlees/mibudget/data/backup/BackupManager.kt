@@ -44,9 +44,9 @@ class BackupManager(
         explicitNulls = false
     }
 
-    /** e.g. mi-budget-2026-10-03_14-05-09.mibudgetdata — down to the second so each export gets its own name. */
+    /** e.g. money-map-2026-10-03_14-05-09.moneymapdata — down to the second so each export gets its own name. */
     fun suggestedFileName(): String =
-        "mi-budget-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}.$BACKUP_EXTENSION"
+        "money-map-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))}.$BACKUP_EXTENSION"
 
     /** Dumps everything (all records, settings, receipt images) into a zip at [uri]. */
     suspend fun export(uri: Uri): Int = withContext(Dispatchers.IO) {
@@ -178,15 +178,15 @@ class BackupManager(
                     dataJson = readCapped(stream, MAX_DATA_JSON).decodeToString()
                 }
             }
-            val text = dataJson ?: error("This file isn't a mi. Budget backup")
+            val text = dataJson ?: error("This file isn't a Money Map backup")
             val rootElem = json.parseToJsonElement(text)
             require(rootElem is kotlinx.serialization.json.JsonObject && "format" in rootElem) {
-                "Not a mi. Budget backup"
+                "Not a Money Map backup"
             }
             val file = json.decodeFromJsonElement(BackupFile.serializer(), rootElem)
-            require(file.format == BACKUP_FORMAT || file.format in LEGACY_BACKUP_FORMATS) { "Not a mi. Budget backup" }
+            require(file.format == BACKUP_FORMAT || file.format in LEGACY_BACKUP_FORMATS) { "Not a Money Map backup" }
             require(file.schemaVersion <= BACKUP_SCHEMA_VERSION) {
-                "This backup was made by a newer mi. Budget. Update the app first."
+                "This backup was made by a newer Money Map. Update the app first."
             }
             LoadedBackup(file, receiptsDir, iconsDir)
         } catch (t: Throwable) {
@@ -535,7 +535,7 @@ class BackupManager(
         const val MAX_DATA_JSON = 15L * 1024 * 1024
         const val MAX_TOTAL_UNPACKED = 500L * 1024 * 1024
         const val MAX_ENTRIES = 5_000
-        const val TOO_BIG_BACKUP = "This backup is too large to be from mi. Budget"
+        const val TOO_BIG_BACKUP = "This backup is too large to be from Money Map"
     }
 }
 

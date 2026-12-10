@@ -8,7 +8,7 @@ fun backupSection(c: SettingsCtx): SettingsSection = SettingsSection("data", "Ba
     add(SettingsRow("Back Up", "backup save export file copy export settings") {
         Item(Sym.Upload, "Back Up", "Save your purchases, subscriptions and settings to a file", onClick = c.exportBackup)
     })
-    add(SettingsRow("Restore", "restore backup import file budgey import settings") {
+    add(SettingsRow("Restore", "restore backup import file moneymapdata import settings") {
         LinkItem(Sym.Download, "Restore", "Bring back everything from a backup file", onClick = c.openImport)
     })
     add(SettingsHeading("Export & Import Spreadsheets"))

@@ -143,7 +143,7 @@ class LoansInterestAndExportTest {
     @Test fun backupRoundTripPreservesLoansAndPersonInterests() = runBlocking {
         repo.saveLoan(LoanEntity(name = "Bike Loan", lender = "ICICI", principalCents = 10_000_000, annualInterestRatePercent = 10.0, termYears = 2, termMonths = 0, emiCents = 461_449, paymentDate = LocalDate.of(2026, 1, 1), monthsCleared = 3))
         repo.saveDebtPersonInterest("Ananya", DebtDirection.I_OWE, DebtInterestType.FIXED, 50_000L, LocalDate.of(2026, 2, 1))
-        val f = File(ctx.cacheDir, "v9_backup_${System.nanoTime()}.mibudgetdata")
+        val f = File(ctx.cacheDir, "v9_backup_${System.nanoTime()}.moneymapdata")
         try {
             backup.export(Uri.fromFile(f))
             repo.eraseEverything()

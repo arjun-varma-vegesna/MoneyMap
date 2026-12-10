@@ -41,7 +41,7 @@ export default function Privacy() {
               stored exclusively in private storage on your phone and nowhere else.
             </p>
             <p>
-              Backups (`.mibudgetdata`) and spreadsheet exports (Excel `.xlsx`, CSV, and QIF) are created locally via
+              Backups (`.moneymapdata`) and spreadsheet exports (Excel `.xlsx`, CSV, and QIF) are created locally via
               Android&apos;s system file picker and kept wherever you choose. Receipts, statements, spreadsheets, and
               payment texts are processed locally on your device, including by ML Kit (with usage reporting removed) and
               optional on-device Gemini Nano on supported phones.

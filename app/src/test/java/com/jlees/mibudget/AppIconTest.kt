@@ -18,12 +18,12 @@ class AppIconTest {
     private fun state(style: AppIconStyle) = ctx.packageManager.getComponentEnabledSetting(entryOf(ctx, style))
 
     @Test fun switchingShowsOnlyTheChosenIcon() {
-        applyAppIcon(ctx, AppIconStyle.LIGHT)
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(AppIconStyle.LIGHT))
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(AppIconStyle.DARK))
         applyAppIcon(ctx, AppIconStyle.DARK)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(AppIconStyle.DARK))
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(AppIconStyle.LIGHT))
+        applyAppIcon(ctx, AppIconStyle.LIGHT)
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state(AppIconStyle.LIGHT))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(AppIconStyle.DARK))
     }
 
     @Test fun everyLookHasItsEntryAndOpensMainActivityDirectly() {

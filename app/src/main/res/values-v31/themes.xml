@@ -1,5 +1,5 @@
 <resources>
-    <!-- Android 12+ Light opening screen: pure white background with animated Money Map logo only (no name/branding). -->
+    <!-- Android 12+ Light launch: instant clean solid white screen with no opening animation. -->
     <style name="Theme.Mi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -7,7 +7,6 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_money_map_splash</item>
-        <item name="android:windowSplashScreenAnimationDuration">1350</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_empty</item>
     </style>
 </resources>

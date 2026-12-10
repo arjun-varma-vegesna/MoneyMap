@@ -1,9 +1,9 @@
 <resources>
-    <!-- Pre-Android 12 Dark opening screen: pure black background with centered Money Map logo only (no text). -->
+    <!-- Pre-Android 12 Dark launch: clean solid black window matching the selected theme. -->
     <style name="Theme.Mi" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">@drawable/launch_screen</item>
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 </resources>

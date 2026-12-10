@@ -33,18 +33,18 @@ fun entryOf(ctx: Context, style: AppIconStyle) = ComponentName(ctx.packageName, 
     AppIconStyle.LIGHT -> "AppIconLight"
 })
 
-/** The entry the launcher shows now: Dark until another has been turned on (the manifest's default). */
+/** The entry the launcher shows now: Light by default until Dark has been turned on (matching the manifest default). */
 private fun shownEntry(ctx: Context): ComponentName {
-    val light = entryOf(ctx, AppIconStyle.LIGHT)
-    return if (ctx.packageManager.getComponentEnabledSetting(light) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) light else entryOf(ctx, AppIconStyle.DARK)
+    val dark = entryOf(ctx, AppIconStyle.DARK)
+    return if (ctx.packageManager.getComponentEnabledSetting(dark) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) dark else entryOf(ctx, AppIconStyle.LIGHT)
 }
 
-/** Whether [style]'s launcher entry is effectively enabled right now (DEFAULT is enabled for DARK, disabled for LIGHT). */
+/** Whether [style]'s launcher entry is effectively enabled right now (DEFAULT is enabled for LIGHT, disabled for DARK). */
 private fun isEffectivelyEnabled(pm: PackageManager, ctx: Context, style: AppIconStyle): Boolean =
     when (pm.getComponentEnabledSetting(entryOf(ctx, style))) {
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
         PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
-        else -> style == AppIconStyle.DARK
+        else -> style == AppIconStyle.LIGHT
     }
 
 /**
@@ -67,9 +67,9 @@ fun applyAppIcon(ctx: Context, style: AppIconStyle) {
     ctx.addPurchaseShortcut(style)
 }
 
-/** [style]'s icon colours: its pure black or pure white background, and its foreground Money Map logo drawable. */
+/** [style]'s icon colours: its near-black or pure white background, and its foreground Money Map wallet-pin drawable. */
 fun appIconLook(style: AppIconStyle): Pair<Color, Int> = when (style) {
-    AppIconStyle.DARK -> Color(0xFF000000) to R.drawable.ic_launcher_foreground
+    AppIconStyle.DARK -> Color(0xFF0D0D0F) to R.drawable.ic_launcher_foreground
     AppIconStyle.LIGHT -> Color(0xFFFFFFFF) to R.drawable.ic_launcher_foreground_light
 }
 

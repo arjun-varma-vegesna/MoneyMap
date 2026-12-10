@@ -19,10 +19,11 @@ import java.time.DayOfWeek
 import java.util.Locale
 
 class SettingsRulesTest {
-    @Test fun defaultsAreMiDefaults() {
+    @Test fun defaultsAreMoneyMapDefaults() {
         val s = AppSettings()
-        assertEquals(ThemeMode.DARK, s.themeMode)
-        assertEquals("#34C759", s.accentColor) // mi. Budget's own green
+        assertEquals(ThemeMode.LIGHT, s.themeMode)
+        assertEquals("#AF52DE", s.accentColor) // Money Map's default Violet
+        assertEquals("INR", s.currency)
         assertEquals(28, s.cornerRadius)
         assertEquals(AppFont.STANDARD, s.font)
         assertTrue(s.hapticFeedback && s.showStatusBar && s.rotateScreen)
@@ -33,7 +34,7 @@ class SettingsRulesTest {
             searchHistory = List(30) { "q$it" } + "").sanitized()
         assertEquals(1.2f, s.fontScale)
         assertEquals(28, s.cornerRadius)
-        assertEquals("#34C759", s.accentColor)
+        assertEquals("#AF52DE", s.accentColor)
         assertEquals(14, s.reminderDaysBefore)
         assertEquals(AppSettings.MAX_SEARCHES, s.searchHistory.size)
         assertEquals(DYNAMIC_ACCENT, AppSettings(accentColor = DYNAMIC_ACCENT).sanitized().accentColor)
@@ -71,8 +72,8 @@ class SettingsRulesTest {
     }
 
     @Test fun resetKeepsHiddenState() {
-        val s = AppSettings(themeMode = ThemeMode.LIGHT, walkthroughDone = true, searchHistory = listOf("coffee")).reset()
-        assertEquals(ThemeMode.DARK, s.themeMode)
+        val s = AppSettings(themeMode = ThemeMode.DARK, walkthroughDone = true, searchHistory = listOf("coffee")).reset()
+        assertEquals(ThemeMode.LIGHT, s.themeMode)
         assertTrue(s.walkthroughDone)
         assertEquals(listOf("coffee"), s.searchHistory)
     }
@@ -91,7 +92,7 @@ class SettingsRulesTest {
         val s = AppSettings().applyDto(SettingsDto(themeMode = "LIGHT", seedColor = "#FF3F9B3A", amoled = true, firstDayOfWeek = "MONDAY",
             font = "GOOGLE_SANS_FLEX", roundedFont = true, textSize = "LARGE", chartType = "RADIAL"))
         assertEquals(ThemeMode.LIGHT, s.themeMode)
-        assertEquals("#34C759", s.accentColor) // a budgie green isn't a mi. accent: kept as it was
+        assertEquals("#AF52DE", s.accentColor) // a budgie green isn't a Money Map accent: kept as it was
         assertTrue(s.pureBlack)
         assertEquals(WeekStart.MONDAY, s.weekStart)
         assertEquals(DayOfWeek.MONDAY, s.firstDayOfWeek)
@@ -102,16 +103,16 @@ class SettingsRulesTest {
         assertEquals(DYNAMIC_ACCENT, AppSettings().applyDto(SettingsDto(dynamicColor = true)).accentColor)
     }
 
-    @Test fun hexColorFallsBackToGreen() {
+    @Test fun hexColorFallsBackToViolet() {
         assertEquals(0xFF3D9BFF, hexColor("#3D9BFF"))
-        assertEquals(0xFF34C759, hexColor("nonsense"))
-        assertEquals(0xFF34C759, hexColor(null))
+        assertEquals(0xFFAF52DE, hexColor("nonsense"))
+        assertEquals(0xFFAF52DE, hexColor(null))
     }
 
-    @Test fun currencyIsUsdUnlessAKnownOneIsPicked() {
-        assertEquals("USD", AppSettings().currency)
+    @Test fun currencyIsInrUnlessAKnownOneIsPicked() {
+        assertEquals("INR", AppSettings().currency)
         assertEquals("EUR", AppSettings(currency = "eur").sanitized().currency)
-        assertEquals("USD", AppSettings(currency = "XYZ").sanitized().currency) // damaged or hand-edited file
+        assertEquals("INR", AppSettings(currency = "XYZ").sanitized().currency) // damaged or hand-edited file
     }
 
     @Test fun amountsFollowTheCurrencySetting() {
@@ -130,7 +131,7 @@ class SettingsRulesTest {
             assertEquals("$1,234.50", com.jlees.mibudget.domain.Money.format(123_450))
             assertEquals("0.00", com.jlees.mibudget.domain.Money.zeroInput())
         } finally {
-            com.jlees.mibudget.domain.Money.currencyCode = "USD"
+            com.jlees.mibudget.domain.Money.currencyCode = "INR"
             Locale.setDefault(locale)
         }
     }

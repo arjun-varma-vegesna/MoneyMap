@@ -228,5 +228,5 @@ class NanoScanner(private val context: android.content.Context) {
         return runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) }.getOrNull()
     }
 
-    private companion object { const val TAG = "mi-budget" }
+    private companion object { const val TAG = "money-map" }
 }

@@ -216,7 +216,7 @@ class IncomeAndDebtsTest {
         val d = lend(10_000)
         repo.saveDebt(d)
         repo.clearDebtAmount(d.id, 3_500)
-        val f = File(ctx.cacheDir, "inc_debts_${System.nanoTime()}.mibudgetdata")
+        val f = File(ctx.cacheDir, "inc_debts_${System.nanoTime()}.moneymapdata")
         try {
             backup.export(Uri.fromFile(f))
             repo.eraseEverything()

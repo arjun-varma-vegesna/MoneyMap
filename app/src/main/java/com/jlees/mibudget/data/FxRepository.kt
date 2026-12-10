@@ -106,7 +106,7 @@ class FxRepository(private val context: Context) {
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
             conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", "mi. Budget (Android)")
+            conn.setRequestProperty("User-Agent", "Money Map (Android)")
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
             val out = ByteArrayOutputStream()
             conn.inputStream.use { copyCapped(it, out, MAX_RESPONSE_BYTES, "Rate response too large") }

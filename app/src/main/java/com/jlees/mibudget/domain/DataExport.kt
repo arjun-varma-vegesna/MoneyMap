@@ -278,11 +278,11 @@ object DataExport {
         return json.encodeToString(PortableLedger.serializer(), ledger)
     }
 
-    /** Generates a clean, filesystem-safe filename like `mi-budget-2026-12-07.csv`. */
+    /** Generates a clean, filesystem-safe filename like `money-map-2026-12-07.csv`. */
     fun suggestedFileName(ext: String, label: String? = null, today: LocalDate = LocalDate.now()): String {
         val cleanExt = ext.trim().trimStart('.').lowercase().replace(filenameUnsafe, "").ifEmpty { "txt" }
         val cleanLabel = label?.trim()?.lowercase()?.replace(filenameUnsafe, "-")?.trim('-')?.take(24).orEmpty()
-        val stem = if (cleanLabel.isEmpty()) "mi-budget-$today" else "mi-budget-$cleanLabel-$today"
+        val stem = if (cleanLabel.isEmpty()) "money-map-$today" else "money-map-$cleanLabel-$today"
         return "$stem.$cleanExt"
     }
 }

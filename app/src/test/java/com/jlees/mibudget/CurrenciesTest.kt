@@ -16,14 +16,14 @@ import java.util.Locale
 class CurrenciesTest {
     private lateinit var locale: Locale
     @Before fun setUp() { locale = Locale.getDefault(); Locale.setDefault(Locale.US) }
-    @After fun tearDown() { Money.currencyCode = "USD"; Locale.setDefault(locale) }
+    @After fun tearDown() { Money.currencyCode = "INR"; Locale.setDefault(locale) }
 
     @Test fun everyConverterCurrencyIsOffered() {
         assertTrue(Currencies.ALL.size > 150)
         assertTrue("RON" in Currencies.ALL && "IDR" in Currencies.ALL && "USD" in Currencies.ALL)
         assertEquals("RON", AppSettings(currency = "ron").sanitized().currency)
         assertEquals("IDR", AppSettings(currency = "IDR").sanitized().currency)
-        assertEquals("USD", AppSettings(currency = "CNH").sanitized().currency) // not one Android can format
+        assertEquals("INR", AppSettings(currency = "CNH").sanitized().currency) // not one Android can format
     }
 
     @Test fun currenciesWithoutCentsInUseAreWhole() {

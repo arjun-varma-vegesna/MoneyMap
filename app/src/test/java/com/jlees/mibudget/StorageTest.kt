@@ -38,7 +38,7 @@ class StorageTest {
     }
 
     @Test fun onlyOurOwnMessagesAreShown() {
-        assertEquals("Not a mi. Budget backup", IllegalArgumentException("Not a mi. Budget backup").readable("x"))
+        assertEquals("Not a Money Map backup", IllegalArgumentException("Not a Money Map backup").readable("x"))
         assertEquals("Couldn't save", IllegalStateException("Couldn't save").readable("x"))
         assertEquals("x", SerializationException("Unexpected JSON token at offset 12").readable("x"))
         assertEquals("x", NumberFormatException("For input string: \"a\"").readable("x"))

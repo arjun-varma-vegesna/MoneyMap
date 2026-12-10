@@ -35,13 +35,13 @@ import com.jlees.mibudget.data.ThemeMode
  */
 @androidx.compose.runtime.Immutable
 data class UiConfig(
-    val cs: ColorScheme = androidx.compose.material3.darkColorScheme(),
-    val radius: Int = 28, val isDark: Boolean = true, val pureBlack: Boolean = false,
+    val cs: ColorScheme = androidx.compose.material3.lightColorScheme(),
+    val radius: Int = 28, val isDark: Boolean = false, val pureBlack: Boolean = false,
     val padding: com.jlees.mibudget.data.Spacing = com.jlees.mibudget.data.Spacing.NORMAL,
-    val listStyle: com.jlees.mibudget.data.ListStyle = com.jlees.mibudget.data.ListStyle.TABLE,
+    val listStyle: com.jlees.mibudget.data.ListStyle = com.jlees.mibudget.data.ListStyle.CARDS,
     val fontScale: Float = 1f,
-    /** The accent exactly as picked (#34C759 for Green), or null for Adaptive: only the main action wears it, see [mainAction]. */
-    val vivid: Color? = Color(0xFF34C759),
+    /** The accent exactly as picked (#AF52DE for Violet), or null for Adaptive: only the main action wears it, see [mainAction]. */
+    val vivid: Color? = Color(0xFFAF52DE),
 ) {
     /**
      * The + buttons' fill (the main bar's, and each sheet's add button): the accent at full strength, equally vivid in

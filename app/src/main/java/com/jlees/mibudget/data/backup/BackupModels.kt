@@ -17,17 +17,17 @@ import kotlinx.serialization.Serializable
  * - schemaVersion lets newer app versions migrate older exports. Unknown fields are ignored.
  */
 
-const val BACKUP_FORMAT = "mi-budget-backup"
+const val BACKUP_FORMAT = "money-map-backup"
 /** The backup file's extension: a zip holding data.json (and the receipt pictures). */
-const val BACKUP_EXTENSION = "mibudgetdata"
+const val BACKUP_EXTENSION = "moneymapdata"
 
-/** Backups made before the app became mi. Budget (mi. Budget, and before that Budget Tracker) still import. */
-val LEGACY_BACKUP_FORMATS = setOf("budget-tracker-backup", "budgey-backup")
+/** Backups made by earlier versions (mi. Budget, Budgey, Budget Tracker) still import seamlessly. */
+val LEGACY_BACKUP_FORMATS = setOf("mi-budget-backup", "budget-tracker-backup", "budgey-backup")
 const val BACKUP_SCHEMA_VERSION = 1
 
 /** The most one file inside a backup may hold (the data, or one photo), and the space a restore always leaves free. */
 const val MAX_ENTRY = 50L * 1024 * 1024
-const val TOO_BIG_ENTRY = "This backup has a file too big to be from mi. Budget"
+const val TOO_BIG_ENTRY = "This backup has a file too big to be from Money Map"
 const val MIN_FREE = 200L * 1024 * 1024
 
 @Serializable

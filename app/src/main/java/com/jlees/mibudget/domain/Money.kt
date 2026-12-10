@@ -13,7 +13,7 @@ import java.util.Locale
  */
 object Money {
     /** The chosen currency (ISO code). Set from the settings as they load and change (SettingsRepository). */
-    @Volatile var currencyCode: String = "USD"
+    @Volatile var currencyCode: String = "INR"
 
     /** Privacy mode: whether UI screens should mask monetary figures (Settings › Privacy & Security › Hide Amounts). */
     @Volatile var hideAmounts: Boolean = false
@@ -33,7 +33,7 @@ object Money {
         val locale = Locale.getDefault()
         val key = "$currencyCode/$locale"
         formatters.get()?.let { (k, f) -> if (k == key) return f }
-        val f = formatterFor(runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("USD")))
+        val f = formatterFor(runCatching { Currency.getInstance(currencyCode) }.getOrDefault(Currency.getInstance("INR")))
         formatters.set(key to f)
         return f
     }

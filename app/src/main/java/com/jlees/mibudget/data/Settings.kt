@@ -83,15 +83,15 @@ import java.time.DayOfWeek
 
 /** The accent setting's value for Adaptive (the wallpaper's colours). Otherwise the seed's "#RRGGBB". */
 const val DYNAMIC_ACCENT = "dynamic"
-/** mi. Budget's own colour, the default accent. */
-const val APP_ACCENT = "#34C759"
+/** Money Map's default accent: Violet. */
+const val APP_ACCENT = "#AF52DE"
 const val SETTINGS_VERSION = 3
 
 @Serializable
 data class AppSettings(
     // ---- Look & Feel
-    val themeMode: ThemeMode = ThemeMode.DARK,
-    val appIcon: AppIconStyle = AppIconStyle.DARK,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val appIcon: AppIconStyle = AppIconStyle.LIGHT,
     val pureBlack: Boolean = false,
     val accentColor: String = APP_ACCENT,
     val fontScale: Float = 1f,
@@ -117,7 +117,7 @@ data class AppSettings(
     // ---- Budget
     val weekStart: WeekStart = WeekStart.SUNDAY,
     /** The currency every amount is shown in (an ISO code from [AppSettings.CURRENCIES]). */
-    val currency: String = "USD",
+    val currency: String = "INR",
     val nudgeUncategorized: Boolean = true,
     val renewalReminders: Boolean = true,
     /** Days before a renewal to notify (0 = on the day). */
@@ -180,7 +180,7 @@ data class AppSettings(
         },
         reminderDaysBefore = reminderDaysBefore.coerceIn(0, 14),
         budgetAlertThresholdPct = budgetAlertThresholdPct.coerceIn(50, 100),
-        currency = currency.uppercase().takeIf { it in CURRENCIES } ?: "USD",
+        currency = currency.uppercase().takeIf { it in CURRENCIES } ?: "INR",
         searchHistory = searchHistory.filter { it.isNotBlank() }.take(MAX_SEARCHES),
         sentReminders = sentReminders.toList().takeLast(300).toSet(),
         sentBudgetAlerts = sentBudgetAlerts.toList().takeLast(300).toSet(),
@@ -226,9 +226,9 @@ data class AppSettings(
     )
 
     companion object {
-        /** The accent swatches, in the order the picker shows them (after Adaptive). mi. Budget's green is the default. */
+        /** The accent swatches, in the order the picker shows them (after Adaptive). Money Map's Violet is the default. */
         val ACCENTS = listOf("#8E8E93", "#3D9BFF", "#34C759", "#FF3B30", "#FF9500", "#FFCC00", "#AF52DE")
-        val ACCENT_NAMES = listOf("Gray", "Blue", "Green", "Red", "Orange", "Yellow", "Purple")
+        val ACCENT_NAMES = listOf("Gray", "Blue", "Green", "Red", "Orange", "Yellow", "Violet")
         const val GRAY_ACCENT = "#8E8E93"
         const val MAX_SEARCHES = 10
         /** The currencies Settings › Budgeting › Currency offers (ISO codes): every one in [com.jlees.mibudget.domain.Currencies]. */
@@ -239,10 +239,10 @@ data class AppSettings(
 /** The Corners setting's choices (dp). */
 val CORNER_CHOICES = listOf(0, 12, 28)
 
-/** "#RRGGBB" → ARGB, mi. Budget's green when it isn't a colour. */
+/** "#RRGGBB" → ARGB, Money Map's Violet when it isn't a colour. */
 fun hexColor(hex: String?): Long {
-    val h = hex?.removePrefix("#") ?: return 0xFF34C759
-    if (h.length != 6 || !h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return 0xFF34C759
-    return h.toLongOrNull(16)?.let { 0xFF000000 or it } ?: 0xFF34C759
+    val h = hex?.removePrefix("#") ?: return 0xFFAF52DE
+    if (h.length != 6 || !h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return 0xFFAF52DE
+    return h.toLongOrNull(16)?.let { 0xFF000000 or it } ?: 0xFFAF52DE
 }
 
