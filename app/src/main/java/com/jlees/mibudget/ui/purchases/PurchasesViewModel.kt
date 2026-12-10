@@ -45,6 +45,13 @@ data class DayGroup(val date: LocalDate, val total: Long, val items: List<Purcha
 data class UpcomingRenewal(val subscription: SubscriptionEntity, val date: LocalDate)
 
 /** The "dashboard" bits shown above the list on the main Purchases tab (formerly the Home tab). */
+data class PaymentMethodSpend(
+    val method: PaymentMethodEntity,
+    val spentCents: Long,
+) {
+    val overLimit: Boolean get() = method.monthlyLimitCents?.let { it > 0L && spentCents > it } == true
+}
+
 data class Overview(
     val monthSpent: Long = 0,
     /** Spending last month up to the same day of the month, for a fair comparison. */
@@ -63,6 +70,11 @@ data class Overview(
     /** Isolated Borrows & Lends open totals (never mixed into Spends or Income). */
     val owedToMeRemainingCents: Long = 0,
     val iOweRemainingCents: Long = 0,
+    /** Isolated Loan EMI totals (never mixed into Spends, Income, or Borrows). */
+    val totalMonthlyEmiCents: Long = 0,
+    val activeLoanCount: Int = 0,
+    /** Current month's spend per saved payment method (for the Payment Modes card & limit highlights). */
+    val paymentMethodSpends: List<PaymentMethodSpend> = emptyList(),
 ) {
     val budgetRemaining: Long get() = monthlyBudget - budgetedSpent
     val perDayLeft: Long get() = if (daysLeftInMonth > 0) budgetRemaining.coerceAtLeast(0) / daysLeftInMonth else 0
@@ -154,6 +166,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         val subs: List<SubscriptionEntity>,
         val incomes: List<IncomeEntity>,
         val debts: List<DebtEntity>,
+        val loans: List<com.jlees.mibudget.data.db.LoanEntity>,
     )
 
     val state: StateFlow<PurchasesUiState> = combine(
@@ -166,10 +179,11 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             c.repository.subscriptions,
             c.repository.incomes,
             c.repository.debts,
+            c.repository.loans,
             ::AuxiliaryData,
         ),
     ) { purchases, tree, settings, f, aux ->
-        build(purchases, tree, settings, f, aux.methods, aux.subs, aux.incomes, aux.debts)
+        build(purchases, tree, settings, f, aux.methods, aux.subs, aux.incomes, aux.debts, aux.loans)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PurchasesUiState())
 
     /**
@@ -189,6 +203,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         subs: List<SubscriptionEntity>,
         incomes: List<IncomeEntity>,
         debts: List<DebtEntity>,
+        loans: List<com.jlees.mibudget.data.db.LoanEntity>,
     ): PurchasesUiState {
         val today = LocalDate.now()
         val list = f.apply(purchases, tree, today, settings.firstDayOfWeek)
@@ -243,7 +258,7 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             canClear = f.clearedTo(baseFilter) != f,
             rangeLabel = f.datePreset.phrase(f.customRange, today),
             chartParent = parent,
-            overview = if (isScoped) Overview() else overview(purchases, subs, incomes, debts, tree, settings, today),
+            overview = if (isScoped) Overview() else overview(purchases, subs, incomes, debts, loans, methods, tree, settings, today),
             today = today,
         )
     }
@@ -253,6 +268,8 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
         subs: List<SubscriptionEntity>,
         incomes: List<IncomeEntity>,
         debts: List<DebtEntity>,
+        loans: List<com.jlees.mibudget.data.db.LoanEntity>,
+        methods: List<PaymentMethodEntity>,
         tree: CategoryTree,
         settings: AppSettings,
         today: LocalDate,
@@ -290,6 +307,16 @@ class PurchasesViewModel(private val c: AppContainer, handle: SavedStateHandle) 
             monthIncomeCents = com.jlees.mibudget.domain.IncomeMath.summarize(incomes, java.time.YearMonth.from(today)).monthTotalCents,
             owedToMeRemainingCents = com.jlees.mibudget.domain.DebtLedger.totals(debts).owedToMeRemainingCents,
             iOweRemainingCents = com.jlees.mibudget.domain.DebtLedger.totals(debts).iOweRemainingCents,
+            totalMonthlyEmiCents = com.jlees.mibudget.domain.LoanMath.summarize(loans, today).totalMonthlyEmiCents,
+            activeLoanCount = com.jlees.mibudget.domain.LoanMath.summarize(loans, today).activeLoanCount,
+            paymentMethodSpends = methods
+                .filterNot { it.archived }
+                .map { m ->
+                    val spent = inMonth.filter { it.paymentMethodId == m.id }.sumOf { it.spentCents }
+                    PaymentMethodSpend(m, spent)
+                }
+                .filter { it.spentCents > 0L || (it.method.monthlyLimitCents ?: 0L) > 0L }
+                .sortedWith(compareByDescending<PaymentMethodSpend> { it.overLimit }.thenByDescending { it.spentCents }),
         )
     }
 

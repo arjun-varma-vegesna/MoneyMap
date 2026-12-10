@@ -26,10 +26,10 @@ class AppIconTest {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, state(AppIconStyle.LIGHT))
     }
 
-    @Test fun everyLookHasItsEntryAndItOpensTheHandOff() {
+    @Test fun everyLookHasItsEntryAndOpensMainActivityDirectly() {
         AppIconStyle.entries.forEach {
             val info = ctx.packageManager.getActivityInfo(entryOf(ctx, it), PackageManager.MATCH_DISABLED_COMPONENTS)
-            assertEquals("com.jlees.mibudget.launcher.LaunchActivity", info.targetActivity)
+            assertEquals("com.jlees.mibudget.MainActivity", info.targetActivity)
         }
     }
 }

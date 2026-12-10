@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="600"
+    android:startOffset="430">
+    <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
+        <keyframe android:fraction="0.0" android:value="0.58" />
+        <keyframe android:fraction="0.72" android:interpolator="@interpolator/interp_splash_pop" android:value="1.08" />
+        <keyframe android:fraction="1.0" android:interpolator="@interpolator/interp_splash_ease_out" android:value="1.0" />
+    </propertyValuesHolder>
+    <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
+        <keyframe android:fraction="0.0" android:value="0.58" />
+        <keyframe android:fraction="0.72" android:interpolator="@interpolator/interp_splash_pop" android:value="1.08" />
+        <keyframe android:fraction="1.0" android:interpolator="@interpolator/interp_splash_ease_out" android:value="1.0" />
+    </propertyValuesHolder>
+</objectAnimator>

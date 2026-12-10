@@ -256,9 +256,9 @@ class BugFixesAuditTest {
     // ---- Updates & Feedback ----
 
     @Test fun updatesSecurityAndVersionChecks() {
-        assertTrue(Updates.isTrustedApkUrl("https://github.com/mi-app-hub/mi-budget/releases/download/v1.0/app.apk"))
+        assertTrue(Updates.isTrustedApkUrl("https://github.com/arjun-varma-vegesna/MoneyMap/releases/download/v1.0/app.apk"))
         assertFalse(Updates.isTrustedApkUrl("https://github.com/evil/other-repo/releases/download/v1.0/app.apk"))
-        assertFalse(Updates.isTrustedApkUrl("http://github.com/mi-app-hub/mi-budget/releases/download/v1.0/app.apk"))
+        assertFalse(Updates.isTrustedApkUrl("http://github.com/arjun-varma-vegesna/MoneyMap/releases/download/v1.0/app.apk"))
         assertFalse(Updates.isTrustedApkUrl("https://evil.example.com/mi-budget.apk"))
 
         assertTrue(Updates.isNewer("V1.2.0", "1.1.9"))

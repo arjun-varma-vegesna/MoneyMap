@@ -64,9 +64,27 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
     private var original: SubscriptionEntity? = null
     private var originalPeriods: List<SubscriptionPeriodEntity> = emptyList()
 
-    private val _form = MutableStateFlow(SubscriptionForm())
+    private fun SubscriptionEntity.toForm(periods: List<SubscriptionPeriodEntity> = emptyList()) = SubscriptionForm(
+        endDate = endDate,
+        periods = periods,
+        id = id, name = name,
+        price = PriceInputs.from(listPriceCents, feesCents ?: listPriceCents?.let { amountCents - it }, amountCents),
+        cycleUnit = cycleUnit,
+        cycleCount = cycleCount, anchorDate = anchorDate, nextDueDate = nextDueDate,
+        // Auto stays on unless the saved date is off the start-date rhythm (i.e. was set by hand).
+        nextDueOverridden = nextDueDate != cycle.nextOnOrAfter(anchorDate, nextDueDate),
+        categoryId = categoryId, categoryTouched = true, brandKey = brandKey, status = status,
+        autoLog = autoLog, trialEndDate = trialEndDate, paymentMethod = paymentMethod, paymentMethodId = paymentMethodId, note = note,
+        receiptFile = receiptFile, createdAt = createdAt, reminderDays = reminderDays,
+    )
+
+    private val cachedInitial = route.id?.let(c.repository::cachedSubscription)?.also {
+        original = it
+        photos.stored = it.receiptFile
+    }
+    private val _form = MutableStateFlow(cachedInitial?.toForm() ?: SubscriptionForm())
     val form: StateFlow<SubscriptionForm> = _form.asStateFlow()
-    val tree: StateFlow<CategoryTree> = c.repository.categoryTree.stateIn(viewModelScope, SharingStarted.Eagerly, CategoryTree.EMPTY)
+    val tree: StateFlow<CategoryTree> = c.repository.categoryTree.stateIn(viewModelScope, SharingStarted.Eagerly, c.repository.latestCategoryTree)
 
     val history: StateFlow<PaymentHistory> = c.repository.purchases.map { all ->
         val mine = all.filter { it.subscriptionId != null && it.subscriptionId == route.id }
@@ -199,7 +217,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
         recompute() // the first charge moves with the end of the trial
     }
     val paymentMethods: StateFlow<List<PaymentMethodEntity>> =
-        c.repository.paymentMethods.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        c.repository.paymentMethods.stateIn(viewModelScope, SharingStarted.Eagerly, c.repository.latestPaymentMethods)
 
     fun setPaymentMethodId(id: String?) = _form.update { it.copy(paymentMethodId = id, paymentMethod = if (id == null) "" else it.paymentMethod) }
     suspend fun createPaymentMethod(m: PaymentMethodEntity) = c.repository.savePaymentMethod(m)
@@ -266,19 +284,7 @@ class SubscriptionEditViewModel(private val c: AppContainer, handle: SavedStateH
             val periods = c.repository.periodsFor(s.id)
             originalPeriods = periods
             photos.stored = s.receiptFile
-            _form.value = SubscriptionForm(
-                endDate = s.endDate,
-                periods = periods,
-                id = s.id, name = s.name,
-                price = PriceInputs.from(s.listPriceCents, s.feesCents ?: s.listPriceCents?.let { s.amountCents - it }, s.amountCents),
-                cycleUnit = s.cycleUnit,
-                cycleCount = s.cycleCount, anchorDate = s.anchorDate, nextDueDate = s.nextDueDate,
-                // Auto stays on unless the saved date is off the start-date rhythm (i.e. was set by hand).
-                nextDueOverridden = s.nextDueDate != s.cycle.nextOnOrAfter(s.anchorDate, s.nextDueDate),
-                categoryId = s.categoryId, categoryTouched = true, brandKey = s.brandKey, status = s.status,
-                autoLog = s.autoLog, trialEndDate = s.trialEndDate, paymentMethod = s.paymentMethod, paymentMethodId = s.paymentMethodId, note = s.note,
-                receiptFile = s.receiptFile, createdAt = s.createdAt, reminderDays = s.reminderDays,
-            )
+            _form.value = s.toForm(periods)
         }
     }
 

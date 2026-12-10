@@ -35,6 +35,9 @@ import java.time.DayOfWeek
     @SerialName("settings") SETTINGS("Settings"),
     @SerialName("purchases") PURCHASES("Purchases"),
     @SerialName("subscriptions") SUBSCRIPTIONS("Subscriptions"),
+    @SerialName("income") INCOME("Income"),
+    @SerialName("borrows") BORROWS("Borrows"),
+    @SerialName("loans") LOANS("Loans"),
     @SerialName("budgets") BUDGETS("Budgets"),
     @SerialName("deleted") DELETED("Recently Deleted"),
 }
@@ -61,6 +64,18 @@ import java.time.DayOfWeek
     @SerialName("sunday") SUNDAY("Sunday", DayOfWeek.SUNDAY), @SerialName("monday") MONDAY("Monday", DayOfWeek.MONDAY)
 }
 
+/** Homepage shortcut cards that can be shown or hidden in Settings › Start Screen. */
+@Serializable enum class HomeCard(val label: String) {
+    @SerialName("monthly_summary") MONTHLY_SUMMARY("This Month Summary"),
+    @SerialName("payment_modes") PAYMENT_MODES("Payment Modes"),
+    @SerialName("renewals") RENEWALS("Upcoming Renewals"),
+    @SerialName("budgets") BUDGETS("Budgets"),
+    @SerialName("week") WEEK("Last 7 Days"),
+    @SerialName("income") INCOME("Income"),
+    @SerialName("loans") LOANS("Loan EMIs"),
+    @SerialName("borrows") BORROWS("Borrows"),
+}
+
 /** How long deleted purchases and subscriptions stay in Recently Deleted. */
 @Serializable enum class KeepDeleted(val label: String, val days: Long) {
     @SerialName("week") WEEK("1 Week", 7), @SerialName("month") MONTH("30 Days", 30), @SerialName("quarter") QUARTER("90 Days", 90)
@@ -70,7 +85,7 @@ import java.time.DayOfWeek
 const val DYNAMIC_ACCENT = "dynamic"
 /** mi. Budget's own colour, the default accent. */
 const val APP_ACCENT = "#34C759"
-const val SETTINGS_VERSION = 2
+const val SETTINGS_VERSION = 3
 
 @Serializable
 data class AppSettings(
@@ -85,7 +100,7 @@ data class AppSettings(
     val panAreas: Set<PanArea> = setOf(PanArea.SETTINGS),
     val cornerRadius: Int = 28,
     val uiPadding: Spacing = Spacing.NORMAL,
-    val listStyle: ListStyle = ListStyle.TABLE,
+    val listStyle: ListStyle = ListStyle.CARDS,
     val showStatusBar: Boolean = true,
     val rotateScreen: Boolean = true,
     val hapticFeedback: Boolean = true,
@@ -112,6 +127,13 @@ data class AppSettings(
     /** Percentage threshold for early budget alerts (e.g. 75, 80, 90). */
     val budgetAlertThresholdPct: Int = 80,
     val scanEngine: ScanEngine = ScanEngine.STANDARD,
+    /** Custom user-added income types (e.g. "Dividends", "YouTube") and hidden built-in types. */
+    val customIncomeTypes: List<String> = emptyList(),
+    val hiddenIncomeTypes: List<String> = emptyList(),
+    /** Bottom-left Library tabs hidden by the user (LibraryPage.name values). */
+    val hiddenLibraryTabs: Set<String> = emptySet(),
+    /** Homepage shortcut cards hidden by the user. */
+    val hiddenHomeCards: Set<HomeCard> = emptySet(),
     // ---- Saved
     val keepDeleted: KeepDeleted = KeepDeleted.MONTH,
     // ---- Privacy & Security
@@ -172,6 +194,8 @@ data class AppSettings(
         // when a default or a stored value changes: if (s.settingsVersion < N) s = s.copy(…, settingsVersion = N)
         // 2: Start Screen › Total's default moved to Below (the chart first); it was Above only in builds before any release
         if (s.settingsVersion < 2) s = s.copy(totalPlacement = TotalPlacement.BELOW, settingsVersion = 2)
+        // 3: Default list style moved to rounded Cards across Homepage, Subscriptions & all sections
+        if (s.settingsVersion < 3) s = s.copy(listStyle = ListStyle.CARDS, settingsVersion = 3)
         if (s.settingsVersion < SETTINGS_VERSION) s = s.copy(settingsVersion = SETTINGS_VERSION)
         return s
     }

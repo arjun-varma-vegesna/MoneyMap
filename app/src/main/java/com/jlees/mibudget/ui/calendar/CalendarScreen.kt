@@ -9,9 +9,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import com.jlees.mibudget.ui.common.AutoScrollAmount
+import com.jlees.mibudget.ui.common.copyOnLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,7 +69,7 @@ import kotlin.math.sqrt
 
 private const val PAGE_COUNT = 1200
 private const val START_PAGE = PAGE_COUNT / 2
-private val CELL_HEIGHT: Dp = 58.dp
+private val CELL_HEIGHT: Dp = 78.dp
 private val CELL_GAP: Dp = 4.dp
 private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy")
 
@@ -78,19 +83,23 @@ fun CalendarScreen(
     val data by vm.data.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val baseMonth = remember { YearMonth.now() }
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
     val pager = rememberPagerState(initialPage = START_PAGE + monthsBetween(baseMonth, YearMonth.from(selected))) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     val visibleMonth = baseMonth.plusMonths((pager.currentPage - START_PAGE).toLong())
+    val settledMonth = baseMonth.plusMonths((pager.settledPage - START_PAGE).toLong())
 
-    // Keep the selected day inside the month being shown.
-    LaunchedEffect(visibleMonth) {
-        if (YearMonth.from(vm.selected.value) != visibleMonth) {
-            vm.select(if (YearMonth.from(data.today) == visibleMonth) data.today else visibleMonth.atDay(1))
+    // Keep the selected day inside the settled month (avoid clobbering selection on intermediate pages while scrolling).
+    LaunchedEffect(settledMonth, pager.isScrollInProgress) {
+        if (!pager.isScrollInProgress && YearMonth.from(vm.selected.value) != settledMonth) {
+            vm.select(if (YearMonth.from(data.today) == settledMonth) data.today else settledMonth.atDay(1))
         }
     }
 
     val monthRenewals = rememberRenewals(data, visibleMonth)
     val monthTotal = remember(data, visibleMonth) { data.monthTotal(visibleMonth) }
+    val monthIncome = remember(data, visibleMonth) { data.monthIncome(visibleMonth) }
+    val monthTxCount = remember(data, visibleMonth) { data.monthTransactionCount(visibleMonth) }
     val upcomingInMonth = remember(monthRenewals) { monthRenewals.values.flatten().filter { it.projected } }
     val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
 
@@ -104,7 +113,11 @@ fun CalendarScreen(
         actions = {
                     TextButton(onClick = {
                         vm.select(data.today)
-                        scope.launch { pager.animateScrollToPage(START_PAGE + monthsBetween(baseMonth, YearMonth.from(data.today))) }
+                        val target = START_PAGE + monthsBetween(baseMonth, YearMonth.from(data.today))
+                        scope.launch {
+                            if (reduced || kotlin.math.abs(target - pager.currentPage) > 2) pager.scrollToPage(target)
+                            else pager.animateScrollToPage(target, animationSpec = com.jlees.mibudget.ui.common.Motion.enter(300))
+                        }
                     }) {
                         Icon(Sym.Today, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -117,59 +130,109 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }) {
-                        Icon(Sym.KeyboardArrowLeft, "Previous month")
-                    }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(visibleMonth.format(monthTitle), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                val cs = MaterialTheme.colorScheme
+                val statRadius = maxOf(com.jlees.mibudget.ui.theme.LocalUi.current.radius / 2, 10).dp
+                val spentStr = Money.display(monthTotal, hidden)
+                val incomeStr = Money.display(monthIncome, hidden)
+                com.jlees.mibudget.ui.common.MiCard(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    color = cs.surfaceContainerHighest,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        // Clean Month + Year header (no arrows — swipe calendar directly)
                         Text(
-                            buildString {
-                                append("${Money.display(monthTotal, hidden)} spent")
-                                if (upcomingInMonth.isNotEmpty()) append(" · ${com.jlees.mibudget.domain.plural(upcomingInMonth.size, "upcoming renewal")}")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            visibleMonth.format(monthTitle),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
                         )
-                    }
-                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
-                        Icon(Sym.KeyboardArrowRight, "Next month")
+                        Spacer(Modifier.height(10.dp))
+                        // 3-stat row: Spent | Income | Entries — auto-scrolls when overflowing + long-press copies!
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(statRadius)).background(cs.surfaceContainer).padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text("Spent", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                AutoScrollAmount(spentStr, color = cs.primary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(statRadius)).background(cs.surfaceContainer).padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text("Income", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                AutoScrollAmount(incomeStr, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Column(
+                                Modifier.weight(0.75f).clip(RoundedCornerShape(statRadius)).background(cs.surfaceContainer).padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text("Entries", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                                Spacer(Modifier.height(2.dp))
+                                AutoScrollAmount("$monthTxCount", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        if (upcomingInMonth.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${com.jlees.mibudget.domain.plural(upcomingInMonth.size, "upcoming renewal")} this month",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.tertiary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
-            item(key = "weekdays") { WeekdayRow(data) }
-            item(key = "grid") {
-                HorizontalPager(
-                    state = pager,
-                    modifier = Modifier.fillMaxWidth().height(CELL_HEIGHT * 6 + CELL_GAP * 5),
-                    key = { it },
-                ) { page ->
-                    val month = baseMonth.plusMonths((page - START_PAGE).toLong())
-                    MonthGrid(month, data, selected, onSelect = vm::select)
+            item(key = "calendar-card") {
+                com.jlees.mibudget.ui.common.MiCard(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        WeekdayRow(data)
+                        Spacer(Modifier.height(4.dp))
+                        HorizontalPager(
+                            state = pager,
+                            modifier = Modifier.fillMaxWidth().height(CELL_HEIGHT * 6 + CELL_GAP * 5),
+                            key = { it },
+                        ) { page ->
+                            val month = baseMonth.plusMonths((page - START_PAGE).toLong())
+                            MonthGrid(month, data, selected, onSelect = vm::select)
+                        }
+                    }
                 }
             }
 
-            // ----- Selected day -----
+            // ----- Selected day (no daily summary card; clean section line above entries) -----
             val dayPurchases = data.purchasesByDate[selected].orEmpty().filter { q.isEmpty() || it.merchant.contains(q, ignoreCase = true) }
             val dayTotal = if (q.isEmpty()) data.totalsByDate[selected] ?: 0L else dayPurchases.sumOf { it.spentCents }
-            // Logged payments already appear as purchases; list upcoming + unlogged past renewals here.
+            val dayTotalStr = Money.display(dayTotal, hidden)
             val dayRenewals = monthRenewals[selected].orEmpty().filter { it.projected || !it.logged }
             item(key = "day-header") {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val cs = MaterialTheme.colorScheme
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             com.jlees.mibudget.ui.components.dayLabel(selected, data.today),
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${Money.display(dayTotal, hidden)} · ${com.jlees.mibudget.domain.plural(dayPurchases.size, "purchase")}",
+                            if (dayPurchases.isEmpty()) "No transactions yet"
+                            else com.jlees.mibudget.domain.plural(dayPurchases.size, "transaction"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = cs.onSurfaceVariant,
                         )
                     }
-                    com.jlees.mibudget.ui.common.MiChip("Purchase", false, leading = Sym.Add, role = androidx.compose.ui.semantics.Role.Button) { onAddPurchase(selected) }
+                    Spacer(Modifier.width(8.dp))
+                    AutoScrollAmount(dayTotalStr, color = cs.primary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
             if (data.loading) item(key = "skeleton") { com.jlees.mibudget.ui.common.BoneRows(3) }
@@ -220,7 +283,7 @@ private fun WeekdayRow(data: CalendarData) {
             Text(
                 dow.getDisplayName(TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).take(3),
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
@@ -308,51 +371,59 @@ private fun DayCell(
             .then(if (isToday && !isSelected) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
-        Column(Modifier.fillMaxSize().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // Day number top-left, renewal mark top-right — they never overlap.
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 6.dp, bottom = 8.dp, start = 2.dp, end = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 1. Date number at top.
             Text(
                 date.dayOfMonth.toString(),
-                modifier = Modifier.align(Alignment.Start).padding(start = 6.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isToday && !isSelected) scheme.primary else fg,
                 maxLines = 1,
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(4.dp))
+            // 2. Entry count (and renewal indicator if any) directly below date number.
+            Row(
+                modifier = Modifier.height(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (purchaseCount > 0) CountBadge(purchaseCount, isSelected)
+                if (renewalCount > 0) {
+                    Box(
+                        Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) scheme.onPrimary.copy(alpha = 0.25f) else scheme.tertiaryContainer.copy(alpha = 0.7f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Sym.Autorenew,
+                            contentDescription = "${com.jlees.mibudget.domain.plural(renewalCount, "renewal")}",
+                            tint = if (isSelected) scheme.onPrimary else scheme.onTertiaryContainer.copy(alpha = 0.85f),
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            // 3. Amount raised slightly above bottom edge with smooth marquee if wide (disabled under reduced motion).
+            val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
             if (total != 0L) Text(
                 Money.displayCompact(total, com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts),
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                modifier = if (reduced) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
                 color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Clip,
+                overflow = if (reduced) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
-        }
-        // Top-right corner: how many purchases that day, with the renewal mark under it.
-        Column(
-            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (purchaseCount > 0) CountBadge(purchaseCount, isSelected)
-            if (renewalCount > 0) {
-                // Small, soft renewal mark.
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(if (isSelected) scheme.onPrimary.copy(alpha = 0.25f) else scheme.tertiaryContainer.copy(alpha = 0.7f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Sym.Autorenew,
-                        contentDescription = "${com.jlees.mibudget.domain.plural(renewalCount, "renewal")}",
-                        tint = if (isSelected) scheme.onPrimary else scheme.onTertiaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier.size(10.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -364,18 +435,18 @@ private fun CountBadge(count: Int, onSelected: Boolean) {
     val label = "${com.jlees.mibudget.domain.plural(count, "purchase")}"
     Box(
         Modifier
-            .height(14.dp)
-            .widthIn(min = 14.dp)
+            .height(16.dp)
+            .widthIn(min = 16.dp)
             .clip(CircleShape)
             .background(if (onSelected) scheme.onPrimary.copy(alpha = 0.25f) else scheme.secondaryContainer)
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = 4.dp)
             .clearAndSetSemantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 99) "99+" else count.toString(),
-            fontSize = 9.sp,
-            lineHeight = 9.sp,
+            fontSize = 10.sp,
+            lineHeight = 11.sp,
             fontWeight = FontWeight.Medium,
             color = if (onSelected) scheme.onPrimary else scheme.onSecondaryContainer,
             maxLines = 1,

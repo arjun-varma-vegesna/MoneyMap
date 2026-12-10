@@ -5,6 +5,8 @@ package com.jlees.mibudget.ui.common
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -59,37 +63,95 @@ class BarSheets(private val scope: CoroutineScope) {
     var libraryBuilt = false
     /** The Library's page (kept while it's closed). */
     var libraryPage by mutableStateOf(0)
+    /** Updated from [LocalReducedMotion] so programmatic opens/closes skip motion cleanly. */
+    var reducedMotion = false
+    private var animJob: Job? = null
+    private var closing = false
 
     /** A swipe on the main bar is bringing [p] in, [progress] of the way. */
     fun drag(p: BarPage, progress: Float) {
+        animJob?.cancel()
+        animJob = null
+        closing = false
         page = p
-        scope.launch { slide.snapTo(1f - progress) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { slide.snapTo(1f - progress) }
     }
 
     /** The swipe let go: open (or not), carrying on at the finger's speed ([speed]: slide fractions a second toward open). */
-    fun settle(open: Boolean, speed: Float) = scope.launch {
-        if (open) slide.animateTo(0f, Motion.switcher, initialVelocity = -speed)
-        else { slide.animateTo(1f, Motion.switcher, initialVelocity = -speed); page = null }
+    fun settle(open: Boolean, speed: Float) {
+        animJob?.cancel()
+        closing = !open
+        animJob = scope.launch {
+            if (reducedMotion) {
+                slide.snapTo(if (open) 0f else 1f)
+                if (!open) page = null
+            } else if (open) {
+                slide.animateTo(0f, Motion.switcher, initialVelocity = -speed)
+            } else {
+                slide.animateTo(1f, Motion.switcher, initialVelocity = -speed)
+                page = null
+            }
+            closing = false
+        }
     }
 
     /** A back swipe on the sheet's Pill let go short: back in place, from the finger's [speed] (fractions a second, outward). */
-    fun springBack(speed: Float) = scope.launch { slide.animateTo(0f, Motion.switcher, initialVelocity = speed) }
-
-    /** A button opened [p]: it slides in on the switcher spring. */
-    fun open(p: BarPage) {
-        if (page == p && slide.value < 0.5f) return
-        page = p
-        scope.launch { slide.snapTo(1f); slide.animateTo(0f, Motion.switcher) }
+    fun springBack(speed: Float) {
+        animJob?.cancel()
+        closing = false
+        animJob = scope.launch {
+            if (reducedMotion) slide.snapTo(0f)
+            else slide.animateTo(0f, Motion.switcher, initialVelocity = speed)
+        }
     }
 
-    /** Back or ✕: out in exit(200); flung: on the switcher spring at the finger's [speed] (fractions a second, outward). */
-    fun close(speed: Float? = null) = scope.launch {
-        if (speed != null) slide.animateTo(1f, Motion.switcher, initialVelocity = speed) else slide.animateTo(1f, Motion.exit(200))
-        page = null
+    /** A button or homepage card opened [p]: compose offscreen for 1 frame, then glide in smoothly. */
+    fun open(p: BarPage) {
+        if (page == p && !closing && slide.value < 0.5f) return
+        val reversing = page == p && closing
+        animJob?.cancel()
+        closing = false
+        animJob = scope.launch {
+            if (reducedMotion) {
+                page = p
+                slide.snapTo(0f)
+            } else if (reversing) {
+                slide.animateTo(0f, Motion.enter(240))
+            } else {
+                slide.snapTo(1f)
+                page = p
+                withFrameNanos { }
+                slide.animateTo(0f, Motion.enter(300))
+            }
+        }
+    }
+
+    /** Back or ✕: glide out smoothly; flung: on the switcher spring at the finger's [speed] (fractions a second, outward). */
+    fun close(speed: Float? = null) {
+        if (page == null || (closing && speed == null)) return
+        animJob?.cancel()
+        closing = true
+        animJob = scope.launch {
+            if (reducedMotion) {
+                slide.snapTo(1f)
+            } else if (speed != null) {
+                slide.animateTo(1f, Motion.switcher, initialVelocity = speed)
+            } else {
+                slide.animateTo(1f, Motion.enter(240))
+            }
+            page = null
+            closing = false
+        }
     }
 
     /** Shown at once (coming back to the start screen with a page open). */
-    fun snapOpen(p: BarPage) { page = p; scope.launch { slide.snapTo(0f) } }
+    fun snapOpen(p: BarPage) {
+        animJob?.cancel()
+        animJob = null
+        closing = false
+        page = p
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { slide.snapTo(0f) }
+    }
 }
 
 /**
@@ -147,13 +209,15 @@ fun rememberBarSheets(scope: CoroutineScope): BarSheets = androidx.compose.runti
  */
 @Composable
 fun BarSheetHost(sheets: BarSheets, morphContent: @Composable () -> Unit, content: @Composable (BarPage) -> Unit) {
+    val reduced = LocalReducedMotion.current
+    SideEffect { sheets.reducedMotion = reduced }
     val page = sheets.page ?: return
     var size by remember { mutableStateOf(IntSize.Zero) }
     BackHandler { sheets.close() }
     val morph = remember(page) {
         SheetMorph(
             page = page, slide = { sheets.slide.value }, morphFrom = { sheets.barPill },
-            restCache = { sheets.sheetPill }, onRest = { if (sheets.sheetPill != it) sheets.sheetPill = it },
+            restCache = { sheets.sheetPill }, onRest = { if (!sheets.sheetPill.nearlyEquals(it)) sheets.sheetPill = it },
             covered = { sheets.coveredBy() },
             offset = {
                 val s = sheets.slide.value
@@ -173,7 +237,7 @@ fun BarSheetHost(sheets: BarSheets, morphContent: @Composable () -> Unit, conten
             Modifier.fillMaxSize().graphicsLayer {
                 val s = sheets.slide.value
                 when (page) { BarPage.LEFT -> translationX = -s * size.width; BarPage.RIGHT -> translationX = s * size.width; BarPage.UP -> translationY = s * size.height }
-                shadowElevation = 8.dp.toPx()
+                shadowElevation = if (s > 0.001f && s < 0.999f) 8.dp.toPx() else 0f
             }.background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             CompositionLocalProvider(LocalSheetMorph provides morph, LocalSheetClose provides { sheets.close() }) { content(page) }
@@ -185,15 +249,16 @@ fun BarSheetHost(sheets: BarSheets, morphContent: @Composable () -> Unit, conten
  * Sizes and places a Pill [m] of the way from its own place ([rest], window px) to [target]'s: the same size and spot as
  * the target at 1. Without a target (or before its own place is known) it lays out as usual.
  */
-fun Modifier.morphToward(target: Rect?, rest: Rect?, m: Float) = layout { measurable, c ->
-    if (target == null || rest == null || m <= 0f) {
+fun Modifier.morphToward(target: Rect?, rest: Rect?, m: () -> Float) = layout { measurable, c ->
+    val cur = m()
+    if (target == null || rest == null || cur <= 0f) {
         val p = measurable.measure(c)
         return@layout layout(p.width, p.height) { p.place(0, 0) }
     }
-    val w = lerp(rest.width, target.width, m).roundToInt().coerceAtLeast(1)
-    val h = lerp(rest.height, target.height, m).roundToInt().coerceAtLeast(1)
+    val w = lerp(rest.width, target.width, cur).roundToInt().coerceAtLeast(1)
+    val h = lerp(rest.height, target.height, cur).roundToInt().coerceAtLeast(1)
     val p = measurable.measure(Constraints.fixed(w, h))
     layout(rest.width.roundToInt(), rest.height.roundToInt()) {
-        p.place(((target.left - rest.left) * m).roundToInt(), ((target.top - rest.top) * m).roundToInt())
+        p.place(((target.left - rest.left) * cur).roundToInt(), ((target.top - rest.top) * cur).roundToInt())
     }
 }

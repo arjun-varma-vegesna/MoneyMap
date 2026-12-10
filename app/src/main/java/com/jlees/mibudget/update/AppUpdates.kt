@@ -70,13 +70,13 @@ class AppUpdates(private val c: AppContainer) {
     fun checkNow() = c.appScope.launch {
         if (BuildConfig.DEBUG) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                message = "Development Build" to "mi. Budget dev is a separate app for development and doesn't update from GitHub releases."
+                message = "Development Build" to "Money Map dev is a separate app for development and doesn't update from GitHub releases."
             }
             return@launch
         }
         val res = Updates.check(current)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-            res.onSuccess { r -> if (r != null) offer = r else message = "Up to Date" to "mi. Budget $current is the latest version." }
+            res.onSuccess { r -> if (r != null) offer = r else message = "Up to Date" to "Money Map $current is the latest version." }
                 .onFailure { message = "Couldn't Check for Updates" to "GitHub couldn't be reached. Check your connection and try again." }
         }
     }
@@ -128,7 +128,7 @@ fun UpdateDialogs(u: AppUpdates) {
             DialogCard("Update Available", actions = {
                 DialogAction("Not Now", onClick = u::dismissOffer)
                 DialogAction("Install", onClick = u::install)
-            }) { Text("mi. Budget ${r.version} is available. Your purchases, budgets and settings stay as they are.") }
+            }) { Text("Money Map ${r.version} is available. Your purchases, budgets and settings stay as they are.") }
         }
     }
     u.message?.let { (title, text) ->

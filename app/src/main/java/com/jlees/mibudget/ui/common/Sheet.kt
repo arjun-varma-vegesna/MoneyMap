@@ -107,6 +107,12 @@ fun BoxScope.MiPill(
 )
 
 /**
+ * When non-null, LibrarySheet owns the frozen header + fixed icon tabs above HorizontalPager.
+ * Hosted pages register their header [actions] here and omit their own topBar so only the content below swipes.
+ */
+val LocalLibraryHeaderActions = androidx.compose.runtime.compositionLocalOf<((String, @Composable RowScope.() -> Unit) -> Unit)?> { null }
+
+/**
  * A mi. sheet: header (title, [actions], ✕ or ←), chips when it's one of a sheet's pages, [content], and the page's
  * [pill] (swipe it right = Back). [onBack] shows an arrow before the title (a level inside a sheet); otherwise the ✕
  * closes the sheet ([onClose]).
@@ -124,20 +130,28 @@ fun MiScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val back = onBack ?: onClose
+    val registerLibraryActions = if (onBack == null) LocalLibraryHeaderActions.current else null
+    if (registerLibraryActions != null) {
+        androidx.compose.runtime.SideEffect { registerLibraryActions(title, actions) }
+    }
     Box(modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = bottomBar,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            topBar = { SheetHeader(title, onBack, if (onBack == null) onClose else null, actions) },
+            contentWindowInsets = if (registerLibraryActions != null) WindowInsets.navigationBars else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+            topBar = {
+                if (registerLibraryActions == null) {
+                    SheetHeader(title, onBack, if (onBack == null) onClose else null, actions)
+                }
+            },
         ) { padding ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxSize()) {
-                    // lists end clear of the Pill, and of the add buttons above it (56 + 16), so the last row can scroll
-                    // out from under them
+                    val topPad = if (registerLibraryActions != null) 4.dp else padding.calculateTopPadding()
                     val fabRoom = if (fabs != null) 72.dp else 0.dp
                     content(
-                        if (pill == null && LocalSheetQuery.current == null) PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + fabRoom)
-                        else PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + PillSpace + fabRoom)
+                        if (pill == null && LocalSheetQuery.current == null) PaddingValues(top = topPad, bottom = padding.calculateBottomPadding() + fabRoom)
+                        else PaddingValues(top = topPad, bottom = padding.calculateBottomPadding() + PillSpace + fabRoom)
                     )
                 }
             }
@@ -177,9 +191,11 @@ fun SheetHeader(title: String, onBack: (() -> Unit)?, onClose: (() -> Unit)?, ac
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Sym.ArrowBack, "Back") }
                 Text(
                     title, Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp).semantics { heading() },
-                    fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                actions()
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides cs.onSurface) {
+                    actions()
+                }
                 if (onClose != null) FilledTonalIconButton(onClick = onClose) { Icon(Sym.Close, "Close") }
             }
             LocalSheetChips.current?.let { chips -> Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 4.dp)) { chips() } }
@@ -224,11 +240,12 @@ fun <T> ConnectedIconChoice(
     chosen: ((Int) -> Float)? = null,
     onPick: (T) -> Unit,
 ) {
+    val reduced = LocalReducedMotion.current
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         options.forEachIndexed { i, (v, label, icon) ->
             val on = v == value
             // growing and shrinking at the same rate, so the row's width stays put while the choice changes (no bounce)
-            val own by animateFloatAsState(if (on) 1f else 0f, Motion.enter(220), label = "choice")
+            val own by animateFloatAsState(if (on) 1f else 0f, if (reduced) androidx.compose.animation.core.snap() else Motion.enter(220), label = "choice")
             val p = (chosen?.invoke(i) ?: own).coerceIn(0f, 1f)
             ToggleButton(
                 checked = on, onCheckedChange = { onPick(v) },

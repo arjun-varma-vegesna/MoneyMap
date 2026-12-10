@@ -42,7 +42,8 @@ private val LocalPulse = staticCompositionLocalOf<State<Float>> { mutableFloatSt
 /** A skeleton's blocks, breathing together (alpha 0.35 … 0.7 over 700ms each way, mi.'s waiting pulse). */
 @Composable
 fun Skeleton(content: @Composable () -> Unit) {
-    val pulse = rememberInfiniteTransition(label = "skeleton").animateFloat(
+    val pulse = if (LocalReducedMotion.current) androidx.compose.runtime.remember { mutableFloatStateOf(0.52f) }
+    else rememberInfiniteTransition(label = "skeleton").animateFloat(
         0.35f, 0.7f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse",
     )
     CompositionLocalProvider(LocalPulse provides pulse, content = content)

@@ -9,12 +9,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -98,8 +103,10 @@ fun SettingsScreen(
     var confirmDeleteSafety by rememberSaveable { mutableStateOf(false) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) vm.export(uri) }
+    val excelExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri -> if (uri != null) vm.exportExcel(uri) }
     val csvExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) vm.exportCsv(uri) }
     val qifExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) vm.exportQif(uri) }
+    val spreadsheetImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importSpreadsheet(uri) }
 
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -111,6 +118,7 @@ fun SettingsScreen(
         if (openId == "tools") vm.loadFxInfo()
         if (openId == "scanner") lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.watchEngines() } else vm.refreshEnginesNow()
     }
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
     val closePage: () -> Unit = { openId = null }
     // A swipe right on the sheet's Pill inside a section goes up to the main page under the finger (mi. Browser's):
     // [levelSlide] is how far the section has slid off (0..1). Finishing switches the page with no transition of its own:
@@ -119,21 +127,39 @@ fun SettingsScreen(
     var backing by remember { mutableStateOf(false) }
     val pageLists = remember { mutableMapOf<String, LazyListState>() }
     val levelScope = rememberCoroutineScope()
+    var levelJob by remember { mutableStateOf<Job?>(null) }
     val morph = com.jlees.mibudget.ui.common.LocalSheetMorph.current
-    DisposableEffect(openId, morph) {
+    DisposableEffect(openId, morph, reduced) {
         morph?.inner = if (openId == null) null else com.jlees.mibudget.ui.common.LevelBack(
-            drag = { p -> backing = true; levelScope.launch { levelSlide.snapTo(p) } },
+            drag = { p ->
+                levelJob?.cancel()
+                levelJob = null
+                backing = true
+                levelScope.launch(start = CoroutineStart.UNDISPATCHED) { levelSlide.snapTo(p) }
+            },
             release = { up, speed ->
-                levelScope.launch {
+                levelJob?.cancel()
+                levelJob = levelScope.launch {
                     if (up) {
-                        levelSlide.animateTo(1f, com.jlees.mibudget.ui.common.Motion.switcher, initialVelocity = speed) // at the finger's speed
+                        if (reduced) levelSlide.snapTo(1f)
+                        else levelSlide.animateTo(1f, com.jlees.mibudget.ui.common.Motion.switcher, initialVelocity = speed) // at the finger's speed
                         openId = null
-                    } else levelSlide.animateTo(0f, tween(200))
+                    } else if (reduced) {
+                        levelSlide.snapTo(0f)
+                    } else {
+                        levelSlide.animateTo(0f, com.jlees.mibudget.ui.common.Motion.switcher, initialVelocity = speed)
+                    }
                     backing = false; levelSlide.snapTo(0f)
                 }
             },
         )
-        onDispose { morph?.inner = null }
+        onDispose {
+            morph?.inner = null
+            if (openId == null && backing) {
+                levelJob?.cancel()
+                backing = false
+            }
+        }
     }
     BackHandler(enabled = openId != null) { closePage() }
     BackHandler(enabled = openId == null && query.isNotEmpty()) { query = "" }
@@ -142,8 +168,10 @@ fun SettingsScreen(
         s, vm, permission, engines, nanoMessage, nanoSupported, fx, fxBusy, counts, safety, trashCount,
         openPaymentMethods = onPaymentMethods, openCurrency = onCurrencySetting, openImport = onImport, openRecentlyDeleted = onRecentlyDeleted,
         replayWalkthrough = onReplayWalkthrough, exportBackup = { exporter.launch(vm.exportFileName()) },
+        exportExcel = { excelExporter.launch(vm.exportExcelFileName()) },
         exportCsv = { csvExporter.launch(vm.exportCsvFileName()) },
         exportQif = { qifExporter.launch(vm.exportQifFileName()) },
+        importSpreadsheet = { spreadsheetImporter.launch(arrayOf("*/*")) },
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         askResetSettings = { confirmReset = true }, askWipe = { confirmWipe = true }, askEmptyTrash = { confirmEmptyTrash = true },
         deleteFx = { vm.deleteFxPack() },
@@ -208,7 +236,7 @@ fun SettingsScreen(
                     }
                     item(key = "footer") {
                         Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
-                            Text("mi. Budget v${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontSize = 12.sp)
+                            Text("Money Map v${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontSize = 12.sp)
                         }
                     }
                 } else TopBarOver(bar = { SectionBar(section.icon, section.title, closePage) }) { top ->
@@ -218,10 +246,15 @@ fun SettingsScreen(
                     // opened from a search result: scroll to the setting and light it up for a moment
                     val flash = remember { Animatable(0f) }
                     val target = found?.let { (heading, label) -> placed.indexOfFirst { !it.row.header && it.heading == heading && it.row.label == label } }?.takeIf { it >= 0 }
-                    LaunchedEffect(section.id, target) {
+                    LaunchedEffect(section.id, target, reduced) {
                         if (target == null) return@LaunchedEffect
-                        pageList.animateScrollToItem(target)
-                        flash.animateTo(1f, tween(250)); flash.animateTo(0f, tween(900, delayMillis = 400))
+                        if (reduced) {
+                            pageList.scrollToItem(target)
+                            flash.snapTo(1f); delay(900); flash.snapTo(0f)
+                        } else {
+                            pageList.animateScrollToItem(target)
+                            flash.animateTo(1f, tween(250)); flash.animateTo(0f, tween(900, delayMillis = 400))
+                        }
                         found = null
                     }
                     val primary = MaterialTheme.colorScheme.primary
@@ -238,18 +271,27 @@ fun SettingsScreen(
             Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 // swiping the Pill right in a section: the section follows the finger off to the right, over the main
                 // page sliding back in (mi. Browser's Settings); otherwise pages slide in and out on their own
-                if (backing) {
+                if (backing && openId != null) {
                     Box(Modifier.fillMaxSize().graphicsLayer { translationX = -size.width * 0.25f * (1f - levelSlide.value) }) { page(null) }
                     Box(
-                        Modifier.fillMaxSize().graphicsLayer { translationX = size.width * levelSlide.value; shadowElevation = 8.dp.toPx() }
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val s = levelSlide.value
+                            translationX = size.width * s
+                            shadowElevation = if (s > 0.001f && s < 0.999f) 8.dp.toPx() else 0f
+                        }.background(MaterialTheme.colorScheme.surfaceContainerLow),
                     ) { page(openId) }
                 } else AnimatedContent(
                     openId, Modifier.fillMaxSize(), label = "settings page",
                     transitionSpec = {
-                        val forward = targetState != null
-                        (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(160))) togetherWith
-                            (slideOutHorizontally(tween(220)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(120)))
+                        if (reduced) EnterTransition.None togetherWith ExitTransition.None
+                        else {
+                            val forward = targetState != null
+                            val ms = if (forward) 240 else 200
+                            (slideInHorizontally(com.jlees.mibudget.ui.common.Motion.enter(ms)) { if (forward) it / 3 else -it / 3 } +
+                                fadeIn(com.jlees.mibudget.ui.common.Motion.enter(160))) togetherWith
+                                (slideOutHorizontally(com.jlees.mibudget.ui.common.Motion.enter(ms)) { if (forward) -it / 4 else it / 4 } +
+                                    fadeOut(com.jlees.mibudget.ui.common.Motion.exit(120)))
+                        }
                     },
                 ) { page(it) }
             }

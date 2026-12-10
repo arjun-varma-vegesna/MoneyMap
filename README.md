@@ -1,70 +1,46 @@
-<p align="center"><img src="docs/public/icon.png" width="96" alt="mi. Budget icon: a green wallet whose snap is mi.'s dot" /></p>
+<p align="center"><img src="docs/public/icon.png" width="96" alt="Money Map icon: teal map pin with a gold Indian rupee coin" /></p>
 
-<h1 align="center">mi. Budget</h1>
+<h1 align="center">Money Map</h1>
 
 <p align="center">
-  <strong>Your purchases, budgets and subscriptions, private on your phone.</strong>
+  <strong>Track where your money goes — purchases, income, borrows, loans, budgets and subscriptions, private on your phone.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/mi-app-hub/mi-budget/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mi-app-hub/mi-budget?sort=semver&color=34C759"></a>
-  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-477F74?logo=android&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Material 3 Expressive" src="https://img.shields.io/badge/Material%203-Expressive-34C759">
+  <img alt="Material 3 Expressive" src="https://img.shields.io/badge/Material%203-Expressive-477F74">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg"></a>
 </p>
 
-<p align="center">
-  <img src="docs/public/images/home.jpg" width="240" alt="This month: a donut chart of spending by category, the total and what's left of your budgets" />
-  <img src="docs/public/images/subscriptions.jpg" width="240" alt="Subscriptions: monthly total, a free-trial warning and what renews next" />
-  <img src="docs/public/images/calendar.jpg" width="240" alt="The calendar: each day shaded by spending, with renewal marks" />
-</p>
+**Money Map** is an offline-first personal finance app for Android. Track spending, salary & other income, borrows & lends (with partial/full clearances and monthly interest), bank/personal loans with reducing-balance EMI amortization, subscriptions, budgets, and receipt/SMS/statement imports — all stored privately on your device with no accounts, no ads, and no tracking.
 
-**mi. Budget** shows you this month at a glance: what you've spent, where it went and what's left of your budgets. Scan a receipt or type a purchase in, swipe between months, and keep an eye on subscriptions and free trials before they charge you. Everything stays on your phone: no accounts, no ads, no tracking.
-
-**[Website](https://mi-app-hub.github.io/mi-budget)** · **[User Guide](https://mi-app-hub.github.io/mi-budget/user)** · **[Download](https://github.com/mi-app-hub/mi-budget/releases/latest)**
+**[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
 
 ## Highlights
-- **One bar for everything**: a big + adds a purchase, with the calendar and a menu (search, filters, the tools, your renewals and payment methods) beside it, your Library at the left and Settings at the right. Swipe the bar right, left or up and those pages follow your finger in; hold it to search.
-- **A purchase's own buttons**: open a purchase or subscription and the bar becomes its buttons (Delete, Refund, Edit). Swipe it right to go back, with the page following your finger.
-- **Charts that read at any size**: donut, pie, rings, bars or trend. Small categories still get a proper segment; touch and hold a slice to preview it.
-- **Scanning on the phone**: receipts, banking screenshots and pump screens, read on-device, with Gemini Nano on phones that have it.
-- **From your payment texts**: bank and UPI texts on your phone become purchases to check and add, the card matched to your payment methods. Read on the phone, only when you turn it on.
-- **From a statement**: open any statement file (CSV, Excel, OFX, QIF, PDF or a picture) and tick the purchases to add. Duplicates are left unticked, and money back is matched to what it refunds.
-- **Subscriptions and trials**: monthly and yearly totals, renewal reminders, payments that log themselves, and a warning before a free trial starts charging.
-- **Budgets and categories** you can nest as deep as you like, with weekly to yearly budgets that roll up.
-- **Your currency**: any of about 150 currencies, written the way your phone writes them (no cents for the rupiah, yen and others that don't use them).
-- **Refunds**, in full or in part: only what you kept counts. Swipe a purchase right to refund it or left to delete it, with Undo for both.
-- **Nothing is lost**: deleting shows Undo, and deleted purchases and subscriptions wait in Recently Deleted for 30 days.
-- **Tools**: check splitter, tip calculator, an offline currency converter, and a This Month widget.
-- **Material 3 Expressive**: dark, light or Pure Black, seven accents or your wallpaper's colours, font, corners and spacing your way, and a dark or light app icon. Hide it from screenshots if you like.
-- **Backups are files you keep**: back up everything (receipt photos included) to a `.mibudgetdata` file and restore it on any phone.
+- **One bar for everything:** A central `+` button adds a purchase, flanked by Calendar, Tools (`⋮`), Library (left), and Settings (right). Swipe the bar right, left, or up to open sheets under your finger; hold it to search.
+- **Income (Salary & Other Income):** Track salary, freelance, bonuses, and other income by frequency and account with month/all-time views, kept strictly separate from spending.
+- **Borrows & Lends:** Separate *Owed to Me* and *I Owe* ledgers grouped by person, with partial & full clearances (including FIFO lump-sum clearance), settlement history with undo, and optional per-person monthly interest rules.
+- **Loans & EMI Amortization:** Track bank and personal loans with reducing-balance EMI calculations, automatic monthly progression as due dates pass, and a full month-by-month amortization schedule.
+- **Charts, Insights & Forecasting:** Donut, pie, rings, bars, and trend charts with drill-down, spending insights, budget forecasting, recurring charge detection, and customizable Homepage cards & Library tabs.
+- **On-device scanning & imports:** Scan receipts (ML Kit + optional Gemini Nano), read bank/UPI payment texts locally, and import bank statements (CSV, Excel, OFX, QIF, PDF, or images).
+- **Excel (.xlsx), CSV, QIF & Full Backups:** Export a 5-sheet Excel workbook (`Purchases`, `Income`, `Borrows_Lends`, `Loans`, `Subscriptions`), formula-safe CSV, QIF, or full `.mibudgetdata` backups with receipt photos, and import spreadsheets directly.
+- **Built-in Tools:** Calculator, check splitter, tip calculator, offline currency converter (~150 currencies), and a This Month home-screen widget.
+- **Privacy & Personalization:** Light, Dark, and Pure Black themes (with theme-matched opening animation), Dark/Light launcher icons, Hide Amounts privacy mode, and Hide From Screenshots (`FLAG_SECURE`).
 
-See everything mi. Budget does in the **[User Guide](https://mi-app-hub.github.io/mi-budget/user)**.
-
-## Install
-Download `mi-budget-<version>-release.apk` from the **[latest release](https://github.com/mi-app-hub/mi-budget/releases/latest)** and open it on your phone (Android 8.0 or newer). mi. Budget checks for updates itself (Settings › About › Check for Updates) and shows what's new after each one; your data stays.
-
-Coming from Budgey? It's a separate app: export a backup in Budgey (Settings › Your Data › Export), then restore it in mi. Budget (Settings › Backup & Reset › Restore).
+See every feature and gesture in the **[User Guide](USER_GUIDE.md)**.
 
 ## Build from source
 Requires Android Studio, or JDK 17+ with the Android SDK.
 
 ```bash
-git clone https://github.com/mi-app-hub/mi-budget.git
-cd mi-budget
-./gradlew :app:installDebug         # build and install mi. Budget dev beside the release
-./gradlew :app:testDebugUnitTest    # run the unit tests
+git clone https://github.com/arjun-varma-vegesna/MoneyMap.git
+cd MoneyMap
+./gradlew :app:installDebug         # build and install Money Map on a connected device
+./gradlew :app:testDebugUnitTest    # run the unit test suite
 ```
 
-How the code is organized is in the **[Developer Guide](https://mi-app-hub.github.io/mi-budget/developer)** and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The website lives in [`docs/`](docs) (Next.js); its colours are generated from the app's default accent by `docs/scripts/theme.mjs`, and `npm run deploy` there publishes it to GitHub Pages.
+## Credits & License
+Money Map is built upon **[mi. Budget](https://github.com/mi-app-hub/mi-budget)** (MIT License).
 
-## More mi. Apps
-- [mi. Browser](https://github.com/mi-app-hub/mi-browser): a simple, private browser built around one Pill.
-- [mi. Notes](https://github.com/mi-app-hub/mi-notes): notes in folders on one calm page.
-- [mi. Edits](https://github.com/mi-app-hub/mi-edits): a simple, private video and audio editor.
-- [mi. Sports](https://github.com/mi-app-hub/mi-sports): live scores for the teams, players and leagues you follow.
-- [mi. Weather](https://github.com/mi-app-hub/mi-weather): every detail of the weather where you are, all inside the app.
-
-## License
-[MIT](LICENSE). mi. Budget collects no personal data: see the [Privacy Policy](https://mi-app-hub.github.io/mi-budget/privacy). Bundled assets keep their own licences: Google Sans Flex (SIL Open Font License) and Material Symbols (Apache 2.0). Brand logos come from [Simple Icons](https://simpleicons.org) (CC0) and open icon sets via [Iconify](https://iconify.design); trademarks belong to their owners. Exchange rates come from [Frankfurter](https://frankfurter.dev). On-device AI: Gemini Nano (built into supported phones).
+Licensed under [MIT](LICENSE). Money Map collects no personal data — see [PRIVACY.md](PRIVACY.md). Bundled assets keep their own licenses: Google Sans Flex (SIL Open Font License) and Material Symbols (Apache 2.0). Brand logos come from [Simple Icons](https://simpleicons.org) (CC0) and open icon sets via [Iconify](https://iconify.design); exchange rates come from [Frankfurter](https://frankfurter.dev).

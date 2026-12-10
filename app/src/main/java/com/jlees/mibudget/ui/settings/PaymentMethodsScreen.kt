@@ -94,11 +94,25 @@ fun PaymentMethodsScreen(
             items(list.orEmpty(), key = { it.method.id }) { r ->
                 val m = r.method
                 val cs = MaterialTheme.colorScheme
+                val limit = m.monthlyLimitCents?.takeIf { it > 0L }
+                val overLimit = limit != null && r.monthTotal > limit
                 com.jlees.mibudget.ui.common.MiListRow(
                     title = m.displayName,
-                    lead = androidx.compose.ui.text.AnnotatedString("${com.jlees.mibudget.domain.plural(r.purchaseCount, "purchase")}"),
+                    lead = androidx.compose.ui.text.buildAnnotatedString {
+                        if (r.monthTotal != 0L || limit != null) {
+                            with(androidx.compose.ui.text.SpanStyle(color = if (overLimit) cs.error else cs.primary)) {
+                                pushStyle(this)
+                                append(Money.format(r.monthTotal))
+                                pop()
+                            }
+                            if (limit != null) append(" / ${Money.format(limit)}")
+                        } else {
+                            append(com.jlees.mibudget.domain.plural(r.purchaseCount, "purchase"))
+                        }
+                    },
                     details = androidx.compose.ui.text.AnnotatedString(listOfNotNull(
-                        if (r.monthTotal != 0L) "${Money.format(r.monthTotal)} this month" else null,
+                        com.jlees.mibudget.domain.plural(r.purchaseCount, "purchase"),
+                        if (overLimit) "Over monthly limit" else null,
                         if (r.subscriptionCount > 0) "${com.jlees.mibudget.domain.plural(r.subscriptionCount, "subscription")}" else null,
                         if (m.archived) "Hidden" else null,
                     ).joinToString(" · ")),

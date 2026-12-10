@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Symbols Rounded "add" in the app's green, inside the adaptive icon's safe zone -->
+<!-- Material Symbols Rounded "add" in Money Map's teal, inside the adaptive icon's safe zone -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,7 +7,7 @@
     android:viewportHeight="960">
   <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="192" android:translateY="192">
     <path
-        android:fillColor="#FF34C759"
+        android:fillColor="#FF477F74"
         android:pathData="M440,520L240,520Q223,520 211.5,508.5Q200,497 200,480Q200,463 211.5,451.5Q223,440 240,440L440,440L440,240Q440,223 451.5,211.5Q463,200 480,200Q497,200 508.5,211.5Q520,223 520,240L520,440L720,440Q737,440 748.5,451.5Q760,463 760,480Q760,497 748.5,508.5Q737,520 720,520L520,520L520,720Q520,737 508.5,748.5Q497,760 480,760Q463,760 451.5,748.5Q440,737 440,720L440,520Z"/>
   </group>
 </vector>

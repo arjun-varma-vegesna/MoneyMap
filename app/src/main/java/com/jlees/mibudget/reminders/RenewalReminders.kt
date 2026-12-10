@@ -154,7 +154,7 @@ object RenewalReminders {
             ReminderKind.RENEWAL -> "${s.name} renews $whenText" to "$price will be charged${if (s.paymentMethod.isNotBlank()) " to ${s.paymentMethod}" else ""}."
             ReminderKind.TRIAL_END -> "${s.name} free trial ends $whenText" to "After that it's $price. Cancel before then if you don't want it."
             ReminderKind.TRIAL_ENDED -> (if (r.daysUntil == 0L) "${s.name} free trial ends today" else "${s.name} free trial has ended") to
-                "You're now being charged $price${s.cycle.shortSuffix}. Open mi. Budget to keep it or cancel it."
+                "You're now being charged $price${s.cycle.shortSuffix}. Open Money Map to keep it or cancel it."
         }
     }
 

@@ -110,7 +110,7 @@ fun rememberNotificationPermission(onResult: (Boolean) -> Unit = {}): Notificati
         com.jlees.mibudget.ui.common.DialogCard("Allow Reminders?", actions = {
             com.jlees.mibudget.ui.common.DialogAction("Not Now") { asking = false }
             com.jlees.mibudget.ui.common.DialogAction("Allow") { asking = false; systemAsk() }
-        }) { androidx.compose.material3.Text("Allow mi. Budget to send notifications? They remind you before subscriptions renew and free trials end.") }
+        }) { androidx.compose.material3.Text("Allow Money Map to send notifications? They remind you before subscriptions renew and free trials end.") }
     }
     // Re-check when returning from system settings.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.granted = RenewalReminders.canNotify(context) }

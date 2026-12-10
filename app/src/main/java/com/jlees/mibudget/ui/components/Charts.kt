@@ -93,11 +93,16 @@ fun SpendingChart(
     val positive = remember(slices, outline) {
         slices.filter { it.value > 0 }.map { if (it.color == Color.Unspecified) it.copy(color = outline) else it }
     }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(positive, type) {
-        progress.snapTo(0f)
-        // Drawn in on mi.'s enter spec. It replays on every month swipe, so it stays short (300ms, not 700).
-        progress.animateTo(1f, com.jlees.mibudget.ui.common.Motion.enter(300))
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
+    val progress = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(positive, type, reduced) {
+        if (reduced) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            // Drawn in on mi.'s enter spec. It replays on every month swipe, so it stays short (300ms, not 700).
+            progress.animateTo(1f, com.jlees.mibudget.ui.common.Motion.enter(300))
+        }
     }
     // Touch & hold a slice / ring to preview its category; keep holding and slide around to preview
     // others. Letting go ends the preview (a quick tap still opens the category).

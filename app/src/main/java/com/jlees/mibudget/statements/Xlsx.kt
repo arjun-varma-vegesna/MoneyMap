@@ -8,6 +8,78 @@ import java.util.zip.ZipInputStream
 
 object Xlsx {
     private val sheetRegex = Regex("""xl/worksheets/sheet(\d+)\.xml""")
+    private val sheetNameRegex = Regex("""<(?:\w+:)?sheet\b[^>]*\bname=["']([^"']+)["'][^>]*/>""")
+
+    /** Reads ALL sheets in an .xlsx workbook as (sheetName, rows) pairs in workbook order. */
+    fun allSheets(bytes: ByteArray): List<Pair<String, List<List<String>>>> {
+        val parts = HashMap<String, String>()
+        val sheets = sortedMapOf<Int, String>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var total = 0L
+            var entries = 0
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (++entries > MAX_ENTRIES) error("That file has too many entries to read")
+                val name = e.name
+                val sheetNum = sheetRegex.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+                val want = name == "xl/sharedStrings.xml" || name == "xl/workbook.xml" || sheetNum != null
+                if (want) {
+                    val out = ByteArrayOutputStream()
+                    total += com.jlees.mibudget.data.copyCapped(zip, out, MAX_UNPACKED - total, "That file is too big to read")
+                    parts[name] = out.toString(Charsets.UTF_8.name())
+                    if (sheetNum != null) sheets[sheetNum] = name
+                }
+            }
+        }
+        val wbXml = parts["xl/workbook.xml"].orEmpty()
+        val use1904 = date1904Regex.containsMatchIn(wbXml)
+        val sheetNames = sheetNameRegex.findAll(wbXml).map { unescapeXml(it.groupValues[1]) }.toList()
+        val shared = parts["xl/sharedStrings.xml"]?.let { xml ->
+            siRegex.findAll(xml).map { si ->
+                val body = rPhRegex.replace(si.groupValues[1], "")
+                textTagRegex.findAll(body).joinToString("") { unescapeXml(it.groupValues[1]) }
+            }.toList()
+        }.orEmpty()
+        return sheets.entries.mapIndexed { idx, (_, partName) ->
+            val xml = parts[partName].orEmpty()
+            val label = sheetNames.getOrNull(idx) ?: "Sheet${idx + 1}"
+            label to parseSheetRows(xml, shared, use1904)
+        }
+    }
+
+    private fun parseSheetRows(sheet: String, shared: List<String>, use1904: Boolean): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        for (row in rowRegex.findAll(sheet)) {
+            if (rows.size >= MAX_ROWS) break
+            val cells = sortedMapOf<Int, String>()
+            var nextCol = 0
+            for (c in cellRegex.findAll(row.groupValues[1])) {
+                val attrs = c.groupValues[1]
+                val inner = c.groupValues[2]
+                val ref = refAttrRegex.find(attrs)?.groupValues?.get(1)
+                val col = if (ref != null) column(ref) else nextCol
+                if (col !in 0 until MAX_COLS) continue
+                nextCol = col + 1
+                val type = typeAttrRegex.find(attrs)?.groupValues?.get(1)
+                val v = valTagRegex.find(inner)?.groupValues?.get(1)
+                var text = when (type) {
+                    "s" -> v?.toIntOrNull()?.let { shared.getOrNull(it) }
+                    "inlineStr" -> textTagRegex.findAll(inner).joinToString("") { unescapeXml(it.groupValues[1]) }
+                    else -> v?.let(::unescapeXml)
+                }.orEmpty()
+                if (use1904 && (type == null || type == "n")) {
+                    text.toLongOrNull()?.takeIf { it in 28_538L..78_538L }?.let { text = (it + 1462L).toString() }
+                }
+                cells[col] = text
+            }
+            val width = (cells.keys.maxOrNull() ?: -1) + 1
+            if (width > 0) {
+                val list = List(width) { cells[it].orEmpty() }
+                if (list.any { it.isNotBlank() }) rows += list
+            }
+        }
+        return rows
+    }
     private val siRegex = Regex("""(?s)<(?:\w+:)?si(?:\s[^>]*)?>(.*?)</(?:\w+:)?si>""")
     private val rPhRegex = Regex("""(?s)<(?:\w+:)?rPh(?:\s[^>]*)?>.*?</(?:\w+:)?rPh>""")
     private val textTagRegex = Regex("""(?s)<(?:\w+:)?t(?:\s[^>]*)?>(.*?)</(?:\w+:)?t>""")

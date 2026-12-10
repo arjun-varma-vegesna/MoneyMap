@@ -71,14 +71,15 @@ object Notices {
 /** Where notices show: put it once over the app, just above the Pill. */
 @Composable
 fun NoticeHost(modifier: Modifier = Modifier) {
+    val reduced = LocalReducedMotion.current
     val notice = Notices.current
     LaunchedEffect(notice) { if (notice != null) { delay(notice.ms); Notices.clear(notice, acted = false) } }
     // what it says stays while it shrinks away, then is released so Undo closures don't retain cleared ViewModels
     var shown by remember { mutableStateOf(notice) }
     if (notice != null) shown = notice
-    LaunchedEffect(notice) {
+    LaunchedEffect(notice, reduced) {
         if (notice == null && shown != null) {
-            delay(200)
+            if (!reduced) delay(200)
             if (Notices.current == null) shown = null
         }
     }
@@ -86,15 +87,20 @@ fun NoticeHost(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             notice != null, Modifier.clip(CircleShape),
-            enter = expandHorizontally(Motion.enter(280), expandFrom = Alignment.CenterHorizontally) + fadeIn(Motion.enter(150)),
-            exit = shrinkHorizontally(Motion.exit(160), shrinkTowards = Alignment.CenterHorizontally) + fadeOut(Motion.exit(160)),
+            enter = if (reduced) androidx.compose.animation.EnterTransition.None
+            else expandHorizontally(Motion.enter(280), expandFrom = Alignment.CenterHorizontally) + fadeIn(Motion.enter(150)),
+            exit = if (reduced) androidx.compose.animation.ExitTransition.None
+            else shrinkHorizontally(Motion.exit(160), shrinkTowards = Alignment.CenterHorizontally) + fadeOut(Motion.exit(160)),
         ) {
             Surface(Modifier.widthIn(max = 520.dp), shape = CircleShape, color = cs.inverseSurface) {
                 val n = shown
                 Row(Modifier.heightIn(min = 48.dp).padding(start = 20.dp, end = if (n?.action == null) 20.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (n?.ok == true) {
-                        val pop = remember(n) { Animatable(0f) }
-                        LaunchedEffect(n) { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f)) }
+                        val pop = remember(n, reduced) { Animatable(if (reduced) 1f else 0f) }
+                        LaunchedEffect(n, reduced) {
+                            if (reduced) pop.snapTo(1f)
+                            else pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
+                        }
                         Icon(Sym.Check, null, Modifier.padding(end = 8.dp).size(18.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = cs.inversePrimary)
                     }
                     Text(n?.message.orEmpty(), Modifier.weight(1f, fill = false), color = cs.inverseOnSurface, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

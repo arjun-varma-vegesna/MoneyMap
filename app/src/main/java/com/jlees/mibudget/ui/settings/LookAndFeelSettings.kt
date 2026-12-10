@@ -43,13 +43,13 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
             })
         })
         add(SettingsRow("App Icon", "home screen launcher icon light dark logo") {
-            Item(Sym.Apps, "App Icon", "How mi. Budget looks on your home screen", below = {
+            Item(Sym.Apps, "App Icon", "How Money Map looks on your home screen", below = {
                 AppIconChoice(s.appIcon) { v -> c.set { it.copy(appIcon = v) } }
             })
         })
         add(SettingsHeading("Text"))
         add(SettingsRow("Font Size", "text scale app larger smaller") {
-            SliderItem(Sym.FormatSize, "Font Size", "UI font size throughout mi. Budget", s.fontScale, 0.8f, 1.2f) { v -> c.set { it.copy(fontScale = v) } }
+            SliderItem(Sym.FormatSize, "Font Size", "UI font size throughout Money Map", s.fontScale, 0.8f, 1.2f) { v -> c.set { it.copy(fontScale = v) } }
         })
         add(SettingsRow("Font", "typeface rounded system google sans flex") {
             ChoiceItem(Sym.FontDownload, "Font", null, com.jlees.mibudget.data.AppFont.entries.map { it to it.label }, s.font) { f -> c.set { it.copy(font = f) } }
@@ -63,6 +63,7 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
             add(SettingsRow(area.label, "pan overflowed long text scroll marquee ${area.label.lowercase()}") {
                 val icon = when (area) {
                     PanArea.SETTINGS -> Sym.Settings; PanArea.PURCHASES -> Sym.ReceiptLong; PanArea.SUBSCRIPTIONS -> Sym.Autorenew
+                    PanArea.INCOME -> Sym.AccountBalanceWallet; PanArea.BORROWS -> Sym.Groups; PanArea.LOANS -> Sym.AccountBalance
                     PanArea.BUDGETS -> Sym.Savings; PanArea.DELETED -> Sym.RestoreFromTrash
                 }
                 SwitchItem(icon, area.label, null, area in s.panAreas) { on -> c.set { it.copy(panAreas = if (on) it.panAreas + area else it.panAreas - area) } }
@@ -82,7 +83,7 @@ fun lookAndFeelSection(c: SettingsCtx): SettingsSection {
             SwitchItem(Sym.BatteryChargingFull, "Status Bar", null, s.showStatusBar) { v -> c.set { it.copy(showStatusBar = v) } }
         })
         add(SettingsRow("Rotate Screen", "landscape portrait orientation sideways auto rotate lock") {
-            SwitchItem(Sym.ScreenRotation, "Rotate Screen", "Turn mi. Budget sideways with your phone", s.rotateScreen) { v -> c.set { it.copy(rotateScreen = v) } }
+            SwitchItem(Sym.ScreenRotation, "Rotate Screen", "Turn Money Map sideways with your phone", s.rotateScreen) { v -> c.set { it.copy(rotateScreen = v) } }
         })
         add(SettingsHeading("Feedback"))
         add(SettingsRow("Gesture Haptics", "haptic feedback vibration vibrate haptics touch feel") {

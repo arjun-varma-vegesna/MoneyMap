@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="18 18 72 72"><clipPath id="c"><circle cx="54" cy="54" r="36"/></clipPath><g clip-path="url(#c)"><rect width="108" height="108" fill="#0D0D0F"/><g transform="translate(30.67 30.67) translate(0.0 0.0) rotate(0) scale(0.467 0.467) translate(-0.0 -0.0)"><g transform="translate(0 0) translate(50.0 50.0) rotate(0) scale(1.12 1.12) translate(-50.0 -50.0)"><path d="M24,25 L62,13 Q68,11 70,17 L72,25 Z" fill="#34C759"/><path d="M26,25 H74 A14,14 0 0,1 88,39 V73 A14,14 0 0,1 74,87 H26 A14,14 0 0,1 12,73 V39 A14,14 0 0,1 26,25 Z" fill="#34C759"/><path d="M12,43 H72" fill="none" stroke="#0D0D0F" stroke-width="5" stroke-linecap="round"/></g><path d="M58,78 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" fill="#0D0D0F"/><path d="M66,78 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" fill="#34C759"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108" role="img" aria-label="Money Map">
+  <rect width="108" height="108" fill="#000000" />
+  <g transform="translate(54 54) scale(1.224) translate(-54 -54)">
+    <path fill="#477F74" d="M29.29,48.71 A24.71,24.71 0 1,1 78.71,48.71 C78.71,56.12 73.77,68.48 54,84 C34.23,68.48 29.29,56.12 29.29,48.71 Z" />
+    <circle cx="54" cy="48.35" r="12.97" fill="#F8FAF8" />
+    <circle cx="54" cy="48.35" r="9.78" fill="#E2B849" />
+    <circle cx="54" cy="48.35" r="7.90" fill="none" stroke="#F6DF90" stroke-width="0.48" />
+    <path fill="#273F3A" d="M51.75,44.36 L56.83,44.36 L56.32,45.59 L54.96,45.59 C55.17,45.84 55.31,46.11 55.40,46.39 L56.83,46.39 L56.32,47.62 L55.34,47.62 C55.12,48.46 54.56,49.24 53.68,49.55 L53.20,49.65 L56.03,52.26 L54.07,52.26 L51.46,49.65 L51.46,48.42 L52.33,48.42 C53.06,48.42 53.50,48.08 53.70,47.62 L51.17,47.62 L51.68,46.39 L53.78,46.39 C53.70,46.02 53.52,45.75 53.18,45.59 L51.17,45.59 Z" />
+  </g>
+</svg>

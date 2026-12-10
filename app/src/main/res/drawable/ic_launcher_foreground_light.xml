@@ -1,22 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Light app icon (Settings › Look & Feel › App Icon): the same as ic_launcher_foreground, with its cuts in the
-     light background (icon_background_light) instead of the near-black. mi. Budget's icon, "You are here": your wallet in the app's green (#34C759), and mi.'s dot is the snap that keeps
-     your money in, cut out from the wallet by a ring of the icon's near-black. Drawn on a 100-unit grid, scaled to 46.7dp
-     and centred on the 108dp adaptive canvas, with the glyph 12% larger (about 78% of the visible circle) like every mi. app's. -->
+<!-- Light launcher icon foreground: same self-contained Money Map logo on the white icon background. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="30.67" android:translateY="30.67" android:scaleX="0.467" android:scaleY="0.467">
-        <!-- the glyph drawn 12% larger than its art about the centre (mi.'s dot keeps its size and place) -->
-        <group android:pivotX="50" android:pivotY="50" android:scaleX="1.12" android:scaleY="1.12">
-            <!-- the flap of a note sticking out, then the wallet -->
-            <path android:fillColor="#FF34C759" android:pathData="M24,25 L62,13 Q68,11 70,17 L72,25 Z" />
-            <path android:fillColor="#FF34C759" android:pathData="M26,25 H74 A14,14 0 0,1 88,39 V73 A14,14 0 0,1 74,87 H26 A14,14 0 0,1 12,73 V39 A14,14 0 0,1 26,25 Z" />
-            <!-- the fold -->
-            <path android:strokeColor="#FFF5F5F7" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M12,43 H72" />
-        </group>
-        <!-- mi.'s dot (r 12 at 78,78, the same spot on every mi. icon) with a ring of background around it -->
-        <path android:fillColor="#FFF5F5F7" android:pathData="M58,78 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
-        <path android:fillColor="#FF34C759" android:pathData="M66,78 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" />
-    </group>
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF477F74"
+        android:pathData="M29.29,48.71 A24.71,24.71 0 1,1 78.71,48.71 C78.71,56.12 73.77,68.48 54,84 C34.23,68.48 29.29,56.12 29.29,48.71 Z" />
+    <path
+        android:fillColor="#FFF8FAF8"
+        android:pathData="M54,35.38 A12.97,12.97 0 1,0 54,61.32 A12.97,12.97 0 1,0 54,35.38 Z" />
+    <path
+        android:fillColor="#FFE2B849"
+        android:pathData="M54,38.57 A9.78,9.78 0 1,0 54,58.13 A9.78,9.78 0 1,0 54,38.57 Z" />
+    <path
+        android:strokeColor="#FFF6DF90"
+        android:strokeWidth="0.48"
+        android:pathData="M54,40.45 A7.90,7.90 0 1,0 54,56.25 A7.90,7.90 0 1,0 54,40.45 Z" />
+    <path
+        android:fillColor="#FF273F3A"
+        android:pathData="M51.75,44.36 L56.83,44.36 L56.32,45.59 L54.96,45.59 C55.17,45.84 55.31,46.11 55.40,46.39 L56.83,46.39 L56.32,47.62 L55.34,47.62 C55.12,48.46 54.56,49.24 53.68,49.55 L53.20,49.65 L56.03,52.26 L54.07,52.26 L51.46,49.65 L51.46,48.42 L52.33,48.42 C53.06,48.42 53.50,48.08 53.70,47.62 L51.17,47.62 L51.68,46.39 L53.78,46.39 C53.70,46.02 53.52,45.75 53.18,45.59 L51.17,45.59 Z" />
 </vector>

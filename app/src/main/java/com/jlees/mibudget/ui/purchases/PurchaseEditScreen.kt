@@ -194,9 +194,11 @@ fun PurchaseEditScreen(
     }
     // the page's split Pill, grown out of the list page's Pill: Delete | Refund | Edit on the summary; Delete (or
     // Discard, for a new one) | Save while editing. Delete is always at the far left, the main action at the far right. Swiping it right goes back (out of editing first).
+    // Wait until an existing purchase is loaded before declaring the split Pill so `canRefund` is known upfront
+    // (avoiding a 2-segment → 3-segment mutation mid-morph when opening from the bar; `ActionPills.pending` holds the bar Pill meanwhile).
     var askRefund by rememberSaveable { mutableStateOf(false) }
     val canRefund = !form.isRefund && (form.amountCents ?: 0) > 0
-    com.jlees.mibudget.ui.common.ActionPill(com.jlees.mibudget.ui.common.ActionPillSpec(
+    if (vm.isNew || form.loaded) com.jlees.mibudget.ui.common.ActionPill(com.jlees.mibudget.ui.common.ActionPillSpec(
         segments = if (!editing) listOfNotNull(
             com.jlees.mibudget.ui.common.PillSegment("Delete", Sym.Delete, danger = true) { vm.delete(onBack) },
             if (canRefund) com.jlees.mibudget.ui.common.PillSegment(if (form.refundedCents == 0L) "Refund" else "Change Refund", Sym.Undo) { askRefund = true } else null,

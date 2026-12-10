@@ -40,5 +40,6 @@ object AppViewModels {
         initializer { com.jlees.mibudget.ui.statements.StatementImportViewModel(container(), createSavedStateHandle()) }
         initializer { com.jlees.mibudget.ui.income.IncomeViewModel(container()) }
         initializer { com.jlees.mibudget.ui.debts.DebtsViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.loans.LoansViewModel(container()) }
     }
 }

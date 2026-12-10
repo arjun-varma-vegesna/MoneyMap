@@ -134,7 +134,7 @@ class IncomeAndDebtsTest {
             old.version = 7
         }
         val migrated = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_7_8).allowMainThreadQueries().build()
+            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11).allowMainThreadQueries().build()
         try {
             runBlocking {
                 // Opening validates the migrated schema against Room's v8 schema.

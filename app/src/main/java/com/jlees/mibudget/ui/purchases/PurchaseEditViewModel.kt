@@ -92,8 +92,18 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     /** Set once the editor has loaded and started keeping an unfinished copy for "Resume". */
     private var startForm: PurchaseForm? = null
 
+    private fun PurchaseEntity.toForm() = PurchaseForm(
+        id = id, merchant = merchant, amountText = Money.toInput(kotlin.math.abs(amountCents)),
+        isRefund = amountCents < 0, date = date, categoryId = categoryId, categoryTouched = true,
+        note = note, paymentMethod = paymentMethod, paymentMethodId = paymentMethodId, paymentTouched = true,
+        brandKey = brandKey, receiptFile = receiptFile,
+        source = source, subscriptionId = subscriptionId, createdAt = createdAt, loaded = true,
+        refundedCents = refundedCents, refundedOn = refundedOn,
+    )
+
+    private val cachedInitial = route.id?.let(c.repository::cachedPurchase)?.also { photos.stored = it.receiptFile }
     private val _form = MutableStateFlow(
-        PurchaseForm(
+        cachedInitial?.toForm() ?: PurchaseForm(
             categoryId = route.categoryId,
             categoryTouched = route.categoryId != null,
             date = com.jlees.mibudget.data.isoDate(route.date) ?: LocalDate.now(),
@@ -101,9 +111,9 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
     )
     val form: StateFlow<PurchaseForm> = _form.asStateFlow()
 
-    val tree: StateFlow<CategoryTree> = c.repository.categoryTree.stateIn(viewModelScope, SharingStarted.Eagerly, CategoryTree.EMPTY)
+    val tree: StateFlow<CategoryTree> = c.repository.categoryTree.stateIn(viewModelScope, SharingStarted.Eagerly, c.repository.latestCategoryTree)
     val merchants = c.repository.merchants.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val paymentMethods = c.repository.paymentMethods.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val paymentMethods = c.repository.paymentMethods.stateIn(viewModelScope, SharingStarted.Eagerly, c.repository.latestPaymentMethods)
 
 
     // ---------------------------------------------------------------- resume
@@ -199,14 +209,7 @@ class PurchaseEditViewModel(private val c: AppContainer, handle: SavedStateHandl
         notFound.value = found == null
         found?.let { p ->
             photos.stored = p.receiptFile
-            _form.value = PurchaseForm(
-                id = p.id, merchant = p.merchant, amountText = Money.toInput(kotlin.math.abs(p.amountCents)),
-                isRefund = p.amountCents < 0, date = p.date, categoryId = p.categoryId, categoryTouched = true,
-                note = p.note, paymentMethod = p.paymentMethod, paymentMethodId = p.paymentMethodId, paymentTouched = true,
-                brandKey = p.brandKey, receiptFile = p.receiptFile,
-                source = p.source, subscriptionId = p.subscriptionId, createdAt = p.createdAt, loaded = true,
-                refundedCents = p.refundedCents, refundedOn = p.refundedOn,
-            )
+            _form.value = p.toForm()
         }
     }
 

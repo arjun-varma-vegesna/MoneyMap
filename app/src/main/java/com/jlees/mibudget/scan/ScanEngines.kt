@@ -11,12 +11,12 @@ enum class ScanEngine(
 ) {
     STANDARD(
         title = "Standard",
-        summary = "Google's text reader plus mi. Budget's rules. Built in, works on every phone.",
+        summary = "Google's text reader plus Money Map's rules. Built in, works on every phone.",
         speed = "about 1 s",
     ),
     GEMINI_NANO(
         title = "Gemini Nano",
-        summary = "Google's on-device AI, built into Android on supported phones. Looks at the picture. mi. Budget checks automatically whether this phone has it; Android manages the model, so nothing is stored in mi. Budget.",
+        summary = "Google's on-device AI, built into Android on supported phones. Looks at the picture. Money Map checks automatically whether this phone has it; Android manages the model, so nothing is stored in Money Map.",
         speed = "about 2–4 s",
     ),
 }

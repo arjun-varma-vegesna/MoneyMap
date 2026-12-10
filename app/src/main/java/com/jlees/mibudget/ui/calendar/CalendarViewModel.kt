@@ -37,6 +37,8 @@ data class CalendarData(
     val periods: List<SubscriptionPeriodEntity> = emptyList(),
     /** For the day list's purchase rows (same as the Purchases tab). */
     val paymentMethods: Map<String, PaymentMethodEntity> = emptyMap(),
+    /** Monthly income totals (isolated display stat in Calendar monthly summary card). */
+    val incomeByMonth: Map<YearMonth, Long> = emptyMap(),
 ) {
     /**
      * Renewal markers for a month: upcoming charges, logged past payments, and past billing
@@ -91,6 +93,19 @@ data class CalendarData(
         }
         return sum
     }
+
+    fun monthTransactionCount(month: YearMonth): Int {
+        var count = 0
+        var d = month.atDay(1)
+        val end = month.atEndOfMonth()
+        while (!d.isAfter(end)) {
+            count += purchasesByDate[d]?.size ?: 0
+            d = d.plusDays(1)
+        }
+        return count
+    }
+
+    fun monthIncome(month: YearMonth): Long = incomeByMonth[month] ?: 0L
 }
 
 data class RenewalMark(
@@ -124,6 +139,10 @@ class CalendarViewModel(c: AppContainer) : ViewModel() {
             periods = periods,
         )
     }.combine(c.repository.paymentMethods) { d, methods -> d.copy(paymentMethods = methods.associateBy { it.id }) }
+        .combine(c.repository.incomes) { d, incomes ->
+            val byMonth = incomes.groupBy { YearMonth.from(it.date) }.mapValues { (_, list) -> list.sumOf { it.amountCents.coerceAtLeast(0L) } }
+            d.copy(incomeByMonth = byMonth)
+        }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarData())
 
     fun select(date: LocalDate) {

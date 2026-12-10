@@ -184,13 +184,14 @@ fun <T> ChoiceItem(icon: ImageVector, title: String, subtitle: String?, options:
 /** A row of round swatches, 48dp; the chosen one shrinks a little into a rounded square. [icon]: drawn in a swatch (Adaptive). */
 @Composable
 fun SwatchRow(swatches: List<Triple<Color, String, ImageVector?>>, selected: Int, onPick: (Int) -> Unit) {
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(swatches.size) { i ->
             val (color, name, icon) = swatches[i]
             val on = i == selected
-            val scale by animateFloatAsState(if (on) 0.86f else 1f, Motion.fastSpatial(), label = "swatch")
+            val scale = animateFloatAsState(if (on) 0.86f else 1f, if (reduced) androidx.compose.animation.core.snap() else Motion.fastSpatial(), label = "swatch")
             Box(
-                Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+                Modifier.size(48.dp).graphicsLayer { val s = scale.value; scaleX = s; scaleY = s }
                     .clip(if (on) RoundedCornerShape(30) else CircleShape).background(color)
                     .clickable { onPick(i) }
                     .semantics { contentDescription = name; role = Role.RadioButton; this.selected = on },
@@ -251,8 +252,9 @@ fun StepSliderItem(
 /** A row that opens its options under itself, with its current [value] and a turning chevron. */
 @Composable
 fun ExpandItem(icon: ImageVector, title: String, subtitle: String?, value: String?, options: @Composable (close: () -> Unit) -> Unit) {
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
     var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
+    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = if (reduced) androidx.compose.animation.core.snap() else Motion.noBounce())) {
         Item(icon, title, subtitle, onClick = { open = !open }, trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (value != null) Text(value, Modifier.padding(end = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var openSubscriptionId by mutableStateOf<String?>(null)
     private var openLibrary by mutableStateOf(false)
     private var addPurchase by mutableStateOf(false)
+    private var splashExitView: android.view.View? = null
 
     companion object {
         /** The widget's heading: open the Library. */
@@ -53,6 +54,40 @@ class MainActivity : ComponentActivity() {
         val container = (application as MiApp).container
         if (savedInstanceState == null) {
             handleIntent(intent)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                splashScreen.setOnExitAnimationListener { splashView ->
+                    val reduced = runCatching {
+                        android.provider.Settings.Global.getFloat(
+                            contentResolver,
+                            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                            1f,
+                        ) <= 0f
+                    }.getOrDefault(false)
+                    if (reduced) {
+                        splashView.remove()
+                        return@setOnExitAnimationListener
+                    }
+                    // Let the native AVD logo animation (1330ms: pin settle -> coin pop -> ring draw -> rupee show)
+                    // finish smoothly inside the single opening screen, then fade directly into Home.
+                    val elapsed = splashView.iconAnimationStart?.let {
+                        java.time.Duration.between(it, java.time.Instant.now()).toMillis()
+                    } ?: 0L
+                    val reported = splashView.iconAnimationDuration?.toMillis() ?: 0L
+                    val total = maxOf(reported, 1350L).coerceAtMost(1600L)
+                    val waitMs = (total + 90L - elapsed).coerceIn(0L, 1450L)
+                    splashExitView = splashView
+                    splashView.animate()
+                        .alpha(0f)
+                        .setStartDelay(waitMs)
+                        .setDuration(220L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator())
+                        .withEndAction {
+                            splashExitView = null
+                            splashView.remove()
+                        }
+                        .start()
+                }
+            }
         } else {
             sharedImage = savedInstanceState.getString(KEY_SHARED_IMAGE)
             sharedText = savedInstanceState.getString(KEY_SHARED_TEXT)
@@ -77,11 +112,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             val loaded by container.settings.settings.collectAsStateWithLifecycle<AppSettings?>(initialValue = null)
             val settings = loaded ?: return@setContent
+            val isDarkTheme = when (settings.themeMode) {
+                com.jlees.mibudget.data.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+                com.jlees.mibudget.data.ThemeMode.LIGHT -> false
+                com.jlees.mibudget.data.ThemeMode.DARK -> true
+            }
+            var lastWindowBgDark by androidx.compose.runtime.remember { mutableStateOf<Boolean?>(null) }
             // Settings › Privacy & Security › Hide From Screenshots (also blanks the app's preview in Recents), applied
-            // before this frame draws; then drawing may start
+            // before this frame draws; also align the window backdrop with the resolved black/white theme before release.
             androidx.compose.runtime.SideEffect {
                 if (settings.hideFromScreenshots) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                if (lastWindowBgDark != isDarkTheme) {
+                    lastWindowBgDark = isDarkTheme
+                    window.setBackgroundDrawable(
+                        android.graphics.drawable.ColorDrawable(
+                            if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                        )
+                    )
+                }
                 ready = true
             }
             // Look & Feel › Status Bar: hidden, it shows for a moment when swiped down from the top.
@@ -94,10 +143,12 @@ class MainActivity : ComponentActivity() {
             val view = androidx.compose.ui.platform.LocalView.current
             val hapticsOn = androidx.compose.runtime.rememberUpdatedState(settings.hapticFeedback)
             val haptics = androidx.compose.runtime.remember(view) { com.jlees.mibudget.ui.common.Haptics(view) { hapticsOn.value } }
+            val reducedMotion = com.jlees.mibudget.ui.common.rememberSystemReducedMotion()
             CompositionLocalProvider(
                 LocalBrandCatalog provides container.brands,
                 com.jlees.mibudget.ui.common.LocalHaptics provides haptics,
                 com.jlees.mibudget.ui.common.LocalSettings provides settings,
+                com.jlees.mibudget.ui.common.LocalReducedMotion provides reducedMotion,
             ) {
                 MiTheme(settings) {
                     AppNav(
@@ -116,6 +167,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        splashExitView?.animate()?.cancel()
+        splashExitView = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

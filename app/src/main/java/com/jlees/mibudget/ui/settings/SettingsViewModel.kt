@@ -199,6 +199,7 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
     fun update(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { c.settings.update(transform) }
 
     fun exportFileName() = c.backup.suggestedFileName()
+    fun exportExcelFileName() = com.jlees.mibudget.domain.DataExport.suggestedFileName("xlsx")
     fun exportCsvFileName() = com.jlees.mibudget.domain.DataExport.suggestedFileName("csv")
     fun exportQifFileName() = com.jlees.mibudget.domain.DataExport.suggestedFileName("qif")
 
@@ -213,23 +214,136 @@ class SettingsViewModel(private val app: MiApp) : ViewModel() {
         }
     }
 
-    /** Exports all active purchases as formula-safe RFC 4180 CSV for spreadsheets and other budgeting apps. */
+    /** Exports ALL data types (Purchases, Income/Salary, Borrows & Lends, Loans, Subscriptions) to a multi-sheet Excel (.xlsx) workbook. */
+    fun exportExcel(uri: Uri) = viewModelScope.launch {
+        try {
+            val count = withContext(Dispatchers.IO) {
+                val purchases = c.repository.allPurchases()
+                val tree = com.jlees.mibudget.domain.CategoryTree(c.repository.allCategories())
+                val incomes = c.repository.allIncomes()
+                val debts = c.repository.allDebts()
+                val loans = c.repository.allLoans()
+                val subs = c.repository.allSubscriptions()
+                val bytes = com.jlees.mibudget.domain.UniversalSpreadsheetIO.exportAllToXlsx(
+                    purchases, tree, incomes, debts, loans, subs, c.settings.current().currency,
+                )
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(bytes)
+                } ?: throw java.io.IOException("Couldn't open file")
+                purchases.size + incomes.size + debts.size + loans.size + subs.size
+            }
+            say("Exported $count records to Excel (.xlsx)", done = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't export Excel file")
+        }
+    }
+
+    /** Exports ALL data types (Purchases, Income/Salary, Borrows & Lends, Loans, Subscriptions) as formula-safe CSV. */
     fun exportCsv(uri: Uri) = viewModelScope.launch {
         try {
             val count = withContext(Dispatchers.IO) {
                 val purchases = c.repository.allPurchases()
                 val tree = com.jlees.mibudget.domain.CategoryTree(c.repository.allCategories())
-                val csv = com.jlees.mibudget.domain.DataExport.toCsv(purchases, tree, c.settings.current().currency)
+                val incomes = c.repository.allIncomes()
+                val debts = c.repository.allDebts()
+                val loans = c.repository.allLoans()
+                val subs = c.repository.allSubscriptions()
+                val csv = com.jlees.mibudget.domain.UniversalSpreadsheetIO.exportAllToCsv(
+                    purchases, tree, incomes, debts, loans, subs, c.settings.current().currency,
+                )
                 app.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(csv.toByteArray(Charsets.UTF_8))
                 } ?: throw java.io.IOException("Couldn't open file")
-                purchases.size
+                purchases.size + incomes.size + debts.size + loans.size + subs.size
             }
-            say("Exported ${com.jlees.mibudget.domain.plural(count, "purchase")} to CSV", done = true)
+            say("Exported $count records to CSV", done = true)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Throwable) {
             say("Couldn't export CSV")
+        }
+    }
+
+    /** Imports Purchases, Income/Salary, Borrows & Lends, and Loans from an Excel (.xlsx) or CSV (.csv) file. */
+    fun importSpreadsheet(uri: Uri) = viewModelScope.launch {
+        try {
+            val bundle = withContext(Dispatchers.IO) {
+                val name = runCatching {
+                    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cur -> if (cur.moveToFirst()) cur.getString(0) else null }
+                }.getOrNull()
+                val bytes = app.contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    com.jlees.mibudget.data.copyCapped(input, out, 25L * 1024 * 1024, "File is too large to import")
+                    out.toByteArray()
+                } ?: throw java.io.IOException("Couldn't open file")
+                val parsed = com.jlees.mibudget.domain.UniversalSpreadsheetIO.parseExcelOrCsv(
+                    bytes, name, c.settings.current().currency,
+                )
+                if (parsed.totalCount > 0) {
+                    c.repository.runInTransaction {
+                        // Resolve or create categories for imported purchases (supports "Groceries" or "Food > Groceries").
+                        val existingCats = c.repository.allCategories().toMutableList()
+                        suspend fun resolveCategoryId(rawPath: String?): String? {
+                            val clean = rawPath?.trim().orEmpty()
+                            if (clean.isEmpty()) return null
+                            val parts = clean.split(">").map { it.trim() }.filter { it.isNotEmpty() }
+                            if (parts.isEmpty()) return null
+                            // First try exact leaf match when single segment
+                            if (parts.size == 1) {
+                                existingCats.firstOrNull { it.name.equals(parts[0], ignoreCase = true) }?.let { return it.id }
+                            }
+                            var parentId: String? = null
+                            for (segment in parts) {
+                                val found = existingCats.firstOrNull {
+                                    it.parentId == parentId && it.name.equals(segment, ignoreCase = true)
+                                } ?: existingCats.firstOrNull {
+                                    parts.size == 1 && it.name.equals(segment, ignoreCase = true)
+                                }
+                                if (found != null) {
+                                    parentId = found.id
+                                } else {
+                                    val created = com.jlees.mibudget.data.db.CategoryEntity(
+                                        name = segment,
+                                        parentId = parentId,
+                                        sortOrder = existingCats.size,
+                                    )
+                                    c.repository.saveCategory(created)
+                                    existingCats += created
+                                    parentId = created.id
+                                }
+                            }
+                            return parentId
+                        }
+
+                        for (p in parsed.purchases) {
+                            val catId = resolveCategoryId(parsed.purchaseCategories[p.id])
+                            c.repository.savePurchase(if (catId != null) p.copy(categoryId = catId) else p)
+                        }
+                        parsed.incomes.forEach { c.repository.saveIncome(it) }
+                        parsed.debts.forEach { c.repository.saveDebt(it) }
+                        parsed.loans.forEach { c.repository.saveLoan(it) }
+                    }
+                }
+                parsed
+            }
+            if (bundle.totalCount == 0) {
+                say("No recognizable rows found in that file")
+            } else {
+                val parts = buildList {
+                    if (bundle.purchases.isNotEmpty()) add("${bundle.purchases.size} purchases")
+                    if (bundle.incomes.isNotEmpty()) add("${bundle.incomes.size} incomes")
+                    if (bundle.debts.isNotEmpty()) add("${bundle.debts.size} borrows")
+                    if (bundle.loans.isNotEmpty()) add("${bundle.loans.size} loans")
+                }.joinToString(", ")
+                say("Imported $parts", done = true)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            say("Couldn't import that Excel/CSV file")
         }
     }
 

@@ -1,0 +1,13 @@
+<resources>
+    <!-- Android 12+ Dark opening screen: pure black background with animated Money Map logo only (no name/branding). -->
+    <style name="Theme.Mi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_money_map_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">1350</item>
+    </style>
+</resources>

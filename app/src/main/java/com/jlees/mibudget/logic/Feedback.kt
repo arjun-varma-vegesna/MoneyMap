@@ -6,7 +6,7 @@ package com.jlees.mibudget.logic
 import java.net.URLEncoder
 
 object Feedback {
-    const val REPO = "https://github.com/mi-app-hub/mi-budget"
+    const val REPO = "https://github.com/arjun-varma-vegesna/MoneyMap"
 
     fun bugReport(version: String) = issueForm("bug_report.yml", "version" to version)
     fun featureRequest(version: String) = issueForm("feature_request.yml", "version" to version)

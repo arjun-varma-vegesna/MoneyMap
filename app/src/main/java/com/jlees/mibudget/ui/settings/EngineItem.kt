@@ -54,48 +54,47 @@ internal fun EngineItem(
             else -> "Not available on this phone"
         }
     }
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
     var showInfo by rememberSaveable(e.name) { mutableStateOf(false) }
-    Item(
-        Sym.DocumentScanner, e.title, status,
-        onClick = if (row.ready) onSelect else null,
-        // as every Settings row: a 40dp circle; the chosen scanner's is filled with the accent's container and a check
-        // (mi.'s "this one is on"), one that can't be used yet is faded
-        leading = {
-            val cs = MaterialTheme.colorScheme
-            Box(
-                Modifier.size(40.dp).clip(CircleShape)
-                    .background(if (selected) cs.primaryContainer else cs.secondaryContainer)
-                    .semantics { this.selected = selected; role = Role.RadioButton },
-                contentAlignment = Alignment.Center,
-            ) {
-                // each scanner its own symbol, always fully shown (the line under the title says why one can't be used)
-                Icon(if (selected) Sym.Check else when (e) {
-                    ScanEngine.STANDARD -> Sym.DocumentScanner
-                    ScanEngine.GEMINI_NANO -> Sym.AutoAwesome
-                }, null, Modifier.size(22.dp), tint = if (selected) cs.onPrimaryContainer else cs.onSecondaryContainer)
-            }
-        },
-        trailing = {
-            // the (i) reveals the full description
-            IconButton(onClick = { showInfo = !showInfo }) {
-                Icon(if (showInfo) Sym.Info else Sym.InfoOutlined, if (showInfo) "Hide Details" else "Details",
-                    tint = if (showInfo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        below = if (!showInfo) null else { {
-            Column(Modifier.padding(start = 56.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AnimatedVisibility(visible = showInfo, enter = appear(), exit = disappear()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(e.summary, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 18.sp)
-                        val facts = buildList {
-                            add("Speed: ${e.speed}")
-                            add(if (e == ScanEngine.STANDARD) "Reads: text, from 3 cleaned-up copies of the photo" else "Reads: the original photo")
-                            if (row.nano == NanoStatus.UNKNOWN) com.jlees.mibudget.scan.nanoProblemDetail(row.problem)?.let(::add)
-                        }
-                        facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp) }
-                    }
+    Column {
+        Item(
+            Sym.DocumentScanner, e.title, status,
+            onClick = if (row.ready) onSelect else null,
+            // as every Settings row: a 40dp circle; the chosen scanner's is filled with the accent's container and a check
+            // (mi.'s "this one is on"), one that can't be used yet is faded
+            leading = {
+                val cs = MaterialTheme.colorScheme
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .background(if (selected) cs.primaryContainer else cs.secondaryContainer)
+                        .semantics { this.selected = selected; role = Role.RadioButton },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // each scanner its own symbol, always fully shown (the line under the title says why one can't be used)
+                    Icon(if (selected) Sym.Check else when (e) {
+                        ScanEngine.STANDARD -> Sym.DocumentScanner
+                        ScanEngine.GEMINI_NANO -> Sym.AutoAwesome
+                    }, null, Modifier.size(22.dp), tint = if (selected) cs.onPrimaryContainer else cs.onSecondaryContainer)
                 }
+            },
+            trailing = {
+                // the (i) reveals the full description
+                IconButton(onClick = { showInfo = !showInfo }) {
+                    Icon(if (showInfo) Sym.Info else Sym.InfoOutlined, if (showInfo) "Hide Details" else "Details",
+                        tint = if (showInfo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+        )
+        AnimatedVisibility(visible = showInfo, enter = appear(reduced), exit = disappear(reduced)) {
+            Column(Modifier.padding(start = 72.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(e.summary, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 18.sp)
+                val facts = buildList {
+                    add("Speed: ${e.speed}")
+                    add(if (e == ScanEngine.STANDARD) "Reads: text, from 3 cleaned-up copies of the photo" else "Reads: the original photo")
+                    if (row.nano == NanoStatus.UNKNOWN) com.jlees.mibudget.scan.nanoProblemDetail(row.problem)?.let(::add)
+                }
+                facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp) }
             }
-        } },
-    )
+        }
+    }
 }

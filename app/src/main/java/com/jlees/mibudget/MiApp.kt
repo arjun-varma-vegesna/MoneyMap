@@ -51,6 +51,24 @@ class MiApp : Application() {
                 runCatching { com.jlees.mibudget.launcher.applyAppIcon(this@MiApp, icon) }
             }
         }
+        // Persist the selected Light / Dark / System theme with Android's UiModeManager (API 31+) so the system opening
+        // screen automatically renders pure white or pure black on cold starts before any app code runs.
+        container.appScope.launch {
+            container.settings.settings.map { it.themeMode }.distinctUntilChanged().collect { mode ->
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    runCatching {
+                        val uiMode = getSystemService(android.app.UiModeManager::class.java)
+                        uiMode?.setApplicationNightMode(
+                            when (mode) {
+                                com.jlees.mibudget.data.ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
+                                com.jlees.mibudget.data.ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
+                                com.jlees.mibudget.data.ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
+                            }
+                        )
+                    }
+                }
+            }
+        }
         // (rendering logos is CPU work: the Default threads)
         container.appScope.launch(Dispatchers.Default) {
             // Read the ~1 MB brand catalog in the background before a screen needs it.

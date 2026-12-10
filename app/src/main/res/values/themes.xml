@@ -1,9 +1,9 @@
 <resources>
-    <!-- Compose draws everything; this only styles the window before Compose starts: the icon's near-black, so the
-         launch matches the splash screen (and the ring round the dot doesn't show). -->
-    <style name="Theme.Mi" parent="android:Theme.Material.NoActionBar">
+    <!-- Pre-Android 12 Light opening screen: pure white background with centered Money Map logo only (no text). -->
+    <style name="Theme.Mi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@color/icon_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@drawable/launch_screen</item>
     </style>
 </resources>

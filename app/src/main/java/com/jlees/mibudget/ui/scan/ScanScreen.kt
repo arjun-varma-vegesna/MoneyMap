@@ -111,7 +111,7 @@ fun ScanScreen(
                 ScanState.Waiting -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = pickImage) { Icon(Sym.DocumentScanner, null); Spacer(Modifier.size(8.dp)); Text("Scan") }
                     Text(
-                        "Take a photo or pick a screenshot — mi. Budget reads receipts, screens, emails and more.",
+                        "Take a photo or pick a screenshot — Money Map reads receipts, screens, emails and more.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

@@ -1,8 +1,10 @@
 <resources>
-    <!-- every mi. app icon (and its splash screen) sits on this near-black -->
-    <color name="icon_background">#0D0D0F</color>
-    <!-- the Light app icon's background (Settings › Look & Feel › App Icon) -->
-    <color name="icon_background_light">#F5F5F7</color>
+    <!-- Dark app icon background (pure black to blend seamlessly into the dark opening screen) -->
+    <color name="icon_background">#000000</color>
+    <!-- Light app icon background (pure white to blend seamlessly into the light opening screen) -->
+    <color name="icon_background_light">#FFFFFF</color>
+    <!-- Opening screen background for Light theme (values-night overrides this to pure black) -->
+    <color name="splash_background">#FFFFFF</color>
     <!-- the widget: fixed Material tones before Android 12 (values-v31 takes the wallpaper's colours) -->
     <color name="widget_surface">#FFEFF1EC</color>
     <color name="widget_text">#FF191C19</color>

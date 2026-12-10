@@ -131,7 +131,14 @@ fun MiListRow(
             OneLine(title, color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 marks?.invoke(this)
-                if (lead != null) Text(lead, Modifier.padding(end = 6.dp), color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (lead != null) Text(
+                    lead,
+                    Modifier.padding(end = 6.dp).copyOnLongPress(lead.text, onClick = onClick),
+                    color = cs.primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
                 Text(details, Modifier.weight(1f, fill = false), color = cs.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

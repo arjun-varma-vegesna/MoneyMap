@@ -7,6 +7,8 @@
 package com.jlees.mibudget.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jlees.mibudget.ui.theme.LocalUi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -114,6 +118,7 @@ fun BoxScope.MiPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
+    val reduced = LocalReducedMotion.current
     val haptics by androidx.compose.runtime.rememberUpdatedState(LocalHaptics.current)
     val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
     val latestOnLongPress by androidx.compose.runtime.rememberUpdatedState(onLongPress)
@@ -133,9 +138,13 @@ fun BoxScope.MiPill(
     val fieldShape = RoundedCornerShape(minOf(mi.radius * 1.5f, 24.5f).dp)
     val actions = listOfNotNull(leading) + trailing
     val showSuggestions = onQuery != null && focused && query.isNullOrEmpty() && suggestions.isNotEmpty()
-    // morphing with its sheet: m = 0 this Pill … 1 the main bar's Pill, from how far the sheet is out
+    // morphing with its sheet: m = 0 this Pill … 1 the main bar's Pill, read only in layout/draw so slides don't recompose MiPill
     val from = morph?.morphFrom?.invoke()
-    val m = if (morph != null && from != null) morph.slide().coerceIn(0f, 1f) else 0f
+    val mProvider: () -> Float = { if (morph != null && from != null) morph.slide().coerceIn(0f, 1f) else 0f }
+    val morphing by remember(morph, from) { derivedStateOf { mProvider() > 0f } }
+    val showMorphContent by remember(morph, from) { derivedStateOf { mProvider() > 0.5f } }
+    val pillBarColor = with(mi) { cs.pillBar }
+    val barColor = cs.surfaceContainerHigh
     var measuredRest by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // where this Pill rests: measured, or (on its first frame, before it's been laid out) where a sheet's Pill rested
     // last time, so the morph starts in the right place rather than full width for a frame
@@ -203,7 +212,7 @@ fun BoxScope.MiPill(
                 onMove = { x, y ->
                     val side = latestOnSwipeSide != null && abs(x) >= abs(y)
                     // moves 1:1 with the finger the way it can act; a little (with resistance) the ways it can't
-                    scope.launch {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         dx.snapTo(if (side) x else x / 6f)
                         dy.snapTo((if (!side && y < 0 && latestOnSwipeUp != null) y else y / 6f).coerceAtLeast(-240f))
                     }
@@ -223,8 +232,12 @@ fun BoxScope.MiPill(
                     }
                     armed = 0f
                     // whatever finishes keeps the fling's speed
-                    scope.launch { dx.animateTo(0f, Motion.springBack(), initialVelocity = vx * 1000f) }
-                    scope.launch { dy.animateTo(0f, Motion.springBack(), initialVelocity = vy * 1000f) }
+                    scope.launch {
+                        if (reduced) dx.snapTo(0f) else dx.animateTo(0f, Motion.springBack(), initialVelocity = vx * 1000f)
+                    }
+                    scope.launch {
+                        if (reduced) dy.snapTo(0f) else dy.animateTo(0f, Motion.springBack(), initialVelocity = vy * 1000f)
+                    }
                     when (act) { 2 -> latestOnSwipeUp?.invoke(); 1, -1 -> latestOnSwipeSide?.invoke(act) }
                 },
             ),
@@ -236,20 +249,29 @@ fun BoxScope.MiPill(
         Box(
             Modifier.widthIn(max = PILL_MAX_WIDTH.dp).fillMaxWidth()
                 // the box always reports the resting place: morphToward keeps its outer size, and the sheet's slide is cancelled
-                .onGloballyPositioned { b -> if (!docked && !showSuggestions) { val r = b.boundsInWindow(); if (measuredRest != r) measuredRest = r; morph?.onRest?.invoke(r) } }
-                .morphToward(if (rest != null) from else null, rest, m)
+                .onGloballyPositioned { b -> if (!docked && !showSuggestions) { val r = b.boundsInWindow(); if (!measuredRest.nearlyEquals(r)) measuredRest = r; morph?.onRest?.invoke(r) } }
+                .morphToward(if (rest != null) from else null, rest, mProvider)
                 .graphicsLayer {
+                    val curM = mProvider()
                     translationX = dx.value * density
                     translationY = dy.value * density
+                    // fully round while morphing, as the bar's capsule it turns into; its shadow travels to the bar Pill's
+                    shadowElevation = androidx.compose.ui.util.lerp(10f, 6f, curM).dp.toPx()
+                    shape = if (curM > 0f) CircleShape else barShape
+                    clip = true
                 }
-                // fully round while morphing, as the bar's capsule it turns into; its colour and shadow travel to the bar Pill's
-                .shadow(androidx.compose.ui.util.lerp(10f, 6f, m).dp, if (m > 0f) CircleShape else barShape)
-                .clip(if (m > 0f) CircleShape else barShape)
-                .background(androidx.compose.ui.graphics.lerp(with(mi) { cs.pillBar }, cs.surfaceContainerHigh, m)),
+                .drawBehind {
+                    val curM = mProvider()
+                    drawRect(if (curM > 0f) androidx.compose.ui.graphics.lerp(pillBarColor, barColor, curM) else pillBarColor)
+                },
         ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
             // past searches grow inside the bar, above the field (newest nearest the field)
-            AnimatedVisibility(showSuggestions, enter = fadeIn(Motion.enter(200)), exit = fadeOut(Motion.exit(100))) {
+            AnimatedVisibility(
+                showSuggestions,
+                enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter(200)),
+                exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit(100)),
+            ) {
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     suggestions.reversed().forEach { q ->
                         Row(
@@ -267,7 +289,7 @@ fun BoxScope.MiPill(
             }
             Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.then(if (m > 0f && fieldWidth != null) Modifier.requiredWidth(fieldWidth) else Modifier.fillMaxWidth()).height(49.dp).graphicsLayer { alpha = (1f - m * 2f).coerceIn(0f, 1f) }.clip(fieldShape).background(with(mi) { cs.pillField })
+                    Modifier.then(if (morphing && fieldWidth != null) Modifier.requiredWidth(fieldWidth) else Modifier.fillMaxWidth()).height(49.dp).graphicsLayer { alpha = (1f - mProvider() * 2f).coerceIn(0f, 1f) }.clip(fieldShape).background(with(mi) { cs.pillField })
                         .semantics {
                             contentDescription = text
                             if (onQuery == null) onClick { onTap(); true }
@@ -297,9 +319,11 @@ fun BoxScope.MiPill(
                         } else Text(text, style = style, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // clear: pops in while there's text
-                    AnimatedVisibility(!query.isNullOrEmpty(),
-                        enter = fadeIn(Motion.enter(150)) + scaleIn(Motion.enter(200), initialScale = 0.6f),
-                        exit = fadeOut(Motion.exit(100)) + scaleOut(Motion.exit(100), targetScale = 0.6f)) {
+                    AnimatedVisibility(
+                        !query.isNullOrEmpty(),
+                        enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter(150)) + scaleIn(Motion.enter(200), initialScale = 0.6f),
+                        exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit(100)) + scaleOut(Motion.exit(100), targetScale = 0.6f),
+                    ) {
                         IconButton(onClick = { onQuery?.invoke("") }) { Icon(Sym.Cancel, "Clear", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }
                     }
                     if (actions.isNotEmpty()) Spacer(Modifier.width(5.dp))
@@ -310,8 +334,8 @@ fun BoxScope.MiPill(
         }
         // the bar Pill's buttons fade in over the second half of the morph: laid out at their own size and centred on
         // the whole bar (not squeezed inside its padding), so they sit exactly where the bar's own buttons do
-        if (m > 0.5f && morph != null) Box(
-            Modifier.matchParentSize().graphicsLayer { alpha = (m - 0.5f) * 2f },
+        if (showMorphContent && morph != null) Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = ((mProvider() - 0.5f) * 2f).coerceIn(0f, 1f) },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.wrapContentSize(unbounded = true)) { morph.morphContent() } }
         }

@@ -38,6 +38,7 @@ object Sym {
     val Brush: ImageVector by lazy { sym(R.drawable.sym_brush) }
     val BugReport: ImageVector by lazy { sym(R.drawable.sym_bug_report) }
     val Build: ImageVector by lazy { sym(R.drawable.sym_build) }
+    val Calculate: ImageVector by lazy { sym(R.drawable.sym_calculate) }
     val CalendarMonth: ImageVector by lazy { sym(R.drawable.sym_calendar_month) }
     val CalendarToday: ImageVector by lazy { sym(R.drawable.sym_calendar_today) }
     val CalendarViewWeek: ImageVector by lazy { sym(R.drawable.sym_calendar_view_week) }

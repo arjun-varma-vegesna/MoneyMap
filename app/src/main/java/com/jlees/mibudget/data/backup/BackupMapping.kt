@@ -14,11 +14,14 @@ import com.jlees.mibudget.data.ThemeMode
 import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.DebtDirection
 import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtInterestType
+import com.jlees.mibudget.data.db.DebtPersonInterestEntity
 import com.jlees.mibudget.data.db.DebtReason
 import com.jlees.mibudget.data.db.DebtSettlementEntity
 import com.jlees.mibudget.data.db.IncomeCategory
 import com.jlees.mibudget.data.db.IncomeEntity
 import com.jlees.mibudget.data.db.IncomeFrequency
+import com.jlees.mibudget.data.db.LoanEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -61,10 +64,11 @@ fun PurchaseEntity.toDto() = PurchaseDto(
     source.name, subscriptionId, createdAt, updatedAt, paymentMethodId, refundedCents, refundedOn?.toString(),
 )
 
-fun PaymentMethodEntity.toDto() = PaymentMethodDto(id, name, icon, last4, sortOrder, archived, createdAt)
+fun PaymentMethodEntity.toDto() = PaymentMethodDto(id, name, icon, last4, sortOrder, archived, createdAt, monthlyLimitCents)
 
 fun PaymentMethodDto.toEntity() = PaymentMethodEntity(
-    id = id, name = name, icon = safeIcon(icon) ?: "generic:card", last4 = last4, sortOrder = sortOrder, archived = archived, createdAt = createdAt,
+    id = id, name = name, icon = safeIcon(icon) ?: "generic:card", last4 = last4, sortOrder = sortOrder,
+    archived = archived, createdAt = createdAt, monthlyLimitCents = monthlyLimitCents?.takeIf { it > 0L },
 )
 
 /** Null when the backup's date can't be read (damaged or hand-edited file). */
@@ -136,7 +140,7 @@ fun AppSettings.applyDto(d: SettingsDto) = copy(
 
 fun IncomeEntity.toDto() = IncomeDto(
     id, title, amountCents, date.toString(), category.name, frequency.name,
-    paymentMethod, paymentMethodId, note, createdAt, updatedAt,
+    paymentMethod, paymentMethodId, note, createdAt, updatedAt, customCategory,
 )
 
 fun IncomeDto.toEntity(): IncomeEntity? {
@@ -154,6 +158,7 @@ fun IncomeDto.toEntity(): IncomeEntity? {
         note = note,
         createdAt = createdAt,
         updatedAt = updatedAt,
+        customCategory = customCategory.trim(),
     )
 }
 
@@ -182,13 +187,60 @@ fun DebtDto.toEntity(): DebtEntity? {
 }
 
 fun DebtSettlementEntity.toDto() = DebtSettlementDto(
-    id, debtId, amountCents, date.toString(), note, createdAt,
+    id, debtId, amountCents, date.toString(), note, createdAt, isInterest,
 )
 
 fun DebtSettlementDto.toEntity(): DebtSettlementEntity? {
     val day = isoDate(date) ?: return null
     if (amountCents <= 0L) return null
     return DebtSettlementEntity(
-        id = id, debtId = debtId, amountCents = amountCents, date = day, note = note, createdAt = createdAt,
+        id = id, debtId = debtId, amountCents = amountCents, date = day, note = note, createdAt = createdAt, isInterest = isInterest,
+    )
+}
+
+fun DebtPersonInterestEntity.toDto() = DebtPersonInterestDto(
+    id, personKey, personName, direction.name, interestType.name, interestValue, startDate.toString(), updatedAt,
+)
+
+fun DebtPersonInterestDto.toEntity(): DebtPersonInterestEntity? {
+    val day = isoDate(startDate) ?: return null
+    val key = personKey.trim().ifEmpty { com.jlees.mibudget.domain.DebtLedger.personKey(personName) }
+    if (key.isEmpty()) return null
+    return DebtPersonInterestEntity(
+        id = id,
+        personKey = key,
+        personName = personName.trim().ifEmpty { key },
+        direction = enumOr(direction, DebtDirection.OWED_TO_ME),
+        interestType = enumOr(interestType, DebtInterestType.NONE),
+        interestValue = interestValue.coerceAtLeast(0L),
+        startDate = day,
+        updatedAt = updatedAt,
+    )
+}
+
+fun LoanEntity.toDto() = LoanDto(
+    id, name, lender, principalCents, annualInterestRatePercent, termYears, termMonths,
+    emiCents, paymentDate.toString(), monthsCleared, note, createdAt, updatedAt,
+)
+
+fun LoanDto.toEntity(): LoanEntity? {
+    val day = isoDate(paymentDate) ?: return null
+    if (principalCents <= 0L) return null
+    return com.jlees.mibudget.domain.LoanMath.sanitized(
+        LoanEntity(
+            id = id,
+            name = name,
+            lender = lender,
+            principalCents = principalCents,
+            annualInterestRatePercent = annualInterestRatePercent,
+            termYears = termYears,
+            termMonths = termMonths,
+            emiCents = emiCents,
+            paymentDate = day,
+            monthsCleared = monthsCleared,
+            note = note,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
     )
 }

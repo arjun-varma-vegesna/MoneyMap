@@ -376,7 +376,7 @@ class CheckSplitViewModel(private val c: AppContainer) : ViewModel() {
                 appendLine()
             }
             if (r.roundingExtraCents > 0) appendLine("(Rounded up to the cent: +${Money.format(r.roundingExtraCents)})")
-            append("Split with mi. Budget")
+            append("Split with Money Map")
         }
     }
 }

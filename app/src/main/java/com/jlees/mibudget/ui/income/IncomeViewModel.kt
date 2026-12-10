@@ -7,6 +7,7 @@ import com.jlees.mibudget.AppContainer
 import com.jlees.mibudget.data.db.IncomeCategory
 import com.jlees.mibudget.data.db.IncomeEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
+import com.jlees.mibudget.data.db.typeLabel
 import com.jlees.mibudget.domain.IncomeMath
 import com.jlees.mibudget.domain.IncomeSummary
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +21,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
 
+enum class IncomeSort(val label: String) {
+    DATE_DESC("Newest First"),
+    DATE_ASC("Oldest First"),
+    AMOUNT_DESC("Amount: High to Low"),
+    AMOUNT_ASC("Amount: Low to High"),
+    TITLE("Name: A–Z"),
+}
+
 data class IncomeUiState(
     val loading: Boolean = true,
     val month: YearMonth = YearMonth.now(),
     val allTime: Boolean = false,
-    val selectedCategory: IncomeCategory? = null,
+    val selectedType: String? = null,
+    val sort: IncomeSort = IncomeSort.DATE_DESC,
+    val availableTypes: List<String> = IncomeCategory.entries.map { it.label },
+    val totalsByType: Map<String, Long> = emptyMap(),
     val summary: IncomeSummary = IncomeSummary(0, 0, 0, 0, 0, emptyList(), 0),
+    val allIncomes: List<IncomeEntity> = emptyList(),
     val items: List<IncomeEntity> = emptyList(),
     val allTitles: List<String> = emptyList(),
     val paymentMethods: List<PaymentMethodEntity> = emptyList(),
@@ -34,22 +47,52 @@ data class IncomeUiState(
 class IncomeViewModel(private val c: AppContainer) : ViewModel() {
     val month = MutableStateFlow(YearMonth.now())
     val allTime = MutableStateFlow(false)
-    val category = MutableStateFlow<IncomeCategory?>(null)
+    val selectedType = MutableStateFlow<String?>(null)
+    val sort = MutableStateFlow(IncomeSort.DATE_DESC)
 
     val state: StateFlow<IncomeUiState> = combine(
         c.repository.incomes,
         c.repository.incomeTitles,
         c.repository.paymentMethods,
-        combine(month, allTime, category, ::Triple),
-    ) { incomes, titles, methods, (m, all, cat) ->
+        c.settings.settings,
+        combine(month, allTime, selectedType, sort) { m, all, t, s -> listOf(m, all, t, s) },
+    ) { incomes, titles, methods, settings, filterArgs ->
+        val m = filterArgs[0] as YearMonth
+        val all = filterArgs[1] as Boolean
+        val typeFilter = filterArgs[2] as String?
+        val currentSort = filterArgs[3] as IncomeSort
         val summary = IncomeMath.summarize(incomes, month = m, selectedMonthOnly = !all)
-        val filtered = IncomeMath.filter(incomes, month = if (all) null else m, category = cat)
+        val hiddenSet = settings.hiddenIncomeTypes.map { it.lowercase() }.toSet()
+        val builtIn = IncomeCategory.entries.map { it.label }.filterNot { it.lowercase() in hiddenSet }
+        val available = (builtIn + settings.customIncomeTypes.map { it.trim() }.filter { it.isNotEmpty() })
+            .distinctBy { it.lowercase() }
+            .ifEmpty { listOf(IncomeCategory.SALARY.label, IncomeCategory.OTHER.label) }
+
+        val inPeriod = IncomeMath.filter(incomes, month = if (all) null else m)
+        val totalsByType = inPeriod.groupBy { it.typeLabel }
+            .mapValues { (_, list) -> list.sumOf { it.amountCents.coerceAtLeast(0L) } }
+
+        val typeFiltered = if (typeFilter == null) inPeriod
+        else inPeriod.filter { it.typeLabel.equals(typeFilter, ignoreCase = true) }
+
+        val filtered = when (currentSort) {
+            IncomeSort.DATE_DESC -> typeFiltered.sortedWith(compareByDescending<IncomeEntity> { it.date }.thenByDescending { it.createdAt })
+            IncomeSort.DATE_ASC -> typeFiltered.sortedWith(compareBy<IncomeEntity> { it.date }.thenBy { it.createdAt })
+            IncomeSort.AMOUNT_DESC -> typeFiltered.sortedByDescending { it.amountCents }
+            IncomeSort.AMOUNT_ASC -> typeFiltered.sortedBy { it.amountCents }
+            IncomeSort.TITLE -> typeFiltered.sortedBy { it.title.lowercase() }
+        }
+
         IncomeUiState(
             loading = false,
             month = m,
             allTime = all,
-            selectedCategory = cat,
+            selectedType = typeFilter,
+            sort = currentSort,
+            availableTypes = available,
+            totalsByType = totalsByType,
             summary = summary,
+            allIncomes = incomes,
             items = filtered,
             allTitles = titles,
             paymentMethods = methods,
@@ -62,7 +105,38 @@ class IncomeViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun toggleAllTime(on: Boolean) { allTime.value = on }
-    fun selectCategory(cat: IncomeCategory?) { category.value = cat }
+    fun selectType(type: String?) { selectedType.value = type }
+
+    fun addIncomeType(raw: String) = viewModelScope.launch(c.failures) {
+        val name = raw.trim()
+        if (name.isEmpty()) return@launch
+        c.settings.update { s ->
+            val unhidden = s.hiddenIncomeTypes.filterNot { it.equals(name, ignoreCase = true) }
+            val isBuiltIn = IncomeCategory.entries.any { it.label.equals(name, ignoreCase = true) }
+            val custom = if (isBuiltIn || s.customIncomeTypes.any { it.equals(name, ignoreCase = true) }) {
+                s.customIncomeTypes
+            } else {
+                s.customIncomeTypes + name
+            }
+            s.copy(customIncomeTypes = custom, hiddenIncomeTypes = unhidden)
+        }
+        com.jlees.mibudget.ui.common.Notices.show("Added income type \"$name\"")
+    }
+
+    fun deleteIncomeType(name: String) = viewModelScope.launch(c.failures) {
+        c.settings.update { s ->
+            val isBuiltIn = IncomeCategory.entries.any { it.label.equals(name, ignoreCase = true) }
+            val custom = s.customIncomeTypes.filterNot { it.equals(name, ignoreCase = true) }
+            val hidden = if (isBuiltIn && s.hiddenIncomeTypes.none { it.equals(name, ignoreCase = true) }) {
+                s.hiddenIncomeTypes + name
+            } else {
+                s.hiddenIncomeTypes
+            }
+            s.copy(customIncomeTypes = custom, hiddenIncomeTypes = hidden)
+        }
+        if (selectedType.value.equals(name, ignoreCase = true)) selectedType.value = null
+        com.jlees.mibudget.ui.common.Notices.show("Removed income type \"$name\"")
+    }
 
     fun save(entity: IncomeEntity) = viewModelScope.launch(c.failures) {
         c.repository.saveIncome(entity)

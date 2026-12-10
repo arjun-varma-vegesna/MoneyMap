@@ -4,6 +4,7 @@ package com.jlees.mibudget.ui.settings
 import com.jlees.mibudget.data.ChartType
 import com.jlees.mibudget.data.ClockStyle
 import com.jlees.mibudget.data.DatePlacement
+import com.jlees.mibudget.data.HomeCard
 import com.jlees.mibudget.ui.common.ConnectedIconChoice
 import com.jlees.mibudget.ui.common.Sym
 import com.jlees.mibudget.ui.components.chartIcon
@@ -26,5 +27,40 @@ fun startScreenSection(c: SettingsCtx): SettingsSection {
         SettingsRow("Date", "today day above below") {
             ChoiceItem(Sym.CalendarToday, "Date", null, DatePlacement.entries.map { it to it.label }, s.date) { v -> c.set { it.copy(date = v) } }
         },
+        SettingsHeading("Homepage Cards"),
+        *HomeCard.entries.map { card ->
+            val visible = card !in s.hiddenHomeCards
+            val icon = when (card) {
+                HomeCard.MONTHLY_SUMMARY -> Sym.BarChart
+                HomeCard.PAYMENT_MODES -> Sym.CreditCard
+                HomeCard.RENEWALS -> Sym.Autorenew
+                HomeCard.BUDGETS -> Sym.Savings
+                HomeCard.WEEK -> Sym.CalendarMonth
+                HomeCard.INCOME -> Sym.AccountBalanceWallet
+                HomeCard.LOANS -> Sym.AccountBalance
+                HomeCard.BORROWS -> Sym.Groups
+            }
+            SettingsRow(card.label, "hide show home homepage card shortcut ${card.label.lowercase()}") {
+                SwitchItem(icon, card.label, if (visible) "Shown on homepage" else "Hidden from homepage", visible) { on ->
+                    c.set { cur ->
+                        val next = if (on) cur.hiddenHomeCards - card else cur.hiddenHomeCards + card
+                        cur.copy(hiddenHomeCards = next)
+                    }
+                }
+            }
+        }.toTypedArray(),
+        SettingsHeading("Bottom-Left Menu Tabs"),
+        *com.jlees.mibudget.ui.navigation.LibraryPage.chips.map { page ->
+            val visible = page.name !in s.hiddenLibraryTabs
+            SettingsRow("Show ${page.label}", "hide tab menu library ${page.label.lowercase()}") {
+                SwitchItem(page.icon, page.label, if (visible) "Shown in bottom-left menu" else "Hidden from bottom-left menu", visible) { on ->
+                    c.set { cur ->
+                        val next = if (on) cur.hiddenLibraryTabs - page.name else cur.hiddenLibraryTabs + page.name
+                        // Always keep at least one tab visible
+                        if (next.size >= com.jlees.mibudget.ui.navigation.LibraryPage.chips.size) cur else cur.copy(hiddenLibraryTabs = next)
+                    }
+                }
+            }
+        }.toTypedArray(),
     ))
 }

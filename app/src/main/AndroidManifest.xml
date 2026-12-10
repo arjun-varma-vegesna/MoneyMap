@@ -17,21 +17,12 @@
     <!-- (reading texts doesn't make a phone line necessary: tablets install it too) -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
-    <!-- Settings › About › More mi. Apps opens the other mi. apps when they're installed (Android 11+ needs them named). -->
-    <queries>
-        <package android:name="com.jlees.mibrowser" />
-        <package android:name="com.jlees.minotes" />
-        <package android:name="com.jlees.miedits" />
-        <package android:name="com.jlees.misports" />
-        <package android:name="com.jlees.miweather" />
-    </queries>
-
     <application
         android:name=".MiApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Mi"
@@ -47,6 +38,8 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="uiMode"
+            android:theme="@style/Theme.Mi"
             android:windowSoftInputMode="adjustResize">
             <!-- Share a screenshot/receipt image into the app to scan it -->
             <intent-filter>
@@ -62,26 +55,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Where the home-screen entries lead: straight on to MainActivity in mi. Budget's own task (launcher/AppIcon.kt).
-             Android removes the task an entry opened when that entry is turned off, so with the entries on MainActivity
-             the app would close the moment its icon is changed. Theme.NoDisplay: a visible theme here would draw this
-             hand-off's own task first, and the app would seem to open twice. The splash is MainActivity's -->
-        <activity
-            android:name=".launcher.LaunchActivity"
-            android:exported="false"
-            android:taskAffinity=""
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.NoDisplay" />
-        <!-- mi. Budget on the home screen: one entry per app icon look, the one picked turned on (Look & Feel › App Icon,
-             launcher/AppIcon.kt); both open LaunchActivity -->
+        <!-- Home-screen entries open MainActivity directly (single task, single opening splash screen, no trampoline). -->
         <activity-alias
             android:name=".AppIconDark"
-            android:targetActivity=".launcher.LaunchActivity"
+            android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="true"
             android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher">
+            android:roundIcon="@mipmap/ic_launcher_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -89,9 +70,9 @@
         </activity-alias>
         <activity-alias
             android:name=".AppIconLight"
-            android:targetActivity=".launcher.LaunchActivity"
+            android:targetActivity=".MainActivity"
             android:icon="@mipmap/ic_launcher_light"
-            android:roundIcon="@mipmap/ic_launcher_light"
+            android:roundIcon="@mipmap/ic_launcher_light_round"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

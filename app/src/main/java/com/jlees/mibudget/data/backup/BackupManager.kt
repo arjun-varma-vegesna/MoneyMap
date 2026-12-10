@@ -9,8 +9,10 @@ import com.jlees.mibudget.data.BudgetRepository
 import com.jlees.mibudget.data.SettingsRepository
 import com.jlees.mibudget.data.db.CategoryEntity
 import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtPersonInterestEntity
 import com.jlees.mibudget.data.db.DebtSettlementEntity
 import com.jlees.mibudget.data.db.IncomeEntity
+import com.jlees.mibudget.data.db.LoanEntity
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.SubscriptionPeriodEntity
@@ -55,6 +57,7 @@ class BackupManager(
             val categories: List<CategoryEntity>, val purchases: List<PurchaseEntity>, val subs: List<SubscriptionEntity>,
             val methods: List<PaymentMethodEntity>, val periods: List<SubscriptionPeriodEntity>,
             val incomes: List<IncomeEntity>, val debts: List<DebtEntity>, val debtSettlements: List<DebtSettlementEntity>,
+            val debtInterests: List<DebtPersonInterestEntity>, val loans: List<LoanEntity>,
         )
         val snap = db.withTransaction {
             Snapshot(
@@ -62,6 +65,7 @@ class BackupManager(
                 // Recently Deleted stays on this phone: a deleted subscription's history periods stay out too
                 db.paymentMethodDao().getAll(), db.subscriptionPeriodDao().getAll(),
                 db.incomeDao().getAll(), db.debtDao().getAll(), db.debtDao().getAllSettlements(),
+                db.debtDao().getAllInterests(), db.loanDao().getAll(),
             )
         }
         val categories = snap.categories
@@ -89,6 +93,8 @@ class BackupManager(
             incomes = incomes.map { it.toDto() },
             debts = debts.map { it.toDto() },
             debtSettlements = settlements.map { it.toDto() },
+            debtPersonInterests = snap.debtInterests.map { it.toDto() },
+            loans = snap.loans.map { it.toDto() },
         )
         // Custom pictures used as icons by payment methods, purchases and subscriptions.
         val iconNames = (methods.map { it.icon } + purchases.mapNotNull { it.brandKey } + subs.mapNotNull { it.brandKey })
@@ -121,7 +127,7 @@ class BackupManager(
                 }
             }
         }
-        purchases.size + subs.size + categories.size + incomes.size + debts.size
+        purchases.size + subs.size + categories.size + incomes.size + debts.size + snap.loans.size
     }
 
     /** Reads a backup zip (or a bare data.json) without changing anything. */
@@ -430,6 +436,7 @@ class BackupManager(
                     }
                     if (dto.id in existingDebtIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
                     val id = if (dto.id in existingDebtIds && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else dto.id
+                    if (dto.id in existingDebtIds && plan.duplicates == DuplicateStrategy.REPLACE) db.debtDao().deleteSettlementsFor(id)
                     debtIdMap[dto.id] = id
                     importedDebtIds += id
                     entity.copy(id = id)
@@ -447,6 +454,31 @@ class BackupManager(
                     }
                     if (toUpsertSettlements.isNotEmpty()) db.debtDao().upsertSettlements(toUpsertSettlements)
                 }
+            }
+
+            if (file.debtPersonInterests.isNotEmpty()) {
+                val existingInterestIds = db.debtDao().getAllInterests().map { it.id }.toSet()
+                val toUpsertInterests = file.debtPersonInterests.mapNotNull { dto ->
+                    val entity = dto.toEntity() ?: return@mapNotNull null
+                    if (dto.id in existingInterestIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
+                    entity
+                }
+                if (toUpsertInterests.isNotEmpty()) db.debtDao().upsertInterests(toUpsertInterests)
+            }
+
+            // ---- Loans (separate section) ----
+            if (file.loans.isNotEmpty()) {
+                val existingLoanIds = db.loanDao().getAll().map { it.id }.toSet()
+                val toUpsertLoans = file.loans.mapNotNull { dto ->
+                    val entity = dto.toEntity() ?: run {
+                        result = result.copy(damagedSkipped = result.damagedSkipped + 1)
+                        return@mapNotNull null
+                    }
+                    if (dto.id in existingLoanIds && plan.duplicates == DuplicateStrategy.SKIP) return@mapNotNull null
+                    val id = if (dto.id in existingLoanIds && plan.duplicates == DuplicateStrategy.KEEP_BOTH) newId() else dto.id
+                    entity.copy(id = id)
+                }
+                if (toUpsertLoans.isNotEmpty()) db.loanDao().upsertAll(toUpsertLoans)
             }
         }
 

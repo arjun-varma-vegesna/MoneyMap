@@ -5,9 +5,14 @@ import kotlinx.coroutines.flow.flowOn
 import androidx.room.withTransaction
 import com.jlees.mibudget.data.db.AppDatabase
 import com.jlees.mibudget.data.db.CategoryEntity
+import com.jlees.mibudget.data.db.DebtDirection
 import com.jlees.mibudget.data.db.DebtEntity
+import com.jlees.mibudget.data.db.DebtInterestType
+import com.jlees.mibudget.data.db.DebtPersonInterestEntity
 import com.jlees.mibudget.data.db.DebtSettlementEntity
 import com.jlees.mibudget.data.db.IncomeEntity
+import com.jlees.mibudget.data.db.LoanEntity
+import com.jlees.mibudget.data.db.totalTermMonths
 import com.jlees.mibudget.data.db.PurchaseEntity
 import com.jlees.mibudget.data.db.PaymentMethodEntity
 import com.jlees.mibudget.data.db.displayName
@@ -22,6 +27,7 @@ import com.jlees.mibudget.data.db.isLive
 import com.jlees.mibudget.icons.BrandCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import java.time.LocalDate
 import kotlinx.coroutines.sync.withLock
 
@@ -53,22 +59,38 @@ class BudgetRepository(
     private val periodDao = db.subscriptionPeriodDao()
     private val incomeDao = db.incomeDao()
     private val debtDao = db.debtDao()
+    private val loanDao = db.loanDao()
+
+    // Lightweight latest-emission snapshots so item detail screens render immediately on frame 1 (no skeleton flash or
+    // mid-morph segment changes) while still verifying against Room in the background.
+    @Volatile var latestCategoryTree: CategoryTree = CategoryTree.EMPTY
+        private set
+    @Volatile var latestPaymentMethods: List<PaymentMethodEntity> = emptyList()
+        private set
+    @Volatile private var latestPurchaseList: List<PurchaseEntity> = emptyList()
+    @Volatile private var latestSubscriptionList: List<SubscriptionEntity> = emptyList()
+
+    fun cachedPurchase(id: String): PurchaseEntity? = latestPurchaseList.firstOrNull { it.id == id }
+    fun cachedSubscription(id: String): SubscriptionEntity? = latestSubscriptionList.firstOrNull { it.id == id }
 
     val categories: Flow<List<CategoryEntity>> = categoryDao.observeAll()
     // built off the main thread (every screen collecting it would otherwise build it there)
-    val categoryTree: Flow<CategoryTree> = categories.map { CategoryTree(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default)
-    val purchases: Flow<List<PurchaseEntity>> = purchaseDao.observeAll()
-    val subscriptions: Flow<List<SubscriptionEntity>> = subscriptionDao.observeAll()
+    val categoryTree: Flow<CategoryTree> = categories.map { CategoryTree(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default).onEach { latestCategoryTree = it }
+    val purchases: Flow<List<PurchaseEntity>> = purchaseDao.observeAll().onEach { latestPurchaseList = it }
+    val subscriptions: Flow<List<SubscriptionEntity>> = subscriptionDao.observeAll().onEach { latestSubscriptionList = it }
     val merchants: Flow<List<String>> = purchaseDao.observeMerchants()
     /** Saved payment methods (including archived ones, last). */
-    val paymentMethods: Flow<List<PaymentMethodEntity>> = paymentMethodDao.observeAll()
+    val paymentMethods: Flow<List<PaymentMethodEntity>> = paymentMethodDao.observeAll().onEach { latestPaymentMethods = it }
     /** Salary and other incomes (strictly separate from purchases/spends and borrows/lends). */
     val incomes: Flow<List<IncomeEntity>> = incomeDao.observeAll()
     val incomeTitles: Flow<List<String>> = incomeDao.observeTitles()
     /** Borrows & Lends (strictly separate from purchases/spends and incomes). */
     val debts: Flow<List<DebtEntity>> = debtDao.observeAll()
     val debtSettlements: Flow<List<DebtSettlementEntity>> = debtDao.observeAllSettlements()
+    val debtInterests: Flow<List<DebtPersonInterestEntity>> = debtDao.observeAllInterests()
     val debtPeople: Flow<List<String>> = debtDao.observePeople()
+    /** Bank/personal Loans with EMI & amortization schedule. */
+    val loans: Flow<List<LoanEntity>> = loanDao.observeAll()
 
     // ---------- Purchases ----------
 
@@ -504,6 +526,39 @@ class BudgetRepository(
     }
 
     /**
+     * Applies a lump-sum payment across all open entries for ([personKey], [direction]) oldest-first (FIFO)
+     * in a single transaction. Returns the [com.jlees.mibudget.domain.FifoClearancePlan] and an Undo callback.
+     */
+    suspend fun clearPersonFifo(
+        personKey: String,
+        direction: DebtDirection,
+        paymentCents: Long,
+        date: LocalDate = LocalDate.now(),
+        note: String = "",
+    ): Pair<com.jlees.mibudget.domain.FifoClearancePlan, suspend () -> Unit>? = db.withTransaction {
+        val entries = debtDao.getAll().filter {
+            com.jlees.mibudget.domain.DebtLedger.personKey(it.personName) == personKey && it.direction == direction
+        }
+        val plan = com.jlees.mibudget.domain.DebtLedger.allocateFifoClearance(entries, paymentCents, date, note)
+        if (plan.applied.isEmpty()) return@withTransaction null
+        val createdSettlementIds = plan.applied.map { it.settlement.id }
+        val affectedDebtIds = plan.applied.map { it.updatedDebt.id }.distinct()
+        debtDao.upsertSettlements(plan.applied.map { it.settlement })
+        debtDao.upsertAll(plan.applied.map { it.updatedDebt })
+        val undo: suspend () -> Unit = {
+            db.withTransaction {
+                createdSettlementIds.forEach { debtDao.deleteSettlement(it) }
+                affectedDebtIds.forEach { id ->
+                    val d = debtDao.get(id) ?: return@forEach
+                    val remSettlements = debtDao.getSettlementsFor(id)
+                    debtDao.upsert(com.jlees.mibudget.domain.DebtLedger.recalculateSettled(d, remSettlements))
+                }
+            }
+        }
+        plan to undo
+    }
+
+    /**
      * Removes a clearance record (e.g. Undo or deleting a mistaken settlement) and recalculates the debt's
      * `settledCents` authoritatively from remaining settlements so the remaining amount stays exact.
      */
@@ -529,6 +584,129 @@ class BudgetRepository(
                 if (settlements.isNotEmpty()) debtDao.upsertSettlements(settlements)
             }
         }
+    }
+
+    /** Registers a person under [direction] so they appear in the Borrows list even before their first entry. */
+    suspend fun addDebtPerson(personName: String, direction: DebtDirection): String? {
+        val clean = personName.trim()
+        val key = com.jlees.mibudget.domain.DebtLedger.personKey(clean)
+        if (key.isEmpty()) return null
+        val id = com.jlees.mibudget.domain.DebtLedger.interestId(clean, direction)
+        val existing = debtDao.getInterest(id)
+        if (existing == null) {
+            debtDao.upsertInterest(
+                DebtPersonInterestEntity(
+                    id = id,
+                    personKey = key,
+                    personName = clean,
+                    direction = direction,
+                    interestType = DebtInterestType.NONE,
+                    interestValue = 0L,
+                    startDate = LocalDate.now(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+        }
+        return id
+    }
+
+    /** Deletes a person and ALL their entries, clearances, and interest settings in [direction], returning an Undo callback. */
+    suspend fun deleteDebtPerson(personKey: String, direction: DebtDirection): (suspend () -> Unit)? = db.withTransaction {
+        val id = "$personKey|${direction.name}"
+        val existingRule = debtDao.getInterest(id)
+        val matchingDebts = debtDao.getAll().filter {
+            com.jlees.mibudget.domain.DebtLedger.personKey(it.personName) == personKey && it.direction == direction
+        }
+        if (existingRule == null && matchingDebts.isEmpty()) return@withTransaction null
+        val matchingSettlements = matchingDebts.flatMap { debtDao.getSettlementsFor(it.id) }
+        matchingDebts.forEach {
+            debtDao.deleteSettlementsFor(it.id)
+            debtDao.delete(it.id)
+        }
+        debtDao.deleteInterest(id)
+        suspend {
+            db.withTransaction {
+                if (existingRule != null) debtDao.upsertInterest(existingRule)
+                if (matchingDebts.isNotEmpty()) debtDao.upsertAll(matchingDebts)
+                if (matchingSettlements.isNotEmpty()) debtDao.upsertSettlements(matchingSettlements)
+            }
+        }
+    }
+
+    /** Saves or removes a monthly interest rule for a person in [direction] (keeps person record intact). */
+    suspend fun saveDebtPersonInterest(
+        personName: String,
+        direction: DebtDirection,
+        type: DebtInterestType,
+        value: Long,
+        startDate: LocalDate,
+    ) {
+        val key = com.jlees.mibudget.domain.DebtLedger.personKey(personName)
+        if (key.isEmpty()) return
+        val id = com.jlees.mibudget.domain.DebtLedger.interestId(personName, direction)
+        val effectiveType = if (value <= 0L) DebtInterestType.NONE else type
+        debtDao.upsertInterest(
+            DebtPersonInterestEntity(
+                id = id,
+                personKey = key,
+                personName = personName.trim(),
+                direction = direction,
+                interestType = effectiveType,
+                interestValue = if (effectiveType == DebtInterestType.NONE) 0L else value.coerceAtLeast(0L),
+                startDate = startDate,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    /**
+     * Records an interest payment for a person (attached to [anchorDebtId]) that deducts [amountCents]
+     * from their running balance without modifying principal cleared. Returns the created settlement or null.
+     */
+    suspend fun recordDebtInterestPayment(
+        anchorDebtId: String,
+        amountCents: Long,
+        date: LocalDate = LocalDate.now(),
+        note: String = "",
+    ): DebtSettlementEntity? = db.withTransaction {
+        if (amountCents <= 0L) return@withTransaction null
+        debtDao.get(anchorDebtId) ?: return@withTransaction null
+        val s = DebtSettlementEntity(
+            debtId = anchorDebtId,
+            amountCents = amountCents,
+            date = date,
+            note = note.trim().ifEmpty { "Interest payment" },
+            isInterest = true,
+        )
+        debtDao.upsertSettlement(s)
+        s
+    }
+
+    suspend fun allDebtInterests() = debtDao.getAllInterests()
+
+    // ---------- Loans (separate section) ----------
+
+    suspend fun loan(id: String) = loanDao.get(id)
+
+    suspend fun allLoans() = loanDao.getAll()
+
+    suspend fun saveLoan(loan: LoanEntity) {
+        val clean = com.jlees.mibudget.domain.LoanMath.sanitized(loan)
+        loanDao.upsert(clean.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun stepLoanMonthsCleared(id: String, delta: Int): LoanEntity? = db.withTransaction {
+        val existing = loanDao.get(id) ?: return@withTransaction null
+        val next = (existing.monthsCleared + delta).coerceIn(0, existing.totalTermMonths)
+        val updated = existing.copy(monthsCleared = next, updatedAt = System.currentTimeMillis())
+        loanDao.upsert(updated)
+        updated
+    }
+
+    suspend fun deleteLoan(id: String): (suspend () -> Unit)? = db.withTransaction {
+        val existing = loanDao.get(id) ?: return@withTransaction null
+        loanDao.delete(id)
+        suspend { loanDao.upsert(existing) }
     }
 
     // ---------- Maintenance ----------
@@ -590,7 +768,9 @@ class BudgetRepository(
         periodDao.deleteAll()
         incomeDao.deleteAll()
         debtDao.deleteAllSettlements()
+        debtDao.deleteAllInterests()
         debtDao.deleteAll()
+        loanDao.deleteAll()
     }.also {
         receipts.cleanupOrphans(emptySet())
         paymentIcons.cleanupOrphans(emptySet())

@@ -3,9 +3,11 @@
 package com.jlees.mibudget.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -86,31 +88,44 @@ fun ItemMenu(
     /** Tiles per row: four in one row (the item menu), or two (the + menu's ways to add, two by two). */
     tileColumns: Int = 4,
 ) {
+    val reduced = LocalReducedMotion.current
     val shown = remember { MutableTransitionState(false) }
     shown.targetState = open
     if (!shown.currentState && !shown.targetState) return
     val cs = MaterialTheme.colorScheme
     val radius = minOf(LocalUi.current.radius, 28).dp
+    val screenWidthPx = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * androidx.compose.ui.platform.LocalDensity.current.density
     var panel by remember { mutableStateOf<Rect?>(null) }
-    val pivot = if (origin != null && panel != null && panel!!.width > 0f) TransformOrigin(
-        ((origin.center.x - panel!!.left) / panel!!.width).coerceIn(0f, 1f), ((origin.center.y - panel!!.top) / panel!!.height).coerceIn(0f, 1f),
-    ) else TransformOrigin(1f, 1f)
+    val pivot = when {
+        origin != null && panel != null && panel!!.width > 0f && panel!!.height > 0f -> TransformOrigin(
+            ((origin.center.x - panel!!.left) / panel!!.width).coerceIn(0f, 1f),
+            ((origin.center.y - panel!!.top) / panel!!.height).coerceIn(0f, 1f),
+        )
+        origin != null && screenWidthPx > 0f -> TransformOrigin((origin.center.x / screenWidthPx).coerceIn(0f, 1f), 1f)
+        else -> TransformOrigin(1f, 1f)
+    }
     fun act(f: () -> Unit) { onDismiss(); f() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(window) { window?.setDimAmount(0f); window?.setWindowAnimations(0) }
+        androidx.compose.runtime.DisposableEffect(window) {
+            window?.setDimAmount(0f)
+            window?.setWindowAnimations(0)
+            onDispose { }
+        }
         FollowStatusBar()
         // above the bottom bar, near the ⋮ it grows from
         Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onDismiss), contentAlignment = Alignment.BottomCenter) {
+            // Measure unscaled slot bounds outside scaleIn/scaleOut so scaling never feeds back into pivot.
             AnimatedVisibility(
                 shown,
                 Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 88.dp),
-                enter = scaleIn(Motion.noBounce(), initialScale = 0.85f, transformOrigin = pivot) + fadeIn(tween(120)),
-                exit = scaleOut(Motion.exit(120), targetScale = 0.9f, transformOrigin = pivot) + fadeOut(Motion.exit(100)),
+                    .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 88.dp)
+                    .onGloballyPositioned { val b = it.boundsInWindow(); if (!panel.nearlyEquals(b)) panel = b },
+                enter = if (reduced) EnterTransition.None else scaleIn(Motion.enter(220), initialScale = 0.88f, transformOrigin = pivot) + fadeIn(Motion.enter(180)),
+                exit = if (reduced) ExitTransition.None else scaleOut(Motion.exit(140), targetScale = 0.90f, transformOrigin = pivot) + fadeOut(Motion.exit(110)),
             ) {
                 Surface(
-                    Modifier.widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxWidth().onGloballyPositioned { panel = it.boundsInWindow() }
+                    Modifier.widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxWidth()
                         .clickable(interactionSource = null, indication = null) {},
                     shape = RoundedCornerShape(radius), color = cs.surfaceContainer, shadowElevation = 10.dp,
                 ) {
@@ -130,7 +145,7 @@ fun ItemMenu(
                         if (tiles.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                           tiles.take(if (tileColumns >= 4) 4 else tiles.size).chunked(tileColumns).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             line.forEach { t ->
-                                val corner by animateDpAsState(if (t.on) 28.dp else 18.dp, Motion.spatial(), label = "tile")
+                                val corner by animateDpAsState(if (t.on) 28.dp else 18.dp, if (reduced) snap() else Motion.spatial(), label = "tile")
                                 val press = remember { MutableInteractionSource() }
                                 Column(
                                     Modifier.weight(1f).height(72.dp).pressScale(press).clip(RoundedCornerShape(corner))
@@ -139,8 +154,8 @@ fun ItemMenu(
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                                 ) {
                                     val ink = if (t.on) cs.onPrimaryContainer else cs.onSurface
-                                    val pop = popScale(t.on)
-                                    Icon(t.icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = pop; scaleY = pop }, tint = ink)
+                                    val pop = popScaleState(t.on)
+                                    Icon(t.icon, null, Modifier.size(22.dp).graphicsLayer { val sc = pop.value; scaleX = sc; scaleY = sc }, tint = ink)
                                     Text(t.label, Modifier.padding(top = 4.dp), color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
                                 }
                             }
@@ -148,27 +163,44 @@ fun ItemMenu(
                         }
                         if (tools.isNotEmpty()) {
                             MenuHeading("Tools")
-                            tools.chunked(4).forEach { row ->
-                                Row(Modifier.fillMaxWidth()) {
-                                    row.forEach { t ->
-                                        Column(
-                                            Modifier.weight(1f).heightIn(min = 84.dp).clip(RoundedCornerShape(16.dp)).clickable { act(t.onClick) }.padding(vertical = 4.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                tools.forEach { t ->
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(cs.surfaceContainerHighest)
+                                            .clickable { act(t.onClick) }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            Modifier.size(36.dp).clip(CircleShape).background(cs.secondaryContainer),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Box {
-                                                Box(Modifier.size(50.dp).clip(CircleShape).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
-                                                    Icon(t.icon, null, Modifier.size(24.dp), tint = cs.onSecondaryContainer)
-                                                }
-                                                if (t.badge != null) Text(
-                                                    t.badge.take(4), Modifier.align(Alignment.TopEnd).clip(CircleShape).background(cs.primary).padding(horizontal = 5.dp, vertical = 1.dp),
-                                                    color = cs.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                            // a little room either side, so two neighbours' names never run together (a long one wraps to two lines)
-                                            Text(t.label, Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), color = cs.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                            Icon(t.icon, null, Modifier.size(20.dp), tint = cs.onSecondaryContainer)
                                         }
+                                        Spacer(Modifier.width(14.dp))
+                                        Text(
+                                            t.label,
+                                            Modifier.weight(1f),
+                                            color = cs.onSurface,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                        if (t.badge != null) {
+                                            Text(
+                                                t.badge.take(4),
+                                                Modifier.clip(CircleShape).background(cs.primary).padding(horizontal = 7.dp, vertical = 2.dp),
+                                                color = cs.onPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Icon(Sym.KeyboardArrowRight, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                                     }
-                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }

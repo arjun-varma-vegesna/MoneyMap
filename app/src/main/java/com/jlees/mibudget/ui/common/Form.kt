@@ -4,6 +4,8 @@
 package com.jlees.mibudget.ui.common
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -49,6 +52,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,10 +174,15 @@ fun <T> ChipChoice(options: List<Pair<T, String>>, selected: T?, onPick: (T) -> 
 @Composable
 fun MiChip(text: String, selected: Boolean, leading: ImageVector? = null, role: Role = Role.RadioButton, onClickLabel: String? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (selected) cs.secondaryContainer else LocalFieldColor.current ?: cs.surfaceContainerHighest, Motion.enter(200), label = "chip")
+    val reduced = LocalReducedMotion.current
+    val bg = animateColorAsState(
+        if (selected) cs.secondaryContainer else LocalFieldColor.current ?: cs.surfaceContainerHighest,
+        if (reduced) snap() else Motion.enter(200),
+        label = "chip",
+    )
     val ink = if (selected) cs.onSecondaryContainer else cs.onSurface
     Row(
-        Modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).background(bg)
+        Modifier.minimumInteractiveComponentSize().height(40.dp).clip(CircleShape).drawBehind { drawRect(bg.value) }
             // one choice among several reads "selected"; an on/off chip (Role.Checkbox) reads checked or not
             .then(
                 if (role == Role.Checkbox) Modifier.toggleable(selected, role = role, onValueChange = { onClick() })
@@ -267,17 +276,75 @@ fun MiCard(
  * The one number a page is about, at its top, as the top of one thing's page: its symbol in a 56dp tonal circle, what
  * it is (13sp semibold), the number (30sp extrabold) and a line under it (the tip; subscriptions per month).
  */
+/** Long-press any monetary total/value to copy it to clipboard with haptic + notice feedback. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.copyOnLongPress(value: String, onClick: (() -> Unit)? = null): Modifier {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val haptics = LocalHaptics.current
+    return this.combinedClickable(
+        onClick = { onClick?.invoke() },
+        onLongClick = {
+            if (value.isNotBlank() && !value.contains("•")) {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(value))
+                haptics?.longPress()
+                Notices.show("Copied $value")
+            }
+        },
+        onLongClickLabel = "Copy amount",
+    )
+}
+
+/**
+ * Displays a monetary amount/value on one line: auto-scrolls smoothly (`basicMarquee`) whenever it
+ * doesn't fit its container, and copies to clipboard on long-press.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun AutoScrollAmount(
+    value: String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight = FontWeight.ExtraBold,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val reduced = LocalReducedMotion.current
+    Text(
+        text = value,
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (reduced) TextOverflow.Ellipsis else TextOverflow.Clip,
+        modifier = modifier
+            .copyOnLongPress(value, onClick = onClick)
+            .then(if (reduced) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE)),
+    )
+}
+
 @Composable
 fun FormHero(icon: ImageVector, label: String, value: String, caption: String? = null, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val compact = value.length > 15
+    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp, start = 8.dp, end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(28.dp), tint = cs.onSecondaryContainer)
         }
         Spacer(Modifier.height(12.dp))
-        Text(label, color = cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = cs.onSurface, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        if (caption != null) Text(caption, color = cs.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(label, color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        AutoScrollAmount(
+            value = value,
+            color = cs.onSurface,
+            fontSize = if (compact) 23.sp else 30.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        if (caption != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(caption, color = cs.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 

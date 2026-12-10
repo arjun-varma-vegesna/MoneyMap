@@ -28,8 +28,8 @@ sealed interface NoteBlock {
 data class ReleaseNotes(val version: String, val tagline: String?, val blocks: List<NoteBlock>)
 
 object Updates {
-    private const val REPO = "https://api.github.com/repos/mi-app-hub/mi-budget/releases"
-    private const val REPO_PATH_PREFIX = "/mi-app-hub/mi-budget/releases/"
+    private const val REPO = "https://api.github.com/repos/arjun-varma-vegesna/MoneyMap/releases"
+    private const val REPO_PATH_PREFIX = "/arjun-varma-vegesna/MoneyMap/releases/"
     private const val MAX_JSON_BYTES = 2L * 1024 * 1024
     private const val MAX_APK_BYTES = 150L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
@@ -98,7 +98,7 @@ object Updates {
                 instanceFollowRedirects = false
                 connectTimeout = 10_000
                 readTimeout = readTimeoutMs
-                setRequestProperty("User-Agent", "mi. Budget (Android)")
+                setRequestProperty("User-Agent", "Money Map (Android)")
                 if (accept != null) setRequestProperty("Accept", accept)
             }
             val code = conn.responseCode

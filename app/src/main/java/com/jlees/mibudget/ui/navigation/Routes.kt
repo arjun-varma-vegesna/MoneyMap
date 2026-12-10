@@ -30,6 +30,9 @@ data object TipCalculatorRoute
 data object CurrencyRoute
 
 @Serializable
+data object CalculatorRoute
+
+@Serializable
 data class PurchaseEditRoute(
     val id: String? = null,
     val fromScan: Boolean = false,
@@ -67,3 +70,15 @@ data object PaymentTextsRoute
 /** From a Statement: the statement file picked ([uri]; [name] as the picker gave it). */
 @Serializable
 data class StatementRoute(val uri: String, val name: String? = null)
+
+/** Full-screen detail page for a person in Borrows (Owed to Me / I Owe). */
+@Serializable
+data class DebtPersonRoute(val personKey: String, val direction: String)
+
+/** Full-screen bank loan statement page for a Loan. */
+@Serializable
+data class LoanDetailRoute(val loanId: String)
+
+/** Full-screen Add / Edit Income page. */
+@Serializable
+data class IncomeEditRoute(val incomeId: String? = null)

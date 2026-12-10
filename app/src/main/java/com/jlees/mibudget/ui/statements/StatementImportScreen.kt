@@ -335,7 +335,7 @@ private fun ColumnsStep(table: List<List<String>>, guess: CsvLayout, modifier: M
     val sample = table.drop((layout.header + 1).coerceAtLeast(0)).take(4)
     fun label(i: Int?) = i?.let { heads.getOrNull(it)?.ifBlank { null } ?: "Column ${it + 1}" } ?: "None"
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Check which column is which. mi. Budget remembers it for this bank's next file.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
+        item { Text("Check which column is which. Money Map remembers it for this bank's next file.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) }
         item { ColumnPick("Date", label(layout.date), heads.indices.toList(), ::label) { layout = layout.copy(date = it!!) } }
         item { ColumnPick("Description", label(layout.description), heads.indices.toList(), ::label) { layout = layout.copy(description = it!!) } }
         item {

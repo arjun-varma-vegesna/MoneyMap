@@ -1,5 +1,6 @@
 package com.jlees.mibudget.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -162,6 +163,8 @@ data class PaymentMethodEntity(
     /** Hidden from pickers but kept so old purchases still show it. */
     val archived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Optional monthly spend limit in minor units (cents); highlighted red when exceeded. */
+    val monthlyLimitCents: Long? = null,
 ) : java.io.Serializable
 
 val PaymentMethodEntity.displayName: String
@@ -209,7 +212,12 @@ data class IncomeEntity(
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Optional user-defined income type name (e.g. "Dividends", "YouTube"). */
+    @ColumnInfo(defaultValue = "")
+    val customCategory: String = "",
 )
+
+val IncomeEntity.typeLabel: String get() = customCategory.trim().ifEmpty { category.label }
 
 // ---------- Borrows / Lends (DB v8 — strictly separate from Spends and Income) ----------
 
@@ -264,7 +272,7 @@ val DebtEntity.remainingCents: Long get() = (amountCents - settledCents).coerceA
 val DebtEntity.isSettled: Boolean get() = amountCents > 0L && settledCents >= amountCents
 val DebtEntity.reasonLabel: String get() = customReason.trim().ifEmpty { reason.label }
 
-/** One partial or full clearance payment recorded against a [DebtEntity] (DB v8). */
+/** One partial or full clearance payment (principal or interest) recorded against a [DebtEntity] (DB v8/v9). */
 @Entity(
     tableName = "debt_settlements",
     indices = [Index("debtId"), Index("date")],
@@ -277,4 +285,61 @@ data class DebtSettlementEntity(
     val date: LocalDate,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    /** True when this payment is an interest payment (deducted from person's balance without altering principal cleared). */
+    @ColumnInfo(defaultValue = "0")
+    val isInterest: Boolean = false,
 )
+
+/** Monthly interest rule configured per person in Borrows/Lends (DB v9). */
+enum class DebtInterestType(val label: String) {
+    NONE("No Interest"),
+    FIXED("Fixed / Month"),
+    PERCENT("% / Month"),
+}
+
+@Entity(
+    tableName = "debt_person_interest",
+    indices = [Index("direction")],
+)
+data class DebtPersonInterestEntity(
+    /** Composite key: "${personKey}|${direction.name}". */
+    @PrimaryKey val id: String,
+    val personKey: String,
+    val personName: String,
+    val direction: DebtDirection,
+    val interestType: DebtInterestType = DebtInterestType.NONE,
+    /** For FIXED: minor units (cents) added per month. For PERCENT: basis points (e.g. 250 = 2.50% per month). */
+    val interestValue: Long = 0L,
+    /** Date from which monthly interest starts accruing. */
+    val startDate: LocalDate = LocalDate.now(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+// ---------- Loans (DB v9 — bank-style EMI & remaining principal amortization) ----------
+
+@Entity(
+    tableName = "loans",
+    indices = [Index("paymentDate")],
+)
+data class LoanEntity(
+    @PrimaryKey val id: String = newId(),
+    val name: String,
+    val lender: String = "",
+    /** Original loan principal in minor units (cents). */
+    val principalCents: Long,
+    /** Annual interest rate percentage (e.g. 8.5 for 8.5% p.a.). */
+    val annualInterestRatePercent: Double,
+    val termYears: Int,
+    val termMonths: Int,
+    /** Monthly EMI amount in minor units (cents). */
+    val emiCents: Long,
+    /** First EMI / monthly payment date (its day of month sets the recurring due day). */
+    val paymentDate: LocalDate,
+    /** Number of EMI months already cleared/paid. */
+    val monthsCleared: Int = 0,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+val LoanEntity.totalTermMonths: Int get() = (termYears.coerceAtLeast(0) * 12 + termMonths.coerceAtLeast(0)).coerceAtLeast(1)

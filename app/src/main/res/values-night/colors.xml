@@ -1,4 +1,6 @@
 <resources>
+    <!-- Opening screen background for Dark theme (pure black) -->
+    <color name="splash_background">#000000</color>
     <!-- the widget: fixed Material tones before Android 12 (values-night-v31 takes the wallpaper's colours) -->
     <color name="widget_surface">#FF2D312D</color>
     <color name="widget_text">#FFE1E3DD</color>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">mi. Budget</string>
+    <string name="app_name">Money Map</string>
     <!-- Shown by Android in the app's notification settings. -->
     <string name="channel_renewals_name">Subscription renewals</string>
     <string name="channel_renewals_description">Reminders before subscriptions renew and free trials end</string>

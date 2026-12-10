@@ -166,6 +166,9 @@ fun PaymentMethodEditSheet(
     val catalog = LocalBrandCatalog.current
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var last4 by rememberSaveable { mutableStateOf(initial.last4 ?: "") }
+    var limitText by rememberSaveable {
+        mutableStateOf(initial.monthlyLimitCents?.takeIf { it > 0L }?.let { com.jlees.mibudget.domain.Money.toInput(it) } ?: "")
+    }
     var icon by rememberSaveable { mutableStateOf(initial.icon) }
     // Until the user picks an icon themselves, follow the name ("Chase Sapphire" → Chase logo).
     var iconTouched by rememberSaveable { mutableStateOf(!isNew) }
@@ -194,6 +197,15 @@ fun PaymentMethodEditSheet(
                 com.jlees.mibudget.ui.common.LabeledField(label = "Last 4", value = last4, onChange = { v -> last4 = v.filter(Char::isDigit).take(4) }, placeholder = "", modifier = Modifier.width(96.dp), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             }
 
+            AmountField(
+                value = limitText,
+                onValueChange = { limitText = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = "Monthly Spend Limit (optional)",
+                large = false,
+                icon = Sym.Savings,
+            )
+
             if (!isNew) com.jlees.mibudget.ui.common.SwitchField(
                 "Hide From Pickers", archived, { archived = it },
                 subtitle = "For a closed card; past purchases keep showing it",
@@ -207,7 +219,8 @@ fun PaymentMethodEditSheet(
                 Button(
                     enabled = name.isNotBlank(),
                     onClick = {
-                        onSave(initial.copy(name = name.trim(), last4 = last4.ifBlank { null }, icon = icon, archived = archived))
+                        val limitCents = com.jlees.mibudget.domain.Money.parse(limitText)?.takeIf { it > 0L }
+                        onSave(initial.copy(name = name.trim(), last4 = last4.ifBlank { null }, icon = icon, archived = archived, monthlyLimitCents = limitCents))
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text("Save", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }

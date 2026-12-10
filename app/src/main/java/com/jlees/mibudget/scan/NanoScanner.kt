@@ -40,7 +40,7 @@ fun nanoProblemLine(p: NanoProblem?): String = when {
     p.code == -101 -> "Android's AI service needs an update · update AICore from the Play Store, then tap here"
     p.code == 604 -> "Your phone needs a system update first · then tap to check again"
     p.code == 9 -> "Android's AI service is busy · tap to check again"
-    p.code == 30 -> "Android answers only while mi. Budget is open · tap to check again"
+    p.code == 30 -> "Android answers only while Money Map is open · tap to check again"
     p.code == 501 -> "Not enough free space for Gemini Nano · free some up, then tap here"
     p.code == 27 -> "Android paused AI use to save battery · try again later"
     else -> "Couldn't check with Android right now · tap to check again"

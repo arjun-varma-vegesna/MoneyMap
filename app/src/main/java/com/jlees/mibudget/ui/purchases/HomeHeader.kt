@@ -40,6 +40,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 
 /**
  * The start screen's top: the month (or range) as a big title (tap it for other ranges; swipe the Pill for the next
@@ -153,7 +155,15 @@ private fun ClockAndDate() {
     val s = com.jlees.mibudget.ui.common.LocalSettings.current
     if (s.clock == com.jlees.mibudget.data.ClockStyle.NONE && s.date == com.jlees.mibudget.data.DatePlacement.NONE) return
     var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L); now = java.time.LocalDateTime.now() } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = java.time.LocalDateTime.now()
+                kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+            }
+        }
+    }
     val date: @Composable () -> Unit = {
         Text(now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }

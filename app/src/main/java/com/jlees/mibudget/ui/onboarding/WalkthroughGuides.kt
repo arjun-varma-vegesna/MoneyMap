@@ -1,12 +1,14 @@
 // The walkthrough's practice screens: the pretend start screen, page, morphing Pill and field it teaches on, and the finger that shows each gesture.
 package com.jlees.mibudget.ui.onboarding
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,23 +37,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,15 +65,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
+import com.jlees.mibudget.ui.common.LocalReducedMotion
 import com.jlees.mibudget.ui.common.MainBarPillLook
 import com.jlees.mibudget.ui.common.MiListRow
+import com.jlees.mibudget.ui.common.Motion
 import com.jlees.mibudget.ui.common.Sym
-import com.jlees.mibudget.ui.common.popScale
+import com.jlees.mibudget.ui.common.popScaleState
 import com.jlees.mibudget.ui.settings.Item
 import com.jlees.mibudget.ui.settings.segment
 import com.jlees.mibudget.ui.theme.LocalUi
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** An edge button of the main bar, as it looks: a 26dp symbol on the background in a 52dp spot. */
@@ -119,10 +127,11 @@ internal fun GuidePurchases(onRow: (Rect) -> Unit, swipeable: Boolean, onRefunde
                 modifier = Modifier.background(with(LocalUi.current) { cs.homeBackground }),
             )
         }
+        val reduced = LocalReducedMotion.current
         if (i == 0) androidx.compose.animation.AnimatedVisibility(
             !gone,
-            enter = androidx.compose.animation.expandVertically(com.jlees.mibudget.ui.common.Motion.enter(250)) + androidx.compose.animation.fadeIn(com.jlees.mibudget.ui.common.Motion.enter(200)),
-            exit = androidx.compose.animation.shrinkVertically(com.jlees.mibudget.ui.common.Motion.exit(200)) + androidx.compose.animation.fadeOut(com.jlees.mibudget.ui.common.Motion.exit(150)),
+            enter = if (reduced) EnterTransition.None else androidx.compose.animation.expandVertically(Motion.enter(250)) + androidx.compose.animation.fadeIn(Motion.enter(200)),
+            exit = if (reduced) ExitTransition.None else androidx.compose.animation.shrinkVertically(Motion.exit(200)) + androidx.compose.animation.fadeOut(Motion.exit(150)),
         ) {
             androidx.compose.runtime.key(version) {
                 com.jlees.mibudget.ui.purchases.SwipeRow(
@@ -143,18 +152,19 @@ internal fun GuidePurchases(onRow: (Rect) -> Unit, swipeable: Boolean, onRefunde
 
 /** A copy of the Library, Settings or the Calendar, [p] of the way in from its side, with its search Pill at the bottom. */
 @Composable
-internal fun GuidePage(page: Page, p: Float, pillSwipe: Modifier) {
+internal fun GuidePage(page: Page, p: () -> Float, pillSwipe: Modifier) {
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
     Box(
         Modifier.fillMaxSize().zIndex(6f)
             .graphicsLayer {
+                val cur = p()
                 when (page.side) {
-                    Side.LEFT -> translationX = -size.width * (1f - p)
-                    Side.RIGHT -> translationX = size.width * (1f - p)
-                    Side.UP -> translationY = size.height * (1f - p)
+                    Side.LEFT -> translationX = -size.width * (1f - cur)
+                    Side.RIGHT -> translationX = size.width * (1f - cur)
+                    Side.UP -> translationY = size.height * (1f - cur)
                 }
-                shadowElevation = 8.dp.toPx()
+                shadowElevation = if (cur > 0.001f && cur < 0.999f) 8.dp.toPx() else 0f
             }
             .background(cs.surfaceContainerLow).clickable(interactionSource = null, indication = null) {}.windowInsetsPadding(WindowInsets.systemBars),
     ) {
@@ -177,7 +187,7 @@ internal fun GuidePage(page: Page, p: Float, pillSwipe: Modifier) {
                 }
                 Page.SETTINGS -> Column(Modifier.padding(top = 16.dp, end = 12.dp)) {
                     // Settings' own rows, in their rounded block
-                    listOf(Triple(Sym.Savings, "Budgeting", "How budgets, weeks and amounts work"), Triple(Sym.Palette, "Look & Feel", "Colors, UI and haptics"), Triple(Sym.Vibration, "Gestures", "How gestures work throughout mi. Budget"))
+                    listOf(Triple(Sym.Savings, "Budgeting", "How budgets, weeks and amounts work"), Triple(Sym.Palette, "Look & Feel", "Colors, UI and haptics"), Triple(Sym.Vibration, "Gestures", "How gestures work throughout Money Map"))
                         .forEachIndexed { i, (icon, title, sub) ->
                             Box(Modifier.segment(i, 3)) { Item(icon, title, sub, trailing = { Icon(Sym.ChevronRight, null, Modifier.size(22.dp), tint = cs.onSurfaceVariant) }) }
                         }
@@ -204,7 +214,7 @@ internal fun GuidePage(page: Page, p: Float, pillSwipe: Modifier) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp).height(70.dp)
                 .then(pillSwipe)
-                .graphicsLayer { alpha = if (p < 0.999f) 0f else 1f } // the morphing Pill stands in while it moves
+                .graphicsLayer { alpha = if (p() < 0.999f) 0f else 1f } // the morphing Pill stands in while it moves
                 .shadow(10.dp, RoundedCornerShape(35.dp)).clip(RoundedCornerShape(35.dp)).background(with(mi) { cs.pillBar }).padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) { GuideField("Search") }
@@ -217,21 +227,38 @@ internal fun GuidePage(page: Page, p: Float, pillSwipe: Modifier) {
  * and the bar's buttons fading in over the second (at their own size, centred), as the app's sheets do.
  */
 @Composable
-internal fun GuideMorph(from: Rect?, to: Rect?, m: Float) {
+internal fun GuideMorph(from: Rect?, to: Rect?, m: () -> Float) {
     if (from == null || to == null) return
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
     val density = LocalDensity.current
-    val r = androidx.compose.ui.geometry.lerp(from, to, m)
+    val pillBarColor = with(mi) { cs.pillBar }
+    val barColor = cs.surfaceContainerHigh
+    val showField by remember(m) { derivedStateOf { m() < 0.5f } }
     with(density) {
         Box(
-            Modifier.zIndex(7f).offset { IntOffset(r.left.toInt(), r.top.toInt()) }.size(r.width.toDp(), r.height.toDp())
-                .shadow(lerp(10f, 6f, m).dp, CircleShape).clip(CircleShape)
-                .background(androidx.compose.ui.graphics.lerp(with(mi) { cs.pillBar }, cs.surfaceContainerHigh, m)),
+            Modifier.zIndex(7f)
+                .offset {
+                    val r = androidx.compose.ui.geometry.lerp(from, to, m())
+                    IntOffset(r.left.roundToInt(), r.top.roundToInt())
+                }
+                .layout { measurable, _ ->
+                    val r = androidx.compose.ui.geometry.lerp(from, to, m())
+                    val p = measurable.measure(Constraints.fixed(r.width.roundToInt().coerceAtLeast(1), r.height.roundToInt().coerceAtLeast(1)))
+                    layout(p.width, p.height) { p.place(0, 0) }
+                }
+                .graphicsLayer {
+                    shadowElevation = lerp(10f, 6f, m()).dp.toPx()
+                    shape = CircleShape
+                    clip = true
+                }
+                .drawBehind {
+                    drawRect(androidx.compose.ui.graphics.lerp(pillBarColor, barColor, m()))
+                },
             contentAlignment = Alignment.Center,
         ) {
-            if (m < 0.5f) Box(Modifier.requiredWidth((from.width - 20 * density.density).toDp()).graphicsLayer { alpha = 1f - m * 2f }) { GuideField("Search") }
-            else Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = (m - 0.5f) * 2f }) { MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) }
+            if (showField) Box(Modifier.requiredWidth((from.width - 20 * density.density).toDp()).graphicsLayer { alpha = (1f - m() * 2f).coerceIn(0f, 1f) }) { GuideField("Search") }
+            else Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = ((m() - 0.5f) * 2f).coerceIn(0f, 1f) }) { MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) }
         }
     }
 }
@@ -257,21 +284,22 @@ internal fun GuideField(text: String, modifier: Modifier = Modifier.fillMaxWidth
 @Composable
 internal fun FingerHint(move: Move, at: Rect) {
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val moving = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-    val t by if (moving) rememberInfiniteTransition(label = "hint").animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "t")
-    else remember { mutableStateOf(0.5f) }
+    val reduced = LocalReducedMotion.current
+    val t = if (!reduced) rememberInfiniteTransition(label = "hint").animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "t")
+    else remember { mutableFloatStateOf(0.5f) }
     val density = LocalDensity.current
-    val (x, y) = when (move) { Move.HOLD -> 0f to 0f; Move.UP -> 0f to -110f * t; Move.DOWN -> 0f to 110f * t; Move.RIGHT -> 90f * t to 0f; Move.LEFT -> -90f * t to 0f }
     val size = 30.dp
     Box(
         Modifier.zIndex(10f).graphicsLayer {
+            val cur = t.value
             val half = size.toPx() / 2
-            translationX = at.center.x - half + x * density.density
-            translationY = at.center.y - half + y * density.density
-            val s = if (move == Move.HOLD) 1f - 0.2f * (if (t < 0.7f) t / 0.7f else 1f) else 1f
+            val dx = when (move) { Move.RIGHT -> 90f * cur; Move.LEFT -> -90f * cur; else -> 0f }
+            val dy = when (move) { Move.UP -> -110f * cur; Move.DOWN -> 110f * cur; else -> 0f }
+            translationX = at.center.x - half + dx * density.density
+            translationY = at.center.y - half + dy * density.density
+            val s = if (move == Move.HOLD) 1f - 0.2f * (if (cur < 0.7f) cur / 0.7f else 1f) else 1f
             scaleX = s; scaleY = s
-            alpha = if (move == Move.HOLD) 0.7f else 0.8f * sin(PI * t).toFloat()
+            alpha = if (move == Move.HOLD) 0.7f else 0.8f * sin(PI * cur).toFloat()
         }.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.6f)).border(2.dp, cs.primary, CircleShape),
     )
 }
@@ -280,11 +308,13 @@ internal fun FingerHint(move: Move, at: Rect) {
 @Composable
 internal fun Check(label: String, on: Boolean) {
     val cs = MaterialTheme.colorScheme
-    val circle by animateColorAsState(if (on) cs.primary else Color.Transparent, label = "check")
-    val pop = popScale(on)
+    val reduced = LocalReducedMotion.current
+    val circle = animateColorAsState(if (on) cs.primary else Color.Transparent, if (reduced) snap() else Motion.enter(200), label = "check")
+    val pop = popScaleState(on)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(22.dp).graphicsLayer { scaleX = pop; scaleY = pop }.clip(CircleShape).background(circle).border(2.dp, if (on) cs.primary else cs.outline, CircleShape),
+            Modifier.size(22.dp).graphicsLayer { val sc = pop.value; scaleX = sc; scaleY = sc }.clip(CircleShape)
+                .drawBehind { drawRect(circle.value) }.border(2.dp, if (on) cs.primary else cs.outline, CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (on) Icon(Sym.Check, null, Modifier.size(16.dp), tint = cs.onPrimary) }
         Text(label, Modifier.padding(start = 10.dp), color = if (on) cs.onSurface else cs.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

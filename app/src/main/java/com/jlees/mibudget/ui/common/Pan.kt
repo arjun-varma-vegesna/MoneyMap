@@ -41,10 +41,8 @@ fun OneLine(
     text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight? = null, style: TextStyle = LocalTextStyle.current,
 ) {
-    val context = LocalContext.current
-    // Android's "Remove animations": our own loops stop
-    val motion = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
-    val panning = LocalPan.current && motion
+    // Android's "Remove animations": observed once in MainActivity (no per-row ContentResolver IPC)
+    val panning = LocalPan.current && !LocalReducedMotion.current
     Text(
         text,
         if (panning) modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 2000,

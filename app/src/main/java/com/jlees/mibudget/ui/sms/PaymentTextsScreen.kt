@@ -142,7 +142,7 @@ fun PaymentTextsScreen(onBack: () -> Unit, onEdit: () -> Unit, vm: PaymentTextsV
                 item {
                     com.jlees.mibudget.ui.common.EmptyLine(Sym.Sms, "Read Your Payment Texts", action = {
                         androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            Text("mi. Budget can find bank and payment texts on this phone and offer them as purchases. Nothing leaves your phone.",
+                            Text("Money Map can find bank and payment texts on this phone and offer them as purchases. Nothing leaves your phone.",
                                 Modifier.padding(horizontal = 32.dp, vertical = 8.dp), color = cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Button(onClick = ask, Modifier.padding(top = 8.dp)) { Text("Allow") }
                         }

@@ -9,9 +9,12 @@ package com.jlees.mibudget.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -69,6 +73,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -79,12 +84,15 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.jlees.mibudget.ui.common.COMFORTABLE_WIDTH
 import com.jlees.mibudget.ui.common.LocalHaptics
+import com.jlees.mibudget.ui.common.LocalReducedMotion
 import com.jlees.mibudget.ui.common.LocalSettings
 import com.jlees.mibudget.ui.common.MainBarPillLook
 import com.jlees.mibudget.ui.common.Motion
 import com.jlees.mibudget.ui.common.Sym
+import com.jlees.mibudget.ui.common.nearlyEquals
 import com.jlees.mibudget.ui.common.panGesture
 import com.jlees.mibudget.ui.theme.LocalUi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -115,7 +123,7 @@ private enum class Step(val title: String, val text: String, val inside: String 
     SEARCH("Search", "Hold the Pill to search your purchases."),
     MONTHS("Another Month", "Swipe this month sideways to see the one before."),
     ROWS("Refund or Delete", "Swipe a purchase right to refund it, or left to delete it.", chips = listOf(Task.REFUND, Task.DELETE)),
-    DONE("You're All Set", "That's every gesture. Enjoy mi. Budget."),
+    DONE("You're All Set", "That's every gesture. Enjoy Money Map."),
 }
 
 /** Which way the fingertip hint moves. */
@@ -126,6 +134,7 @@ fun Walkthrough(onDone: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val mi = LocalUi.current
     val settings = LocalSettings.current
+    val reduced = LocalReducedMotion.current
     val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
     val px = LocalDensity.current.density
@@ -158,7 +167,16 @@ fun Walkthrough(onDone: () -> Unit) {
     var earlier by remember { mutableStateOf(false) } // swiped to last month
     var pageOpened by remember { mutableStateOf(false) }
     val rects = remember { mutableStateMapOf<String, Rect>() }
-    LaunchedEffect(step) { pageP.snapTo(0f); pageOpened = false }
+    LaunchedEffect(step) { pageP.snapTo(0f); search.snapTo(0f); pageOpened = false }
+
+    val pagePProvider = remember(pageP) { { pageP.value } }
+    val morphMProvider = remember(pageP) { { 1f - pageP.value } }
+    val page = step.page
+    val showSearchField by remember { derivedStateOf { search.value >= 0.5f } }
+    val pageOpen by remember(page) { derivedStateOf { page != null && pageP.value > 0f } }
+    val showMorph by remember(page) { derivedStateOf { page != null && pageP.value > 0f && pageP.value < 0.999f } }
+    val pagePastHalf by remember(page) { derivedStateOf { page != null && pageP.value > 0.5f } }
+    val pageFull by remember { derivedStateOf { pageP.value >= 1f } }
 
     Box(
         Modifier.fillMaxSize().zIndex(1000f).background(with(mi) { cs.homeBackground })
@@ -167,7 +185,7 @@ fun Walkthrough(onDone: () -> Unit) {
         // ---- the start screen, as the app lays it out: this month, then its purchases
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             Column(
-                Modifier.fillMaxWidth().onGloballyPositioned { rects["month"] = it.boundsInRoot() }
+                Modifier.fillMaxWidth().onGloballyPositioned { val r = it.boundsInRoot(); if (!rects["month"].nearlyEquals(r)) rects["month"] = r }
                     .panGesture(enabled = step == Step.MONTHS, onMove = { _, _ -> }, onRelease = { x, y, _, _ ->
                         if (abs(x) > abs(y) && abs(x) > 28f) { earlier = !earlier; haptics?.tick(); complete() }
                     })
@@ -180,7 +198,7 @@ fun Walkthrough(onDone: () -> Unit) {
                     color = cs.onSurfaceVariant, fontSize = 14.sp)
             }
             Text("Today", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), color = cs.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            GuidePurchases(onRow = { rects["row"] = it }, swipeable = step == Step.ROWS, onRefunded = { light(Task.REFUND) }, onDeleted = { light(Task.DELETE) })
+            GuidePurchases(onRow = { r -> if (!rects["row"].nearlyEquals(r)) rects["row"] = r }, swipeable = step == Step.ROWS, onRefunded = { light(Task.REFUND) }, onDeleted = { light(Task.DELETE) })
         }
 
         // ---- the main bar, where it always is: Library · ( calendar  +  ⋮ ) · Settings
@@ -189,59 +207,74 @@ fun Walkthrough(onDone: () -> Unit) {
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val s = search.value
-            val away = pageP.value
             // as in the app: the edge buttons go while a page comes over them, and while the Pill searches
-            GuideEdge(Sym.LibraryBooks, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (1f - s) * (1f - away) })
-            GuideEdge(Sym.Settings, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = (1f - s) * (1f - away) })
+            GuideEdge(Sym.LibraryBooks, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (1f - search.value) * (1f - pageP.value) })
+            GuideEdge(Sym.Settings, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = (1f - search.value) * (1f - pageP.value) })
             Box(
-                Modifier.onGloballyPositioned { rects["bar"] = it.boundsInRoot() }
+                Modifier.onGloballyPositioned { if (search.value == 0f) { val r = it.boundsInRoot(); if (!rects["bar"].nearlyEquals(r)) rects["bar"] = r } }
                     // while a page's Pill (morphing out of it) stands in for it, the bar's own Pill hides
-                    .graphicsLayer { alpha = if (away > 0.001f) 0f else 1f }
-                    .pointerInput(step) {
+                    .graphicsLayer { alpha = if (pageP.value > 0.001f) 0f else 1f }
+                    .pointerInput(step, reduced) {
                         detectTapGestures(onLongPress = {
                             if (step == Step.SEARCH) {
                                 haptics?.longPress()
-                                scope.launch { search.animateTo(1f, Motion.noBounce()); complete(); delay(800); search.animateTo(0f, Motion.exit(200)) }
+                                scope.launch {
+                                    if (reduced) search.snapTo(1f) else search.animateTo(1f, Motion.noBounce())
+                                    complete()
+                                    delay(800)
+                                    if (reduced) search.snapTo(0f) else search.animateTo(0f, Motion.exit(200))
+                                }
                             }
                         })
                     }
                     .panGesture(
                         enabled = true,
-                        onMove = { x, y -> step.page?.let { p -> val pull = pullOf(p.side, x, y, screenW); if (pull > 0f) scope.launch { pageP.snapTo(pull.coerceIn(0f, 1f)) } } },
+                        onMove = { x, y -> step.page?.let { p -> val pull = pullOf(p.side, x, y, screenW); if (pull > 0f) scope.launch(start = CoroutineStart.UNDISPATCHED) { pageP.snapTo(pull.coerceIn(0f, 1f)) } } },
                         onRelease = { x, y, vx, vy ->
                             val p = step.page ?: return@panGesture
                             val pull = pullOf(p.side, x, y, screenW)
                             val toward = when (p.side) { Side.LEFT -> vx; Side.RIGHT -> -vx; Side.UP -> -vy } * px * 1000f // px/s
                             val go = pull > 0.2f || (toward > 700f && pull > 0.03f)
                             if (go) pageOpened = true
-                            scope.launch { pageP.animateTo(if (go) 1f else 0f, Motion.switcher) }
+                            scope.launch {
+                                if (reduced) pageP.snapTo(if (go) 1f else 0f)
+                                else pageP.animateTo(if (go) 1f else 0f, Motion.switcher)
+                            }
                         },
                     )
                     .shadow(6.dp, CircleShape).background(cs.surfaceContainerHigh, CircleShape)
-                    .then(if (s > 0f) Modifier.fillMaxWidth(lerp(0.5f, 1f, s)) else Modifier),
+                    .layout { measurable, c ->
+                        val s = search.value
+                        val placeable = if (s > 0f && c.hasBoundedWidth) {
+                            val w = (c.maxWidth * lerp(0.5f, 1f, s)).toInt().coerceAtLeast(1)
+                            measurable.measure(c.copy(minWidth = w, maxWidth = w))
+                        } else measurable.measure(c)
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 // its buttons explain themselves: the tour is for gestures
-                if (s < 0.5f) Box(Modifier.graphicsLayer { alpha = 1f - s * 2f }) { MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) }
-                else Box(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 10.dp).graphicsLayer { alpha = (s - 0.5f) * 2f }, contentAlignment = Alignment.Center) {
+                if (!showSearchField) Box(Modifier.graphicsLayer { alpha = (1f - search.value * 2f).coerceIn(0f, 1f) }) { MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) }
+                else Box(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 10.dp).graphicsLayer { alpha = ((search.value - 0.5f) * 2f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
                     GuideField("Search purchases")
                 }
             }
         }
 
         // ---- the step's page, coming in from its side with the finger
-        val page = step.page
-        if (page != null && pageP.value > 0f) GuidePage(
-            page, pageP.value,
+        if (page != null && pageOpen) GuidePage(
+            page, p = pagePProvider,
             pillSwipe = Modifier.panGesture(
                 enabled = true,
-                onMove = { x, y -> val back = pullOf(page.side, -x, -y, screenW); scope.launch { pageP.snapTo((1f - back).coerceIn(0f, 1f)) } },
+                onMove = { x, y -> val back = pullOf(page.side, -x, -y, screenW); scope.launch(start = CoroutineStart.UNDISPATCHED) { pageP.snapTo((1f - back).coerceIn(0f, 1f)) } },
                 onRelease = { x, y, vx, vy ->
                     val back = pullOf(page.side, -x, -y, screenW)
                     val speed = when (page.side) { Side.LEFT -> -vx; Side.RIGHT -> vx; Side.UP -> vy } * px * 1000f
                     val goes = back > 0.25f || speed > 500f
-                    scope.launch { pageP.animateTo(if (goes) 0f else 1f, Motion.switcher) }
+                    scope.launch {
+                        if (reduced) pageP.snapTo(if (goes) 0f else 1f)
+                        else pageP.animateTo(if (goes) 0f else 1f, Motion.switcher)
+                    }
                     if (goes) step.chips.firstOrNull { it.leaves }?.let(::light)
                 },
             ),
@@ -250,12 +283,11 @@ fun Walkthrough(onDone: () -> Unit) {
         // where a page's search Pill sits once it's in (measured here, never drawn): the morph runs between this and the
         // bar's Pill. The page's own Pill can't be used: it's measured while the page slides, so it moves with it
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars)
-            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp).height(70.dp).onGloballyPositioned { rects["rest"] = it.boundsInRoot() })
+            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp).height(70.dp).onGloballyPositioned { val r = it.boundsInRoot(); if (!rects["rest"].nearlyEquals(r)) rects["rest"] = r })
         // ---- one Pill, always: as a page comes in (or goes), its search Pill grows out of the bar's and back
-        if (page != null && pageP.value > 0f && pageP.value < 0.999f) GuideMorph(from = rects["rest"], to = rects["bar"], m = 1f - pageP.value)
+        if (showMorph) GuideMorph(from = rects["rest"], to = rects["bar"], m = morphMProvider)
 
         // ---- dim everything but what to try
-        val pageOpen = page != null && pageP.value > 0f
         val spot = when {
             stepDone || step == Step.DONE -> null
             step == Step.ROWS -> rects["row"]
@@ -263,9 +295,10 @@ fun Walkthrough(onDone: () -> Unit) {
             pageOpen -> null
             else -> rects["bar"]
         }
-        val dim by animateFloatAsState(if (spot == null) 0f else 0.5f, label = "dim")
-        Canvas(Modifier.fillMaxSize().zIndex(8f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-            drawRect(Color.Black.copy(alpha = dim))
+        val dim = animateFloatAsState(if (spot == null) 0f else 0.5f, if (reduced) snap() else Motion.enter(200), label = "dim")
+        val showDim by remember { derivedStateOf { dim.value > 0.001f } }
+        if (showDim) Canvas(Modifier.fillMaxSize().zIndex(8f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            drawRect(Color.Black.copy(alpha = dim.value))
             spot?.let { r ->
                 val pad = 8.dp.toPx()
                 drawRoundRect(Color.Transparent, Offset(r.left - pad, r.top - pad), Size(r.width + pad * 2, r.height + pad * 2),
@@ -290,8 +323,8 @@ fun Walkthrough(onDone: () -> Unit) {
 
         // ---- the caption: at the top, out of the Pill's way; while a page is open, or the step is about the screen's
         // middle, it moves down to sit above the Pill
-        val low = (pageOpen && pageP.value > 0.5f) || step == Step.ROWS || step == Step.MONTHS || step == Step.DONE
-        val bias by animateFloatAsState(if (low) 1f else -1f, spring(0.85f, 300f), label = "caption")
+        val low = pagePastHalf || step == Step.ROWS || step == Step.MONTHS || step == Step.DONE
+        val bias by animateFloatAsState(if (low) 1f else -1f, if (reduced) snap() else spring(0.85f, 300f), label = "caption")
         Box(Modifier.fillMaxSize().zIndex(9f).windowInsetsPadding(WindowInsets.systemBars).padding(top = 8.dp, bottom = 96.dp)) {
             Column(
                 Modifier.align(BiasAlignment(0f, bias)).padding(horizontal = 16.dp).widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxWidth()
@@ -304,17 +337,21 @@ fun Walkthrough(onDone: () -> Unit) {
                     if (step != Step.DONE) TextButton(onClick = onDone, Modifier.padding(start = 8.dp)) { Text("Skip", color = cs.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
                 Text(step.title, Modifier.padding(top = 8.dp), color = cs.onSurface, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (pageP.value >= 1f && step.inside.isNotEmpty()) step.inside else step.text, Modifier.padding(top = 4.dp),
+                Text(if (pageFull && step.inside.isNotEmpty()) step.inside else step.text, Modifier.padding(top = 4.dp),
                     color = cs.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp)
                 // a page's checklist shows once it's open
                 val shown = if (page == null) step.chips else if (!pageOpened) emptyList() else step.chips
-                if (shown.isNotEmpty()) Column(Modifier.padding(top = 12.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (shown.isNotEmpty()) Column(Modifier.padding(top = 12.dp).animateContentSize(animationSpec = if (reduced) snap() else Motion.noBounce()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shown.forEach { Check(it.label, it in lit) }
                 }
                 if (step == Step.DONE) Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
                     Button(onClick = onDone) { Text("Start Budgeting", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 } else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedVisibility(stepDone, enter = scaleIn(spring(0.5f, 500f), initialScale = 0.5f) + fadeIn(Motion.enter(150)), exit = fadeOut(Motion.exit(100))) {
+                    AnimatedVisibility(
+                        stepDone,
+                        enter = if (reduced) EnterTransition.None else scaleIn(spring(0.5f, 500f), initialScale = 0.5f) + fadeIn(Motion.enter(150)),
+                        exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit(100)),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Sym.Check, null, Modifier.padding(end = 6.dp).size(20.dp), tint = cs.primary)
                             Text("Nice!", color = cs.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

@@ -1,8 +1,6 @@
-// Settings › About: updates, help, feedback, credits.
+// Settings › About: updates, help, feedback, privacy, source code, and credits.
 package com.jlees.mibudget.ui.settings
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -10,47 +8,39 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jlees.mibudget.BuildConfig
-import com.jlees.mibudget.R
 import com.jlees.mibudget.ui.common.Sym
+
+private const val UPSTREAM_MI_BUDGET_URL = "https://github.com/mi-app-hub/mi-budget"
 
 fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
     val version = BuildConfig.VERSION_NAME
     return SettingsSection("about", "About", Sym.Info, "Updates, help, feedback, credits", listOf(
-        SettingsHeading("mi. Budget"),
+        SettingsHeading("Money Map"),
         SettingsRow("Check for Updates", "update github new version") {
-            Item(Sym.RestartAlt, "Check for Updates", "mi. Budget $version", onClick = checkForUpdates)
+            Item(Sym.RestartAlt, "Check for Updates", "Money Map $version", onClick = checkForUpdates)
         },
         SettingsHeading("Help & Feedback"),
         SettingsRow("Gesture Walkthrough", "gestures tour pill help tutorial") {
             Item(Sym.Toolbar, "Gesture Walkthrough", "Try every swipe, step by step", onClick = c.replayWalkthrough)
         },
-        SettingsRow("User Guide", "help manual how to") {
-            Item(Sym.Help, "User Guide", "Every gesture, tool and setting", onClick = { c.openUrl("$DOCS_URL/user/") })
+        SettingsRow("User Guide", "help manual how to guide income borrows loans calculator export") {
+            Item(Sym.Help, "User Guide", "Every gesture, feature, tool and setting", onClick = { c.openUrl(USER_GUIDE_URL) }, trailing = { OpenInNew() })
         },
         // GitHub issue forms (.github/ISSUE_TEMPLATE) with the version filled in; nothing is sent until it's submitted there
         SettingsRow("Report a Bug", "feedback issue bug report problem crash broken github") {
             Item(Sym.BugReport, "Report a Bug", "Tell us what isn't working, on GitHub", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.bugReport(BuildConfig.VERSION_NAME)) }, trailing = { OpenInNew() })
         },
         SettingsRow("Suggest a Feature", "feedback feature request idea suggestion github") {
-            Item(Sym.Star, "Suggest a Feature", "Share an idea for mi. Budget, on GitHub", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.featureRequest(BuildConfig.VERSION_NAME)) }, trailing = { OpenInNew() })
-        },
-        // the other mi. apps, folded into one row that opens to show them
-        SettingsRow("More mi. Apps", "other apps family " + MI_APPS.joinToString(" ") { "${it.name} ${it.keywords}" }) {
-            val names = MI_APPS.map { it.name.removePrefix("mi. ") }
-            ExpandItem(Sym.Apps, "More mi. Apps", names.dropLast(1).joinToString(", ") + " and " + names.last(), null) {
-                MI_APPS.forEach { AppItem(it) }
-            }
+            Item(Sym.Star, "Suggest a Feature", "Share an idea for Money Map, on GitHub", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.featureRequest(BuildConfig.VERSION_NAME)) }, trailing = { OpenInNew() })
         },
         SettingsHeading("Legal & Credits"),
-        SettingsRow("Privacy Policy", "data personal tracking") {
-            Item(Sym.Shield, "Privacy Policy", "mi. Budget collects no personal data", onClick = { c.openUrl("$DOCS_URL/privacy/") })
+        SettingsRow("Privacy Policy", "data personal tracking privacy") {
+            Item(Sym.Shield, "Privacy Policy", "Money Map collects no personal data", onClick = { c.openUrl(PRIVACY_URL) }, trailing = { OpenInNew() })
         },
         SettingsRow("Source Code", "github open source license mit") {
-            Item(Sym.Code, "Source Code", "github.com/mi-app-hub/mi-budget", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.REPO) })
+            Item(Sym.Code, "Source Code", "github.com/arjun-varma-vegesna/MoneyMap", onClick = { c.openUrl(com.jlees.mibudget.logic.Feedback.REPO) }, trailing = { OpenInNew() })
         },
         SettingsRow("Exchange Rates", "currency frankfurter ecb data") {
             Item(Sym.CurrencyExchange, "Exchange Rates", "Frankfurter: the European Central Bank and other central banks")
@@ -60,8 +50,12 @@ fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
             val counts = stats?.let { (brands, withLogos) -> "$brands brands, $withLogos with logos: " } ?: ""
             Item(Sym.Storefront, "Brand Logos", "${counts}Simple Icons (CC0) and Iconify open icon sets. Trademarks belong to their owners.")
         },
-        SettingsRow("Credits", "licenses open source font icons") {
-            ExpandItem(Sym.Info, "Credits", "Open-source projects mi. Budget is built with", null) {
+        SettingsRow("Credits", "licenses open source font icons mi budget original") {
+            ExpandItem(Sym.Info, "Credits", "Open-source projects Money Map is built with", null) {
+                OptionRow(
+                    "mi. Budget (Original Project)",
+                    detail = "$UPSTREAM_MI_BUDGET_URL · MIT License",
+                ) { c.openUrl(UPSTREAM_MI_BUDGET_URL) }
                 CreditLine("Google Sans Flex", "SIL Open Font License")
                 CreditLine("Material Symbols", "Google · Apache 2.0")
                 CreditLine("Jetpack Compose and AndroidX", "Google · Apache 2.0")
@@ -75,30 +69,6 @@ fun aboutSection(c: SettingsCtx, checkForUpdates: () -> Unit): SettingsSection {
     ))
 }
 
-/** One of the other mi. apps (mi-brand's family registry): its icon, name, one line, package and site. */
-private class FamilyApp(val name: String, val icon: Int, val line: String, val pkg: String, val slug: String, val keywords: String)
-
-// Every other mi. app, released or on its way: each one's site goes live with it, and its row works as soon as it does.
-private val MI_APPS = listOf(
-    FamilyApp("mi. Browser", R.drawable.ic_family_browser, "A simple, private browser built around one Pill", "com.jlees.mibrowser", "mi-browser", "browser web internet"),
-    FamilyApp("mi. Notes", R.drawable.ic_family_notes, "Notes in folders on one calm page", "com.jlees.minotes", "mi-notes", "notes writing"),
-    FamilyApp("mi. Edits", R.drawable.ic_family_edits, "A simple, private video and audio editor", "com.jlees.miedits", "mi-edits", "edits video audio editor"),
-    FamilyApp("mi. Sports", R.drawable.ic_family_sports, "Live scores for the teams, players and leagues you follow", "com.jlees.misports", "mi-sports", "sports scores teams"),
-    FamilyApp("mi. Weather", R.drawable.ic_family_weather, "Every detail of the weather where you are, all inside the app", "com.jlees.miweather", "mi-weather", "weather forecast"),
-)
-
-/** Opens the app if it's installed (the manifest's <queries> lets Android 11+ see it), else its site. */
-@Composable
-private fun AppItem(app: FamilyApp) {
-    val ctx = LocalContext.current
-    // its own launcher icon, as the home screen shows it
-    OptionRow(app.name, leading = { com.jlees.mibudget.launcher.AppIconPreview(app.icon, Color(0xFF0D0D0F), 36.dp) }, detail = app.line) {
-        val intent = ctx.packageManager.getLaunchIntentForPackage(app.pkg)
-            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://mi-app-hub.github.io/${app.slug}/"))
-        runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-}
-
-/** The mark at the end of a row that opens something outside the app (a GitHub form, a website). */
+/** The mark at the end of a row that opens something outside the app (a GitHub form, a repository page). */
 @Composable
 private fun OpenInNew() = Icon(Sym.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

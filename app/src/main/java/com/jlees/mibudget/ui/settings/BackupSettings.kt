@@ -11,9 +11,15 @@ fun backupSection(c: SettingsCtx): SettingsSection = SettingsSection("data", "Ba
     add(SettingsRow("Restore", "restore backup import file budgey import settings") {
         LinkItem(Sym.Download, "Restore", "Bring back everything from a backup file", onClick = c.openImport)
     })
-    add(SettingsHeading("Export for Other Apps"))
-    add(SettingsRow("Export CSV", "csv spreadsheet excel sheets ynab firefly export") {
-        Item(Sym.UploadFile, "Export CSV", "Formula-safe spreadsheet for Excel, Sheets or budgeting apps", onClick = c.exportCsv)
+    add(SettingsHeading("Export & Import Spreadsheets"))
+    add(SettingsRow("Export Excel (.xlsx)", "excel xlsx workbook all data salary income borrows loans export") {
+        Item(Sym.UploadFile, "Export Excel (.xlsx)", "All data in separate sheets: purchases, salary/income, borrows, loans & subscriptions", onClick = c.exportExcel)
+    })
+    add(SettingsRow("Export CSV (All Data)", "csv spreadsheet excel sheets salary borrows loans export") {
+        Item(Sym.UploadFile, "Export CSV (All Data)", "Formula-safe CSV with purchases, salary/income, borrows, loans & subscriptions", onClick = c.exportCsv)
+    })
+    add(SettingsRow("Import Excel / CSV", "import excel xlsx csv spreadsheet salary borrows loans") {
+        Item(Sym.FileOpen, "Import Excel / CSV", "Bring in purchases, salary/income, borrows & loans from .xlsx or .csv", onClick = c.importSpreadsheet)
     })
     add(SettingsRow("Export QIF", "qif quicken ynab actual gnucash firefly ledger export") {
         Item(Sym.AccountBalance, "Export QIF", "Standard ledger format for YNAB, Actual, GnuCash & Firefly", onClick = c.exportQif)

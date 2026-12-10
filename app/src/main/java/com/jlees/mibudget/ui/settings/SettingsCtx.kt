@@ -27,8 +27,10 @@ class SettingsCtx(
     val openRecentlyDeleted: () -> Unit,
     val replayWalkthrough: () -> Unit,
     val exportBackup: () -> Unit,
+    val exportExcel: () -> Unit = {},
     val exportCsv: () -> Unit = {},
     val exportQif: () -> Unit = {},
+    val importSpreadsheet: () -> Unit = {},
     val openUrl: (String) -> Unit,
     // confirmations
     val askResetSettings: () -> Unit,
@@ -44,5 +46,6 @@ class SettingsCtx(
     fun set(f: (AppSettings) -> AppSettings) { vm.update(f) }
 }
 
-/** The docs site (docs/ in the repo, on GitHub Pages): the User Guide and the Privacy Policy open here. */
-const val DOCS_URL = "https://mi-app-hub.github.io/mi-budget"
+/** Direct GitHub repository links for the Money Map User Guide and Privacy Policy. */
+const val USER_GUIDE_URL = "${com.jlees.mibudget.logic.Feedback.REPO}/blob/master/USER_GUIDE.md"
+const val PRIVACY_URL = "${com.jlees.mibudget.logic.Feedback.REPO}/blob/master/PRIVACY.md"

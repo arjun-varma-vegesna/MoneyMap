@@ -13,6 +13,7 @@ import com.jlees.mibudget.ui.common.Sym
 import androidx.compose.foundation.layout.Box
 import com.jlees.mibudget.ui.common.MiPill
 import com.jlees.mibudget.ui.common.MainBar
+import com.jlees.mibudget.ui.common.nearlyEquals
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.displayCutout
@@ -44,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,10 +75,12 @@ fun PurchasesScreen(
     sheets: com.jlees.mibudget.ui.common.BarSheets? = null,
     /** A shortcut card's place: a Library page, or the Calendar. */
     onLibrary: (com.jlees.mibudget.ui.navigation.LibraryPage) -> Unit = {},
+    onBudgets: () -> Unit = {},
     onPaymentMethods: () -> Unit = {},
     onCheckSplit: () -> Unit = {},
     onCurrency: () -> Unit = {},
     onTipCalculator: () -> Unit = {},
+    onCalculator: () -> Unit = {},
     vm: PurchasesViewModel = viewModel(factory = AppViewModels.Factory),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -139,24 +143,6 @@ fun PurchasesScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header") { Box(Modifier.monthSwipe(settings.swipeMonths && !vm.isScoped, { dir -> if (!vm.stepMonth(-dir)) noMore++ }, { haptics?.tick() })) { header() } }
-            // Dedicated 3-section switcher: Spends (here), Income, and Borrows & Lends — kept strictly separate.
-            if (!vm.isScoped && !inSelection) item(key = "section-tabs") {
-                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    com.jlees.mibudget.ui.common.ConnectedChoice(
-                        listOf(
-                            "spends" to "Spends",
-                            "income" to "Income",
-                            "debts" to "Borrows & Lends",
-                        ),
-                        "spends",
-                    ) { picked ->
-                        when (picked) {
-                            "income" -> onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME)
-                            "debts" -> onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS)
-                        }
-                    }
-                }
-            }
             // until the month's purchases are in: the page's skeleton (the total, the chart, the rows), not a "$0.00"
             if (state.loading) { item(key = "skeleton") { if (vm.isScoped) com.jlees.mibudget.ui.common.BoneRows() else com.jlees.mibudget.ui.common.HomeSkeleton() }; return@LazyColumn }
             item(key = "chart", contentType = "chart") { Box(Modifier.monthSwipe(settings.swipeMonths && !vm.isScoped, { dir -> if (!vm.stepMonth(-dir)) noMore++ }, { haptics?.tick() })) {
@@ -211,7 +197,7 @@ fun PurchasesScreen(
                 )
             }
             if (!vm.isScoped && !searching) item(key = "shortcuts", contentType = "shortcuts") {
-                Shortcuts(state, onOpenSubscription, onLibrary)
+                Shortcuts(state, onOpenSubscription, onLibrary, onBudgets, onPaymentMethods)
             }
             if (!state.loading && state.count == 0) {
                 item(key = "empty") {
@@ -306,36 +292,51 @@ fun PurchasesScreen(
                 )
             }
         }
-        val shake = com.jlees.mibudget.ui.common.shakeOffset(noMore)
+        val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        val shake = com.jlees.mibudget.ui.common.shakeOffsetState(noMore)
         var menuOpen by remember { mutableStateOf(false) }
         var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        val latestMenuAnchor = remember { object { var rect: androidx.compose.ui.geometry.Rect? = null } }
         var addOpen by remember { mutableStateOf(false) }
         var addAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        val latestAddAnchor = remember { object { var rect: androidx.compose.ui.geometry.Rect? = null } }
         val bar = sheets
-        if (!inSelection && bar != null) Box(Modifier.fillMaxSize().graphicsLayer { translationX = shake * density }) {
-            // holding the main bar's Pill searches: it widens into a search Pill (Back or ✕ turns it back)
+        val pillPivot = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+        if (!inSelection && bar != null) Box(Modifier.fillMaxSize().graphicsLayer { translationX = shake.value * density }) {
+            // holding the main bar's Pill searches: it widens into a search Pill in place at the bottom (Back or ✕ turns it back)
             androidx.compose.animation.AnimatedVisibility(
                 searching, Modifier.fillMaxSize(),
-                enter = androidx.compose.animation.scaleIn(com.jlees.mibudget.ui.common.Motion.noBounce(), initialScale = 0.5f) +
-                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, delayMillis = 60)),
-                exit = androidx.compose.animation.fadeOut(com.jlees.mibudget.ui.common.Motion.exit(90)),
+                enter = if (reduced) androidx.compose.animation.EnterTransition.None
+                else androidx.compose.animation.scaleIn(com.jlees.mibudget.ui.common.Motion.noBounce(), initialScale = 0.85f, transformOrigin = pillPivot) +
+                    androidx.compose.animation.fadeIn(com.jlees.mibudget.ui.common.Motion.enter(180)),
+                exit = if (reduced) androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeOut(com.jlees.mibudget.ui.common.Motion.exit(90)),
             ) { Box(Modifier.fillMaxSize()) { MiPill(pill, focusOnShow = true) } }
             androidx.compose.animation.AnimatedVisibility(
                 !searching, Modifier.fillMaxSize(),
-                enter = androidx.compose.animation.fadeIn(com.jlees.mibudget.ui.common.Motion.enter(200)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)) + androidx.compose.animation.scaleOut(targetScale = 0.9f),
+                enter = if (reduced) androidx.compose.animation.EnterTransition.None
+                else androidx.compose.animation.fadeIn(com.jlees.mibudget.ui.common.Motion.enter(200)),
+                exit = if (reduced) androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeOut(com.jlees.mibudget.ui.common.Motion.exit(90)) +
+                    androidx.compose.animation.scaleOut(com.jlees.mibudget.ui.common.Motion.exit(90), targetScale = 0.92f, transformOrigin = pillPivot),
             ) {
                 Box(Modifier.fillMaxSize()) {
                     MainBar(
-                        plus = com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Purchase") { addOpen = true },
+                        plus = com.jlees.mibudget.ui.common.BarButton(Sym.Add, "Add Purchase") { addAnchor = latestAddAnchor.rect; addOpen = true },
                         left = com.jlees.mibudget.ui.common.BarButton(Sym.CalendarMonth, "Calendar") { bar.open(com.jlees.mibudget.ui.common.BarPage.UP) },
-                        right = com.jlees.mibudget.ui.common.BarButton(Sym.MoreVert, "Menu") { menuOpen = true },
+                        right = com.jlees.mibudget.ui.common.BarButton(Sym.Handyman, "Tools") { menuAnchor = latestMenuAnchor.rect; menuOpen = true },
                         leftEdge = com.jlees.mibudget.ui.common.BarButton(Sym.LibraryBooks, "Library") { bar.open(com.jlees.mibudget.ui.common.BarPage.LEFT) },
                         rightEdge = com.jlees.mibudget.ui.common.BarButton(Sym.Settings, "Settings") { bar.open(com.jlees.mibudget.ui.common.BarPage.RIGHT) },
                         onPageDrag = bar::drag,
                         onPageRelease = { _, open, speed -> bar.settle(open, speed) },
                         onLongPress = if (settings.longPressSearch) { { searching = true } } else null,
-                        onPillBounds = { bar.barPill = it }, onRightBounds = { menuAnchor = it }, onPlusBounds = { addAnchor = it },
+                        onPillBounds = {
+                            val settled = lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                            if (shake.value == 0f && (settled || bar.barPill == null) && !bar.barPill.nearlyEquals(it)) bar.barPill = it
+                        },
+                        onRightBounds = { latestMenuAnchor.rect = it },
+                        onPlusBounds = { latestAddAnchor.rect = it },
                         // the bar's Pill steps aside while a page's Pill (morphing out of it) takes its place; until that Pill
                         // knows where it rests (the very first open), the bar's stays, so there's never a frame without one
                         // and while a page opened from here shows its split Pill grown out of this one
@@ -359,12 +360,11 @@ fun PurchasesScreen(
             filter = f, canClear = state.canClear,
             onSearch = { searching = true }, onFilters = { showFilters = true },
             onCheckSplit = onCheckSplit, onCurrency = onCurrency, onTipCalculator = onTipCalculator,
-            onIncome = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) },
-            onDebts = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS) },
-            onSubscriptions = { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) },
+            onCalculator = onCalculator,
+            onBudgets = onBudgets,
             onPaymentMethods = onPaymentMethods,
             onExportCsv = if (state.count > 0) ({ exportCsvLauncher.launch(vm.exportFilteredFileName()) }) else null,
-            onClear = { vm.clearFilters() }, renewalsSoon = o.upcoming.size,
+            onClear = { vm.clearFilters() },
         )
     } }
 
@@ -409,37 +409,40 @@ fun PurchasesScreen(
  * Swiping the month (the start screen's title and chart) sideways: right for the month before, left for the one after.
  * Only sideways drags: the list still scrolls, and the chart's touch-and-hold still previews slices.
  */
-private fun Modifier.monthSwipe(enabled: Boolean, onStep: (Int) -> Unit, tick: () -> Unit): Modifier = if (!enabled) this else pointerInput(Unit) {
-    var dx = 0f
-    var armed = false
-    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-    detectHorizontalDragGestures(
-        onDragStart = { dx = 0f; armed = false; tracker.resetTracking() },
-        onDragEnd = {
-            val vx = tracker.calculateVelocity().x / density / 1000f // dp/ms
-            val dir = com.jlees.mibudget.ui.common.PillRules.side(dx / density, vx)
-            if (dir != 0) onStep(dir)
-        },
-        onHorizontalDrag = { change, amount ->
-            dx += amount
-            tracker.addPosition(change.uptimeMillis, change.position)
-            val now = com.jlees.mibudget.ui.common.PillRules.side(dx / density, 0f) != 0
-            if (now != armed) { tick(); armed = now }
-        },
-    )
+private fun Modifier.monthSwipe(enabled: Boolean, onStep: (Int) -> Unit, tick: () -> Unit): Modifier = if (!enabled) this else composed {
+    val curStep by androidx.compose.runtime.rememberUpdatedState(onStep)
+    val curTick by androidx.compose.runtime.rememberUpdatedState(tick)
+    pointerInput(Unit) {
+        var dx = 0f
+        var armed = false
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        detectHorizontalDragGestures(
+            onDragStart = { dx = 0f; armed = false; tracker.resetTracking() },
+            onDragEnd = {
+                val vx = tracker.calculateVelocity().x / density / 1000f // dp/ms
+                val dir = com.jlees.mibudget.ui.common.PillRules.side(dx / density, vx)
+                if (dir != 0) curStep(dir)
+            },
+            onHorizontalDrag = { change, amount ->
+                dx += amount
+                tracker.addPosition(change.uptimeMillis, change.position)
+                val now = com.jlees.mibudget.ui.common.PillRules.side(dx / density, 0f) != 0
+                if (now != armed) { curTick(); armed = now }
+            },
+        )
+    }
 }
 
-/** The start screen's item menu: Search and Filters, the app's tools, and links to renewals and payment methods. */
+/** The start screen's three-dot menu: Search and Filters, 4 Tools (including Calculator), Budgets, and Payment Methods. */
 @Composable
 private fun ItemMenuFor(
     open: Boolean, origin: androidx.compose.ui.geometry.Rect?, onDismiss: () -> Unit, title: String, subtitle: String,
     filter: com.jlees.mibudget.domain.PurchaseFilter, canClear: Boolean,
     onSearch: () -> Unit, onFilters: () -> Unit,
-    onCheckSplit: () -> Unit, onCurrency: () -> Unit, onTipCalculator: () -> Unit,
-    onIncome: () -> Unit, onDebts: () -> Unit,
-    onSubscriptions: () -> Unit, onPaymentMethods: () -> Unit,
+    onCheckSplit: () -> Unit, onCurrency: () -> Unit, onTipCalculator: () -> Unit, onCalculator: () -> Unit,
+    onBudgets: () -> Unit, onPaymentMethods: () -> Unit,
     onExportCsv: (() -> Unit)?,
-    onClear: () -> Unit, renewalsSoon: Int,
+    onClear: () -> Unit,
 ) {
     com.jlees.mibudget.ui.common.ItemMenu(
         open = open, origin = origin, onDismiss = onDismiss, icon = Sym.CalendarMonth, title = title, subtitle = subtitle,
@@ -447,16 +450,13 @@ private fun ItemMenuFor(
             com.jlees.mibudget.ui.common.MenuTile(Sym.Search, "Search", onClick = onSearch),
             com.jlees.mibudget.ui.common.MenuTile(Sym.Tune, "Filters", on = filter.activeCount > 0, onClick = onFilters),
         ),
-        // the tools built into the app (the same as the Library's Tools page)
         tools = listOf(
             com.jlees.mibudget.ui.common.MenuTool(Sym.CallSplit, "Check Splitter", onClick = onCheckSplit),
             com.jlees.mibudget.ui.common.MenuTool(Sym.Percent, "Tip Calculator", onClick = onTipCalculator),
             com.jlees.mibudget.ui.common.MenuTool(Sym.CurrencyExchange, "Currency Converter", onClick = onCurrency),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.Calculate, "Calculator", onClick = onCalculator),
         ),
         rows = listOfNotNull(
-            com.jlees.mibudget.ui.common.MenuRow(Sym.AccountBalanceWallet, "Income (Salary & Other)", onClick = onIncome),
-            com.jlees.mibudget.ui.common.MenuRow(Sym.Groups, "Borrows & Lends", onClick = onDebts),
-            com.jlees.mibudget.ui.common.MenuRow(Sym.Autorenew, if (renewalsSoon > 0) "Subscriptions · $renewalsSoon renewing soon" else "Subscriptions", onClick = onSubscriptions),
             com.jlees.mibudget.ui.common.MenuRow(Sym.CreditCard, "Payment Methods", onClick = onPaymentMethods),
             onExportCsv?.let { com.jlees.mibudget.ui.common.MenuRow(Sym.UploadFile, "Export Filtered CSV", onClick = it) },
             if (canClear) com.jlees.mibudget.ui.common.MenuRow(Sym.Close, "Clear Filters", onClick = onClear) else null,

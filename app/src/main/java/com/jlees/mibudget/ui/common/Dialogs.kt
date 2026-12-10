@@ -3,6 +3,8 @@
 package com.jlees.mibudget.ui.common
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,21 +99,30 @@ fun applyStatusBar(window: android.view.Window, show: Boolean) {
  */
 @Composable
 fun ModalFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val reduced = LocalReducedMotion.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(window) { window?.setDimAmount(0f); window?.setWindowAnimations(0) }
+        androidx.compose.runtime.DisposableEffect(window) {
+            window?.setDimAmount(0f)
+            window?.setWindowAnimations(0)
+            onDispose { }
+        }
         FollowStatusBar()
-        val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+        val shown = remember(reduced) { MutableTransitionState(reduced).apply { targetState = true } }
         Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(shown, enter = fadeIn(Motion.enter(200)), exit = fadeOut(Motion.exit(120))) {
+            AnimatedVisibility(
+                shown,
+                enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter(200)),
+                exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit(120)),
+            ) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
                     .clickable(interactionSource = null, indication = null) { onDismiss() })
             }
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                 AnimatedVisibility(
                     shown,
-                    enter = scaleIn(Motion.enter(250), initialScale = 0.9f) + fadeIn(Motion.enter(200)),
-                    exit = scaleOut(Motion.exit(120), targetScale = 0.95f) + fadeOut(Motion.exit(120)),
+                    enter = if (reduced) EnterTransition.None else scaleIn(Motion.enter(250), initialScale = 0.9f) + fadeIn(Motion.enter(200)),
+                    exit = if (reduced) ExitTransition.None else scaleOut(Motion.exit(120), targetScale = 0.95f) + fadeOut(Motion.exit(120)),
                 ) { content() }
             }
         }
@@ -242,9 +253,12 @@ fun ClearableField(
             if (note != null) Text(note, Modifier.padding(top = 2.dp), color = if (noteColor == Color.Unspecified) cs.onSurfaceVariant else noteColor, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
         }
         if (suffix != null) Text(suffix, Modifier.padding(start = 4.dp, end = 8.dp), color = cs.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        AnimatedVisibility(value.isNotEmpty(),
-            enter = fadeIn(Motion.enter(150)) + scaleIn(Motion.enter(200), initialScale = 0.6f),
-            exit = fadeOut(Motion.exit(100)) + scaleOut(Motion.exit(100), targetScale = 0.6f)) {
+        val reduced = LocalReducedMotion.current
+        AnimatedVisibility(
+            value.isNotEmpty(),
+            enter = if (reduced) EnterTransition.None else fadeIn(Motion.enter(150)) + scaleIn(Motion.enter(200), initialScale = 0.6f),
+            exit = if (reduced) ExitTransition.None else fadeOut(Motion.exit(100)) + scaleOut(Motion.exit(100), targetScale = 0.6f),
+        ) {
             IconButton(onClick = { onChange("") }) { Icon(Sym.Cancel, "Clear", Modifier.size(20.dp), tint = cs.onSurfaceVariant) }
         }
     }

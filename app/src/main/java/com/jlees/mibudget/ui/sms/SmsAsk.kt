@@ -59,7 +59,7 @@ fun rememberSmsAsk(onGranted: () -> Unit): () -> Unit {
                 rationaleBefore = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_SMS)
                 launcher.launch(Manifest.permission.READ_SMS)
             }
-        }) { Text("Allow mi. Budget to read your texts? It looks for bank and payment texts on this phone and offers them as purchases. Nothing leaves your phone.") }
+        }) { Text("Allow Money Map to read your texts? It looks for bank and payment texts on this phone and offers them as purchases. Nothing leaves your phone.") }
     }
     return {
         val has = androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED

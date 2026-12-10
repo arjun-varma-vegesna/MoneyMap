@@ -1,6 +1,12 @@
 package com.jlees.mibudget.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.flow.first
 import com.jlees.mibudget.ui.common.Sym
 
@@ -53,7 +59,9 @@ import com.jlees.mibudget.ui.common.Motion
 import com.jlees.mibudget.ui.common.NoticeHost
 import com.jlees.mibudget.ui.common.MiPill
 import com.jlees.mibudget.ui.components.rememberImageSource
+import com.jlees.mibudget.ui.debts.DebtPersonScreen
 import com.jlees.mibudget.ui.debts.DebtsScreen
+import com.jlees.mibudget.ui.income.IncomeEditScreen
 import com.jlees.mibudget.ui.income.IncomeScreen
 import com.jlees.mibudget.ui.onboarding.Walkthrough
 import com.jlees.mibudget.ui.purchases.PurchaseEditScreen
@@ -64,6 +72,9 @@ import com.jlees.mibudget.ui.settings.PaymentMethodsScreen
 import com.jlees.mibudget.ui.settings.SettingsScreen
 import com.jlees.mibudget.ui.subscriptions.SubscriptionEditScreen
 import com.jlees.mibudget.ui.subscriptions.SubscriptionsScreen
+import com.jlees.mibudget.ui.loans.LoanDetailScreen
+import com.jlees.mibudget.ui.loans.LoansScreen
+import com.jlees.mibudget.ui.tools.CalculatorScreen
 import com.jlees.mibudget.ui.tools.CheckSplitScreen
 import com.jlees.mibudget.ui.tools.CurrencyScreen
 import com.jlees.mibudget.ui.tools.TipCalculatorScreen
@@ -71,17 +82,17 @@ import com.jlees.mibudget.ui.tools.ToolsScreen
 import kotlinx.coroutines.launch
 import com.jlees.mibudget.sms.toScanDraft
 
-/** Places the start screen's shortcuts lead to: the Library's pages (in the order of its chips), and the Calendar. */
+/** Places the bottom-left Library sheet shows (Subscriptions, Income, Borrows, Loans, Budgets), plus Calendar (swipe up). */
 enum class LibraryPage(val label: String, val icon: ImageVector) {
+    SUBSCRIPTIONS("Subscriptions", Sym.Autorenew),
     INCOME("Income", Sym.AccountBalanceWallet),
     DEBTS("Borrows", Sym.Groups),
-    SUBSCRIPTIONS("Subscriptions", Sym.Autorenew),
+    LOANS("Loans", Sym.AccountBalance),
     BUDGETS("Budgets", Sym.Savings),
-    TOOLS("Tools", Sym.Handyman),
     /** Not a Library page: the main bar's Calendar (a swipe up). */
     CALENDAR("Calendar", Sym.CalendarMonth);
 
-    companion object { val chips = listOf(INCOME, DEBTS, SUBSCRIPTIONS, BUDGETS, TOOLS) }
+    companion object { val chips = listOf(SUBSCRIPTIONS, INCOME, DEBTS, LOANS, BUDGETS) }
 }
 
 /**
@@ -89,43 +100,119 @@ enum class LibraryPage(val label: String, val icon: ImageVector) {
  * search Pill for all of them, morphing out of the main bar's Pill.
  */
 @Composable
-private fun LibrarySheet(sheets: com.jlees.mibudget.ui.common.BarSheets, content: @Composable (LibraryPage) -> Unit) {
-    val page = LibraryPage.chips.getOrElse(sheets.libraryPage) { LibraryPage.SUBSCRIPTIONS }
-    var query by rememberSaveable(page) { mutableStateOf("") }
-    // how chosen each page's button is, kept here (each page draws its own header with the buttons, inside the
-    // crossfade between pages), so the buttons widen and shrink across the switch instead of reappearing in place
-    val chosen = remember { LibraryPage.chips.map { p -> androidx.compose.animation.core.Animatable(if (p == page) 1f else 0f) } }
-    LaunchedEffect(page) {
-        LibraryPage.chips.forEachIndexed { i, p ->
-            // one growing and one shrinking at the same rate, so the row's width stays put (no bounce), as the browser's
-            launch { chosen[i].animateTo(if (p == page) 1f else 0f, Motion.enter(220)) }
+private fun LibrarySheet(
+    sheets: com.jlees.mibudget.ui.common.BarSheets,
+    hiddenTabs: Set<String> = emptySet(),
+    content: @Composable (LibraryPage) -> Unit,
+) {
+    val visiblePages = remember(hiddenTabs) {
+        LibraryPage.chips.filterNot { it.name in hiddenTabs }.ifEmpty { listOf(LibraryPage.SUBSCRIPTIONS) }
+    }
+    val reduced = com.jlees.mibudget.ui.common.LocalReducedMotion.current
+    val clampedIdx = sheets.libraryPage.coerceIn(0, visiblePages.lastIndex)
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = clampedIdx) { visiblePages.size }
+
+    // Single source of truth: drive the HorizontalPager from sheets.libraryPage (tabs or external openLibrary).
+    LaunchedEffect(clampedIdx, visiblePages, reduced) {
+        if (pagerState.targetPage != clampedIdx) {
+            if (reduced) pagerState.scrollToPage(clampedIdx)
+            else pagerState.animateScrollToPage(clampedIdx, animationSpec = Motion.enter(300))
         }
     }
-    val chips: @Composable () -> Unit = {
-        ConnectedIconChoice(LibraryPage.chips.map { Triple(it, it.label, it.icon) }, page, chosen = { chosen[it].value }) { sheets.libraryPage = LibraryPage.chips.indexOf(it) }
+    // Sync user left/right swipes back to sheets.libraryPage only once settled (never on intermediate pages mid-scroll).
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && sheets.libraryPage != pagerState.settledPage) {
+            sheets.libraryPage = pagerState.settledPage
+        }
     }
+
+    val activeIdx = pagerState.targetPage.coerceIn(0, visiblePages.lastIndex)
+    val page = visiblePages[activeIdx]
+    var query by rememberSaveable(page) { mutableStateOf("") }
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    // Hosted pages register their header actions (Sort / Export / Menu) so the ONE frozen SheetHeader renders them!
+    val headerActionsByTitle = remember { androidx.compose.runtime.mutableStateMapOf<String, @Composable androidx.compose.foundation.layout.RowScope.() -> Unit>() }
+    val registerActions = remember {
+        { t: String, a: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit ->
+            if (headerActionsByTitle[t] !== a) headerActionsByTitle[t] = a
+        }
+    }
+
+    // Fixed icon-only tabs right under the frozen header title (no text labels on tabs; active icon shifts as you swipe).
+    val fixedIconTabs: (@Composable () -> Unit)? = if (visiblePages.size > 1) {
+        {
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                visiblePages.forEachIndexed { idx, p ->
+                    val selected = activeIdx == idx
+                    val bg = androidx.compose.animation.animateColorAsState(
+                        if (selected) cs.primary else cs.surfaceContainerHighest,
+                        if (reduced) androidx.compose.animation.core.snap() else Motion.enter(200),
+                        label = "tab-bg",
+                    )
+                    val tint by androidx.compose.animation.animateColorAsState(
+                        if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                        if (reduced) androidx.compose.animation.core.snap() else Motion.enter(200),
+                        label = "tab-tint",
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(21.dp))
+                            .drawBehind { drawRect(bg.value) }
+                            .clickable { sheets.libraryPage = idx },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(p.icon, contentDescription = p.label, tint = tint)
+                    }
+                }
+            }
+        }
+    } else null
+
     SideEffect { sheets.sheetPillText = query.ifEmpty { "Search ${page.label}" } to query.isNotEmpty() }
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSheetChips provides chips, com.jlees.mibudget.ui.common.LocalSheetQuery provides query) {
-            // The first open after a launch builds only the sheet's header while it slides in, and the page itself (every
-            // subscription, the coming-up cards, the totals) once it's all the way open, fading in: building it all
-            // mid-slide, with nothing compiled or cached yet, stalled the slide for about a second. Later opens build it
-            // straight away, as it's quick by then.
-            var ready by remember { mutableStateOf(sheets.libraryBuilt) }
-            if (!ready) LaunchedEffect(Unit) {
-                androidx.compose.runtime.snapshotFlow { sheets.slide.value == 0f && !sheets.slide.isRunning }.first { it }
-                ready = true
-                sheets.libraryBuilt = true
+    Box(Modifier.fillMaxSize().background(cs.surfaceContainerLow)) {
+        // Frozen Header (Title + active page's Sort/Export + Close) + Fixed Icon Tabs above the swipeable pager!
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalSheetChips provides fixedIconTabs) {
+                com.jlees.mibudget.ui.common.SheetHeader(
+                    title = page.label,
+                    onBack = null,
+                    onClose = com.jlees.mibudget.ui.common.LocalSheetClose.current,
+                    actions = {
+                        // Look up active tab's registered actions (e.g. "Budgets" or "Categories" for BUDGETS)
+                        val act = headerActionsByTitle[page.label]
+                            ?: if (page == LibraryPage.BUDGETS) headerActionsByTitle["Categories"] else null
+                        act?.invoke(this)
+                    },
+                )
             }
-            val shown = remember { androidx.compose.animation.core.MutableTransitionState(ready) }
-            shown.targetState = ready
-            // the header (the same one the page draws) and the page's skeleton stand in until the page has faded in over them
-            if (!shown.currentState || !shown.isIdle) androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow)) {
-                com.jlees.mibudget.ui.common.SheetHeader(page.label, null, com.jlees.mibudget.ui.common.LocalSheetClose.current)
-                if (page == LibraryPage.SUBSCRIPTIONS) com.jlees.mibudget.ui.common.SubscriptionsSkeleton() else com.jlees.mibudget.ui.common.BoneRows()
-            }
-            androidx.compose.animation.AnimatedVisibility(shown, enter = fadeIn(Motion.enter(180)), exit = androidx.compose.animation.ExitTransition.None) {
-                AnimatedContent(page, transitionSpec = { fadeIn(Motion.enter(180)) togetherWith fadeOut(Motion.exit(90)) }, label = "library page") { p -> content(p) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                CompositionLocalProvider(
+                    LocalSheetChips provides null,
+                    com.jlees.mibudget.ui.common.LocalSheetQuery provides query,
+                    com.jlees.mibudget.ui.common.LocalLibraryHeaderActions provides registerActions,
+                ) {
+                    // Compose only the active tab during the slide-in so opening a card never drops frames,
+                    // then pre-warm adjacent tabs (beyondViewportPageCount = 1) once the sheet has settled.
+                    var settled by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        androidx.compose.runtime.snapshotFlow { sheets.slide.value == 0f && !sheets.slide.isRunning }.first { it }
+                        settled = true
+                    }
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = if (settled) 1 else 0,
+                        key = { idx -> visiblePages[idx].name },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { idx ->
+                        content(visiblePages[idx])
+                    }
+                }
             }
         }
         MiPill(
@@ -155,6 +242,7 @@ fun AppNav(
     nav: NavHostController = rememberNavController(),
 ) {
     val container = (LocalContext.current.applicationContext as MiApp).container
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
 
     /** True when the current screen is settled (a fast double tap shouldn't open it twice). */
     fun canGo(): Boolean =
@@ -188,7 +276,19 @@ fun AppNav(
     fun plain(route: Any) { if (!canGo()) return; actionPills.openFrom(null, com.jlees.mibudget.ui.common.PillOrigin.NONE); nav.navigate(route) }
     fun openLibrary(p: LibraryPage) {
         if (p == LibraryPage.CALENDAR) sheets.open(com.jlees.mibudget.ui.common.BarPage.UP)
-        else { sheets.libraryPage = LibraryPage.chips.indexOf(p).coerceAtLeast(0); sheets.open(com.jlees.mibudget.ui.common.BarPage.LEFT) }
+        else {
+            val hidden = settings?.hiddenLibraryTabs.orEmpty()
+            val visible = LibraryPage.chips.filterNot { it.name in hidden }.ifEmpty { listOf(LibraryPage.SUBSCRIPTIONS) }
+            val idx = visible.indexOf(p)
+            if (idx >= 0) {
+                sheets.libraryPage = idx
+                sheets.open(com.jlees.mibudget.ui.common.BarPage.LEFT)
+            } else if (p == LibraryPage.BUDGETS) {
+                go(CategoriesRoute())
+            } else {
+                sheets.open(com.jlees.mibudget.ui.common.BarPage.LEFT)
+            }
+        }
     }
 
     // Guard against double-taps popping past the first screen (which would leave a blank screen).
@@ -274,19 +374,26 @@ fun AppNav(
         nav.navigate(target) { popUpTo<ScanRoute> { inclusive = true } }
     }
 
-    // ---- motion: sheets slide in from the side (the Library rises from the bottom); closing is quicker than opening
-    // sheets slide in from the side on the switcher spring (fast, no long tail); Back slides them out in exit(200)
-    val sideIn: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(Motion.switching()) { it } }
-    // (while a finger drives Back on a split Pill, linearly: the page stays under the finger)
-    val sideOut: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        slideOutHorizontally(if (actionPills.seeking) androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.LinearEasing) else Motion.exit(200)) { it }
+    // ---- compositor-friendly horizontal slide transitions (pure GPU translationX with subtle parallax; no full-screen alpha saveLayer over Home, instant under reduced motion)
+    val reducedMotion = com.jlees.mibudget.ui.common.LocalReducedMotion.current
+    val pushSlide = Motion.enter<androidx.compose.ui.unit.IntOffset>(300)
+    val popSlide = Motion.enter<androidx.compose.ui.unit.IntOffset>(240)
+    val seekSlide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300, easing = androidx.compose.animation.core.LinearEasing)
+    val sideIn: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        if (reducedMotion) EnterTransition.None else slideInHorizontally(pushSlide) { it }
     }
-    val stay: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { fadeOut(Motion.exit(300), targetAlpha = 0.6f) }
+    val sideOut: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (reducedMotion) ExitTransition.None
+        else slideOutHorizontally(if (actionPills.seeking) seekSlide else popSlide) { it }
+    }
+    val stay: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        if (reducedMotion) ExitTransition.None else slideOutHorizontally(pushSlide) { -it / 4 }
+    }
     val back: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        fadeIn(if (actionPills.seeking) androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.LinearEasing) else Motion.enter(200), initialAlpha = 0.6f)
+        if (reducedMotion) EnterTransition.None
+        else slideInHorizontally(if (actionPills.seeking) seekSlide else popSlide) { -it / 4 }
     }
 
-    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
     // saved settings that couldn't be read were kept aside at launch: say so once, not silently reset
     LaunchedEffect(settings != null) {
         if (settings != null && container.settings.keptAside) com.jlees.mibudget.ui.common.Notices.show("Couldn't read some saved data. It was kept aside")
@@ -315,10 +422,12 @@ fun AppNav(
                         onStatement = if (scoped) null else ({ pickStatement.launch(arrayOf("*/*")) }),
                         sheets = if (scoped) null else sheets,
                         onLibrary = ::openLibrary,
+                        onBudgets = { go(CategoriesRoute()) },
                         onPaymentMethods = { go(PaymentMethodsRoute) },
                         onCheckSplit = { go(CheckSplitRoute) },
                         onCurrency = { go(CurrencyRoute) },
                         onTipCalculator = { go(TipCalculatorRoute) },
+                        onCalculator = { go(CalculatorRoute) },
                     ) }
                     // the Subscriptions page's data, loaded in the background once the start screen has settled (the page
                     // shares this model), so its first open draws the page whole at once instead of empty and then again
@@ -334,13 +443,11 @@ fun AppNav(
                     // the main bar's pages: the Library (its left edge button, a swipe right), Settings (right edge, a
                     // swipe left) and the Calendar (the Pill's left button, a swipe up), each sliding in over the start screen
                     if (!scoped) com.jlees.mibudget.ui.common.BarSheetHost(
-                        sheets, morphContent = { com.jlees.mibudget.ui.common.MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) },
+                        sheets, morphContent = { com.jlees.mibudget.ui.common.MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.Handyman) },
                     ) { page ->
                         when (page) {
-                            com.jlees.mibudget.ui.common.BarPage.LEFT -> LibrarySheet(sheets) { p ->
+                            com.jlees.mibudget.ui.common.BarPage.LEFT -> LibrarySheet(sheets, hiddenTabs = settings?.hiddenLibraryTabs.orEmpty()) { p ->
                                 when (p) {
-                                    LibraryPage.INCOME -> IncomeScreen()
-                                    LibraryPage.DEBTS -> DebtsScreen()
                                     LibraryPage.SUBSCRIPTIONS -> com.jlees.mibudget.ui.common.PanIn(com.jlees.mibudget.data.PanArea.SUBSCRIPTIONS) { SubscriptionsScreen(
                                         onAdd = { fromSheet(SubscriptionEditRoute()) },
                                         onOpen = { id -> fromSheet(SubscriptionEditRoute(id = id)) },
@@ -348,7 +455,10 @@ fun AppNav(
                                         onResume = resumeFor(ScanKind.SUBSCRIPTION),
                                         onTrackCandidate = { fromSheet(SubscriptionEditRoute(fromScan = true)) },
                                     ) }
-                                    LibraryPage.BUDGETS -> com.jlees.mibudget.ui.common.PanIn(com.jlees.mibudget.data.PanArea.BUDGETS) { CategoriesScreen(
+                                    LibraryPage.INCOME -> IncomeScreen(onOpenIncome = { id -> go(IncomeEditRoute(id)) })
+                                    LibraryPage.DEBTS -> DebtsScreen(onOpenPerson = { key, dir -> go(DebtPersonRoute(key, dir)) })
+                                    LibraryPage.LOANS -> LoansScreen(onOpenLoan = { id -> go(LoanDetailRoute(id)) })
+                                    else -> com.jlees.mibudget.ui.common.PanIn(com.jlees.mibudget.data.PanArea.BUDGETS) { CategoriesScreen(
                                         onBack = null,
                                         onOpenFolder = { id -> go(CategoriesRoute(id)) },
                                         onJumpToFolder = { id -> if (!nav.popBackStack(CategoriesRoute(id), inclusive = false)) go(CategoriesRoute(id)) },
@@ -356,11 +466,6 @@ fun AppNav(
                                         onOpenPurchase = { id -> fromSheet(PurchaseEditRoute(id = id)) },
                                         onOpenSubscription = { id -> fromSheet(SubscriptionEditRoute(id = id)) },
                                     ) }
-                                    else -> ToolsScreen(
-                                        onCheckSplit = { go(CheckSplitRoute) },
-                                        onTipCalculator = { go(TipCalculatorRoute) },
-                                        onCurrency = { go(CurrencyRoute) },
-                                    )
                                 }
                             }
                             com.jlees.mibudget.ui.common.BarPage.RIGHT -> SettingsScreen(
@@ -400,6 +505,19 @@ fun AppNav(
             composable<CheckSplitRoute> { CheckSplitScreen(onBack = goBack) }
             composable<TipCalculatorRoute> { TipCalculatorScreen(onBack = goBack) }
             composable<CurrencyRoute> { CurrencyScreen(onBack = goBack) }
+            composable<CalculatorRoute> { CalculatorScreen(onBack = goBack) }
+            composable<DebtPersonRoute> { entry ->
+                val r = entry.toRoute<DebtPersonRoute>()
+                DebtPersonScreen(personKey = r.personKey, directionName = r.direction, onBack = goBack)
+            }
+            composable<LoanDetailRoute> { entry ->
+                val r = entry.toRoute<LoanDetailRoute>()
+                LoanDetailScreen(loanId = r.loanId, onBack = goBack)
+            }
+            composable<IncomeEditRoute> { entry ->
+                val r = entry.toRoute<IncomeEditRoute>()
+                IncomeEditScreen(incomeId = r.incomeId, onBack = goBack)
+            }
             composable<ImportRoute> { ImportScreen(onBack = goBack) }
             composable<CurrencySettingRoute> { com.jlees.mibudget.ui.settings.CurrencyScreen(onBack = goBack) }
             composable<StatementRoute> { com.jlees.mibudget.ui.statements.StatementImportScreen(onBack = goBack) }
@@ -410,7 +528,7 @@ fun AppNav(
         }
 
         // the split Pill of one item's page, above every screen so it morphs without sliding with them
-        ActionPillHost(actionPills) { com.jlees.mibudget.ui.common.MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.MoreVert) }
+        ActionPillHost(actionPills) { com.jlees.mibudget.ui.common.MainBarPillLook(Sym.Add, Sym.CalendarMonth, Sym.Handyman) }
 
         // mi.'s notices, just above the Pill
         NoticeHost(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 92.dp - 28.dp))

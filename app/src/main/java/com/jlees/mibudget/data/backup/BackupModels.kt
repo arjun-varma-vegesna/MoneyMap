@@ -52,6 +52,9 @@ data class BackupFile(
     /** Borrows & Lends (additive — defaults empty on older backups). */
     val debts: List<DebtDto> = emptyList(),
     val debtSettlements: List<DebtSettlementDto> = emptyList(),
+    val debtPersonInterests: List<DebtPersonInterestDto> = emptyList(),
+    /** Bank/personal Loans (additive — defaults empty on older backups). */
+    val loans: List<LoanDto> = emptyList(),
 )
 
 /** An earlier price/cycle stretch of a subscription. Dates are ISO strings; endDate is inclusive. */
@@ -78,6 +81,7 @@ data class PaymentMethodDto(
     val sortOrder: Int = 0,
     val archived: Boolean = false,
     val createdAt: Long = 0,
+    val monthlyLimitCents: Long? = null,
 )
 
 @Serializable
@@ -178,6 +182,7 @@ data class IncomeDto(
     val note: String = "",
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    val customCategory: String = "",
 )
 
 @Serializable
@@ -204,4 +209,34 @@ data class DebtSettlementDto(
     val date: String,
     val note: String = "",
     val createdAt: Long = 0,
+    val isInterest: Boolean = false,
+)
+
+@Serializable
+data class DebtPersonInterestDto(
+    val id: String,
+    val personKey: String,
+    val personName: String,
+    val direction: String = "OWED_TO_ME",
+    val interestType: String = "NONE",
+    val interestValue: Long = 0,
+    val startDate: String,
+    val updatedAt: Long = 0,
+)
+
+@Serializable
+data class LoanDto(
+    val id: String,
+    val name: String,
+    val lender: String = "",
+    val principalCents: Long,
+    val annualInterestRatePercent: Double = 0.0,
+    val termYears: Int = 0,
+    val termMonths: Int = 1,
+    val emiCents: Long = 0,
+    val paymentDate: String,
+    val monthsCleared: Int = 0,
+    val note: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
 )

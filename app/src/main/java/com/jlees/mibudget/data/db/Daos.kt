@@ -363,4 +363,51 @@ interface DebtDao {
 
     @Query("DELETE FROM debt_settlements")
     suspend fun deleteAllSettlements()
+
+    // ---- Per-person monthly interest rules ----
+
+    @Query("SELECT * FROM debt_person_interest")
+    fun observeAllInterests(): Flow<List<DebtPersonInterestEntity>>
+
+    @Query("SELECT * FROM debt_person_interest")
+    suspend fun getAllInterests(): List<DebtPersonInterestEntity>
+
+    @Query("SELECT * FROM debt_person_interest WHERE id = :id")
+    suspend fun getInterest(id: String): DebtPersonInterestEntity?
+
+    @Upsert
+    suspend fun upsertInterest(interest: DebtPersonInterestEntity)
+
+    @Upsert
+    suspend fun upsertInterests(interests: List<DebtPersonInterestEntity>)
+
+    @Query("DELETE FROM debt_person_interest WHERE id = :id")
+    suspend fun deleteInterest(id: String)
+
+    @Query("DELETE FROM debt_person_interest")
+    suspend fun deleteAllInterests()
+}
+
+@Dao
+interface LoanDao {
+    @Query("SELECT * FROM loans ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<LoanEntity>>
+
+    @Query("SELECT * FROM loans ORDER BY createdAt DESC")
+    suspend fun getAll(): List<LoanEntity>
+
+    @Query("SELECT * FROM loans WHERE id = :id")
+    suspend fun get(id: String): LoanEntity?
+
+    @Upsert
+    suspend fun upsert(loan: LoanEntity)
+
+    @Upsert
+    suspend fun upsertAll(loans: List<LoanEntity>)
+
+    @Query("DELETE FROM loans WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM loans")
+    suspend fun deleteAll()
 }

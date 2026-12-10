@@ -86,6 +86,7 @@ internal fun PieCanvas(
     val gapPx = with(density) { 4.dp.toPx() }
     val cornerPx = with(density) { 10.dp.toPx() }
     val popPx = with(density) { 6.dp.toPx() }
+    val wedgePath = remember { Path() }
     // While previewing, the other slices fade back so the picked one stands out.
     fun colorOf(s: ChartSlice) = if (selected != null && s != selected) s.color.copy(alpha = 0.3f) else s.color
     Canvas(
@@ -145,15 +146,17 @@ internal fun PieCanvas(
             slices.forEachIndexed { i, s ->
                 val sweep = sweeps[i] * p
                 if (sweep > 0f) {
-                    val wedge = if (slices.size == 1 || sweep >= 359.9f) {
-                        Path().apply { addOval(Rect(center, radius)) }
-                    } else roundedWedge(center, radius, start, sweep, gapPx, cornerPx)
-                    if (wedge != null) {
+                    val hasWedge = if (slices.size == 1 || sweep >= 359.9f) {
+                        wedgePath.reset()
+                        wedgePath.addOval(Rect(center, radius))
+                        true
+                    } else roundedWedge(center, radius, start, sweep, gapPx, cornerPx, wedgePath)
+                    if (hasWedge) {
                         if (s == selected && slices.size > 1) {
                             // The previewed wedge pops out a little.
                             val out = pointOn(Offset.Zero, popPx, start + sweep / 2f)
-                            translate(out.x, out.y) { drawPath(wedge, colorOf(s)) }
-                        } else drawPath(wedge, colorOf(s))
+                            translate(out.x, out.y) { drawPath(wedgePath, colorOf(s)) }
+                        } else drawPath(wedgePath, colorOf(s))
                     }
                 }
                 start += sweep
@@ -167,20 +170,20 @@ internal fun PieCanvas(
  * the center and both outer corners), Material 3 Expressive style. Returns null when the wedge is
  * too thin to draw.
  */
-private fun roundedWedge(center: Offset, radius: Float, startDeg: Float, sweepDeg: Float, gap: Float, corner: Float): Path? {
+private fun roundedWedge(center: Offset, radius: Float, startDeg: Float, sweepDeg: Float, gap: Float, corner: Float, out: Path): Boolean {
     val half = gap / 2f
     // Trim the outer arc so the gap is the same width all the way out.
     val trim = Math.toDegrees(asin((half / radius).coerceAtMost(1f).toDouble())).toFloat()
     val a0 = startDeg + trim
     val a1 = startDeg + sweepDeg - trim
-    if (a1 <= a0) return null
+    if (a1 <= a0) return false
     // Tip: where the two edges (each moved half a gap inward) meet. Wide wedges keep the center.
     val tipDistance = if (sweepDeg < 180f) (half / sin(Math.toRadians(sweepDeg / 2.0)).toFloat()).coerceAtMost(radius * 0.5f) else 0f
     val tip = pointOn(center, tipDistance, startDeg + sweepDeg / 2f)
     val p1 = pointOn(center, radius, a0)
     val p2 = pointOn(center, radius, a1)
     val edge = (p1 - tip).getDistance()
-    if (edge <= 0f) return null
+    if (edge <= 0f) return false
     val d1 = (p1 - tip) / edge
     val d2 = (p2 - tip) / (p2 - tip).getDistance()
     val arcLength = Math.toRadians((a1 - a0).toDouble()).toFloat() * radius
@@ -190,7 +193,8 @@ private fun roundedWedge(center: Offset, radius: Float, startDeg: Float, sweepDe
     val tipOut = tip + d1 * rTip
     val tipIn = tip + d2 * rTip
     val bounds = Rect(center, radius)
-    return Path().apply {
+    out.reset()
+    out.apply {
         moveTo(tipOut.x, tipOut.y)
         val beforeP1 = p1 - d1 * r
         lineTo(beforeP1.x, beforeP1.y)
@@ -203,6 +207,7 @@ private fun roundedWedge(center: Offset, radius: Float, startDeg: Float, sweepDe
         quadraticTo(tip.x, tip.y, tipOut.x, tipOut.y)
         close()
     }
+    return true
 }
 
 /**
@@ -283,22 +288,23 @@ internal fun RingsCanvas(
 @Composable
 internal fun Bars(slices: List<ChartSlice>, progress: () -> Float, onSliceClick: (ChartSlice) -> Unit) {
     val max = slices.maxOfOrNull { it.value }?.toFloat() ?: 1f
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         slices.forEach { s ->
+            val share = s.value / max
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSliceClick(s) }) {
                 Row {
                     Text(s.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(Money.format(s.value), style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((s.value / max * progress()).coerceIn(0.02f, 1f))
-                            .height(12.dp)
-                            .clip(CircleShape)
-                            .background(s.color)
-                    )
+                // Draw track + animated bar in draw phase so progress() never triggers per-frame recomposition or relayout.
+                Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val trackR = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(trackColor, cornerRadius = trackR)
+                    val fillW = size.width * (share * progress()).coerceIn(0.02f, 1f)
+                    val fillR = min(fillW, size.height) / 2f
+                    drawRoundRect(s.color, size = Size(fillW, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(fillR, fillR))
                 }
             }
         }
@@ -318,10 +324,21 @@ internal fun TrendCanvas(daily: List<Pair<LocalDate, Long>>, progress: () -> Flo
     val line = cs.primary
     val grid = cs.outlineVariant
     val label = cs.onSurfaceVariant
+    val density = LocalDensity.current
     val cumulative = remember(daily) { var acc = 0L; daily.map { acc += it.second; acc } }
     val steps = remember(cumulative) { ChartGeometry.gridSteps(maxOf(cumulative.maxOrNull() ?: 0L, 0L)) }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = label)
+    // Pre-measure static grid & axis labels and reuse Path/PathEffect instances so animation frames do zero text shaping.
+    val stepLabels = remember(steps, labelStyle) { steps.map { it to measurer.measure(Money.formatCompact(it), labelStyle) } }
+    val firstLabel = remember(daily, labelStyle) { if (daily.size >= 2) measurer.measure(daily.first().first.format(shortDate), labelStyle) else null }
+    val lastLabel = remember(daily, labelStyle) { if (daily.size >= 2) measurer.measure(daily.last().first.format(shortDate), labelStyle) else null }
+    val dash = remember(density) {
+        val d = with(density) { 6.dp.toPx() }
+        androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(d, d))
+    }
+    val path = remember { Path() }
+    val fill = remember { Path() }
     var touch by remember(daily) { mutableStateOf<Int?>(null) }
     Canvas(
         modifier.pointerInput(daily) {
@@ -346,26 +363,28 @@ internal fun TrendCanvas(daily: List<Pair<LocalDate, Long>>, progress: () -> Flo
         val h = size.height - top - bottomKeep
         val maxV = (steps.lastOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
         fun yOf(v: Float) = top + h - (v.coerceAtLeast(0f) / maxV) * h
-        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))
         // grid: dashed lines with their values; a solid baseline
-        steps.forEach { v ->
+        stepLabels.forEach { (v, t) ->
             val y = yOf(v.toFloat())
             if (v == 0L) drawLine(grid, Offset(left, y), Offset(size.width, y), 1.dp.toPx())
             else drawLine(grid, Offset(left, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
-            val t = measurer.measure(Money.formatCompact(v), labelStyle)
             drawText(t, topLeft = Offset(0f, y - t.size.height / 2f))
         }
         if (cumulative.size < 2) return@Canvas
         // the first and last dates under the baseline
-        val first = measurer.measure(daily.first().first.format(shortDate), labelStyle)
-        val last = measurer.measure(daily.last().first.format(shortDate), labelStyle)
-        drawText(first, topLeft = Offset(left, top + h + 3.dp.toPx()))
-        drawText(last, topLeft = Offset(size.width - last.size.width, top + h + 3.dp.toPx()))
+        firstLabel?.let { drawText(it, topLeft = Offset(left, top + h + 3.dp.toPx())) }
+        lastLabel?.let { drawText(it, topLeft = Offset(size.width - it.size.width, top + h + 3.dp.toPx())) }
         val p = progress()
         val base = yOf(0f)
         val points = cumulative.mapIndexed { i, v -> Offset(left + w * i / (cumulative.size - 1), base + (yOf(v.toFloat()) - base) * p) }
-        val path = Path().apply { moveTo(points.first().x, points.first().y); points.drop(1).forEach { lineTo(it.x, it.y) } }
-        val fill = Path().apply { addPath(path); lineTo(points.last().x, base); lineTo(points.first().x, base); close() }
+        path.reset()
+        path.moveTo(points.first().x, points.first().y)
+        for (i in 1 until points.size) path.lineTo(points[i].x, points[i].y)
+        fill.reset()
+        fill.addPath(path)
+        fill.lineTo(points.last().x, base)
+        fill.lineTo(points.first().x, base)
+        fill.close()
         drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = 0.25f), line.copy(alpha = 0f)), startY = top, endY = base))
         drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         val dot = (if (points.size > 60) 1.5f else 3f).dp.toPx() / 2f * 2f

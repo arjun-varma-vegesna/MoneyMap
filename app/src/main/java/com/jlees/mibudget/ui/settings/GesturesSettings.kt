@@ -5,7 +5,7 @@ import com.jlees.mibudget.ui.common.Sym
 
 fun gesturesSection(c: SettingsCtx): SettingsSection {
     val s = c.s
-    return SettingsSection("gestures", "Gestures", Sym.Vibration, "How gestures work throughout mi. Budget", listOf(
+    return SettingsSection("gestures", "Gestures", Sym.Vibration, "How gestures work throughout Money Map", listOf(
         SettingsHeading("Pill"),
         SettingsRow("Hold to Search", "long press to search hold search purchases") {
             SwitchItem(Sym.Search, "Hold to Search", "Hold the Pill to search your purchases", s.longPressSearch) { v -> c.set { it.copy(longPressSearch = v) } }

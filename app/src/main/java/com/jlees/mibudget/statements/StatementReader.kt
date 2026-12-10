@@ -59,7 +59,7 @@ class StatementReader(
             StatementKind.PDF -> pdf(bytes, password, useAi, onPage)
             StatementKind.IMAGE -> picture(uri, useAi)
             StatementKind.XLS -> StatementRead.Problem("That's an old Excel file. Save it as .xlsx or CSV from your bank's site, then try again.")
-            StatementKind.UNKNOWN -> StatementRead.Problem("mi. Budget can't read that kind of file. Try a CSV, Excel, PDF or OFX statement from your bank.")
+            StatementKind.UNKNOWN -> StatementRead.Problem("Money Map can't read that kind of file. Try a CSV, Excel, PDF or OFX statement from your bank.")
         }
     }
 
