@@ -15,7 +15,7 @@
 
 **Money Map** is an offline-first personal finance app for Android. Track spending, salary & other income, borrows & lends (with partial/full clearances and monthly interest), bank/personal loans with reducing-balance EMI amortization, subscriptions, budgets, and receipt/SMS/statement imports — all stored privately on your device with no accounts, no ads, and no tracking.
 
-**[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
+**[Download APK (v1.1.0)](releases/money-map-1.1.0-release.apk)** · **[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
 
 ## Highlights
 - **One bar for everything:** A central `+` button adds a purchase, flanked by Calendar, Tools (`⋮`), Library (left), and Settings (right). Swipe the bar right, left, or up to open sheets under your finger; hold it to search.

@@ -167,7 +167,7 @@ object Updates {
     suspend fun downloadApk(ctx: Context, release: Release): File = withContext(Dispatchers.IO) {
         require(isTrustedApkUrl(release.apkUrl)) { "Untrusted update URL" }
         val dir = File(ctx.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-        val file = File(dir, "mi-budget-update.apk")
+        val file = File(dir, "money-map-update.apk")
         val conn = openHttps(release.apkUrl, readTimeoutMs = 30_000)
         try {
             conn.inputStream.use { input ->

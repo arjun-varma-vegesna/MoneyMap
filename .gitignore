@@ -12,6 +12,7 @@
 
 # Built apps and signing keys (never commit a keystore)
 *.apk
+!releases/money-map-*.apk
 *.aab
 *.jks
 *.keystore

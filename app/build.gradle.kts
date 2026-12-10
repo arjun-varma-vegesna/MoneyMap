@@ -96,9 +96,9 @@ android {
     androidResources { localeFilters += "en" }
 }
 
-// APKs are named after the release: mi-budget-0.2.0-release.apk (and mi-budget-0.2.0-debug.apk).
+// APKs are named after the release: money-map-1.1.0-release.apk (and money-map-1.1.0-debug.apk).
 base {
-    archivesName.set("mi-budget-${android.defaultConfig.versionName}")
+    archivesName.set("money-map-${android.defaultConfig.versionName}")
 }
 
 kotlin {
