@@ -1,0 +1,13 @@
+<resources>
+    <!-- Dark app icon background (exact near-black matching the Dark icon design) -->
+    <color name="icon_background">#0D0D0F</color>
+    <!-- Light app icon background (pure white matching the Light icon design) -->
+    <color name="icon_background_light">#FFFFFF</color>
+    <!-- Opening screen background for Light theme (values-night overrides this to pure black) -->
+    <color name="splash_background">#FFFFFF</color>
+    <!-- the widget: fixed Material tones before Android 12 (values-v31 takes the wallpaper's colours) -->
+    <color name="widget_surface">#FFEFF1EC</color>
+    <color name="widget_text">#FF191C19</color>
+    <color name="widget_subtext">#FF424941</color>
+    <color name="widget_accent">#FF1B6D2F</color>
+</resources>

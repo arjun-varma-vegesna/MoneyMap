@@ -1,0 +1,36 @@
+# Gradle / Android Studio
+*.iml
+.gradle/
+/local.properties
+/.idea/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# Built apps and signing keys (never commit a keystore)
+*.apk
+!releases/money-map-*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+/app/release/
+
+# macOS
+.DS_Store
+
+# Smart-scan AI model downloads (multi-GB)
+/models/
+
+# Local working files
+/Claude outputs/
+/app/brand_icons_missing.txt
+
+# Docs site (Next.js)
+node_modules/
+docs/.next/
+docs/out/
+docs/tsconfig.tsbuildinfo
