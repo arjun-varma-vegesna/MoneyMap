@@ -36,7 +36,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.jlees.mibudget"
+        applicationId = "com.moneymap.app"
         // Android 8.0+, as every mi. app (newer features check the version: Adaptive colours on 12+, and so on)
         minSdk = 26
         targetSdk = 36
