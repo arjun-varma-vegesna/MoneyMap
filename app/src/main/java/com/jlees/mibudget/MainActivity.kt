@@ -146,6 +146,13 @@ class MainActivity : ComponentActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // Anything malformed in an intent from another app is ignored rather than crashing start-up.
         runCatching {
+            if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "moneymap" && intent.data?.host == "oauth2redirect") {
+                val uriStr = intent.data.toString()
+                (application as MiApp).container.oauthRedirects.tryEmit(uriStr)
+                intent.action = null
+                intent.data = null
+                return
+            }
             if (intent.action == ACTION_ADD_PURCHASE) { addPurchase = true; intent.action = null; return }
             if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false)) { openLibrary = true; intent.removeExtra(EXTRA_OPEN_LIBRARY); return }
             intent.getStringExtra(RenewalReminders.EXTRA_SUBSCRIPTION_ID)?.let {

@@ -428,6 +428,8 @@ fun AppNav(
                         onCurrency = { go(CurrencyRoute) },
                         onTipCalculator = { go(TipCalculatorRoute) },
                         onCalculator = { go(CalculatorRoute) },
+                        onAiAdvisor = { prompt -> go(AiAdvisorRoute(initialPrompt = prompt)) },
+                        onEmailTransactions = { go(EmailTransactionsRoute) },
                     ) }
                     // the Subscriptions page's data, loaded in the background once the start screen has settled (the page
                     // shares this model), so its first open draws the page whole at once instead of empty and then again
@@ -472,6 +474,9 @@ fun AppNav(
                                 onImport = { go(ImportRoute) },
                                 onPaymentMethods = { go(PaymentMethodsRoute) }, onCurrencySetting = { go(CurrencySettingRoute) },
                                 onRecentlyDeleted = { go(RecentlyDeletedRoute) },
+                                onCloudBackup = { go(CloudBackupRoute) },
+                                onAiAdvisor = { go(AiAdvisorRoute()) },
+                                onEmailTransactions = { go(EmailTransactionsRoute) },
                                 onReplayWalkthrough = { sheets.close(); replayWalkthrough = true },
                             )
                             com.jlees.mibudget.ui.common.BarPage.UP -> CalendarScreen(
@@ -519,6 +524,17 @@ fun AppNav(
                 IncomeEditScreen(incomeId = r.incomeId, onBack = goBack)
             }
             composable<ImportRoute> { ImportScreen(onBack = goBack) }
+            composable<CloudBackupRoute> { com.jlees.mibudget.ui.settings.CloudBackupScreen(onBack = goBack) }
+            composable<AiAdvisorRoute> { entry ->
+                val r = entry.toRoute<AiAdvisorRoute>()
+                com.jlees.mibudget.ui.ai.AiAdvisorScreen(onBack = goBack, initialPrompt = r.initialPrompt)
+            }
+            composable<EmailTransactionsRoute> {
+                com.jlees.mibudget.ui.email.EmailTransactionsScreen(
+                    onBack = goBack,
+                    onEdit = { go(PurchaseEditRoute(fromScan = true)) },
+                )
+            }
             composable<CurrencySettingRoute> { com.jlees.mibudget.ui.settings.CurrencyScreen(onBack = goBack) }
             composable<StatementRoute> { com.jlees.mibudget.ui.statements.StatementImportScreen(onBack = goBack) }
             composable<PaymentTextsRoute> { com.jlees.mibudget.ui.sms.PaymentTextsScreen(onBack = goBack, onEdit = { go(PurchaseEditRoute(fromScan = true)) }) }

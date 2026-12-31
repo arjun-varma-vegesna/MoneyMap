@@ -53,6 +53,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- OAuth 2.0 PKCE callback for Google Drive, OneDrive, Gmail, and Zoho Mail -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="moneymap" android:host="oauth2redirect" />
+            </intent-filter>
         </activity>
 
         <!-- Home-screen entries open MainActivity directly (single task, single instant opening screen). Light icon is enabled by default. -->
@@ -85,6 +92,8 @@
         <service android:name=".reminders.RenewalReminderJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <!-- the optional daily exchange-rate download (Settings › Tools › Daily Rate Updates) -->
         <service android:name=".data.FxRatesJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <!-- the optional automatic cloud backup (Settings › Connected › Google Drive & OneDrive) -->
+        <service android:name=".cloud.CloudAutoBackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <!-- Home-screen widget: This Month -->
         <receiver android:name=".widget.MonthWidget" android:exported="false" android:label="@string/widget_month">
             <intent-filter>

@@ -42,8 +42,8 @@ android {
         targetSdk = 36
         // Release version, bumped for every release (mi-brand §9): versionName is what people see and names the APK;
         // versionCode = MAJOR × 100 + MINOR × 10 + PATCH, so it always goes up (Android won't install a lower one)
-        versionCode = 110
-        versionName = "1.1.0"
+        versionCode = 120
+        versionName = "1.2.0"
     }
 
     signingConfigs {

@@ -82,3 +82,15 @@ data class LoanDetailRoute(val loanId: String)
 /** Full-screen Add / Edit Income page. */
 @Serializable
 data class IncomeEditRoute(val incomeId: String? = null)
+
+/** Cloud Backup & Restore (Google Drive & OneDrive). */
+@Serializable
+data object CloudBackupRoute
+
+/** API-based AI Financial Advisor (Gemini, Groq, OpenRouter free tiers + Custom). */
+@Serializable
+data class AiAdvisorRoute(val initialPrompt: String? = null)
+
+/** Email Transactions (Gmail & Zoho Mail). */
+@Serializable
+data object EmailTransactionsRoute

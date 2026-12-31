@@ -81,6 +81,8 @@ fun PurchasesScreen(
     onCurrency: () -> Unit = {},
     onTipCalculator: () -> Unit = {},
     onCalculator: () -> Unit = {},
+    onAiAdvisor: (String?) -> Unit = {},
+    onEmailTransactions: () -> Unit = {},
     vm: PurchasesViewModel = viewModel(factory = AppViewModels.Factory),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -197,7 +199,7 @@ fun PurchasesScreen(
                 )
             }
             if (!vm.isScoped && !searching) item(key = "shortcuts", contentType = "shortcuts") {
-                Shortcuts(state, onOpenSubscription, onLibrary, onBudgets, onPaymentMethods)
+                Shortcuts(state, onOpenSubscription, onLibrary, onBudgets, onPaymentMethods, onAskAi = onAiAdvisor)
             }
             if (!state.loading && state.count == 0) {
                 item(key = "empty") {
@@ -349,7 +351,7 @@ fun PurchasesScreen(
         com.jlees.mibudget.ui.common.AddPrompt(
             open = addOpen, origin = addAnchor, onDismiss = { addOpen = false }, title = "Add a Purchase",
             onScan = onScan, onManual = { onAdd(f.categoryIds.singleOrNull()) }, onResume = onResume,
-            onMessages = onMessages, onStatement = onStatement,
+            onMessages = onMessages, onEmail = if (vm.isScoped) null else onEmailTransactions, onStatement = onStatement,
         )
         // the ⋮: everything about this month, in the item menu growing from it
         val o = state.overview
@@ -361,6 +363,8 @@ fun PurchasesScreen(
             onSearch = { searching = true }, onFilters = { showFilters = true },
             onCheckSplit = onCheckSplit, onCurrency = onCurrency, onTipCalculator = onTipCalculator,
             onCalculator = onCalculator,
+            onAiAdvisor = { onAiAdvisor(null) },
+            onEmailTransactions = onEmailTransactions,
             onBudgets = onBudgets,
             onPaymentMethods = onPaymentMethods,
             onExportCsv = if (state.count > 0) ({ exportCsvLauncher.launch(vm.exportFilteredFileName()) }) else null,
@@ -440,6 +444,7 @@ private fun ItemMenuFor(
     filter: com.jlees.mibudget.domain.PurchaseFilter, canClear: Boolean,
     onSearch: () -> Unit, onFilters: () -> Unit,
     onCheckSplit: () -> Unit, onCurrency: () -> Unit, onTipCalculator: () -> Unit, onCalculator: () -> Unit,
+    onAiAdvisor: () -> Unit = {}, onEmailTransactions: () -> Unit = {},
     onBudgets: () -> Unit, onPaymentMethods: () -> Unit,
     onExportCsv: (() -> Unit)?,
     onClear: () -> Unit,
@@ -455,6 +460,8 @@ private fun ItemMenuFor(
             com.jlees.mibudget.ui.common.MenuTool(Sym.Percent, "Tip Calculator", onClick = onTipCalculator),
             com.jlees.mibudget.ui.common.MenuTool(Sym.CurrencyExchange, "Currency Converter", onClick = onCurrency),
             com.jlees.mibudget.ui.common.MenuTool(Sym.Calculate, "Calculator", onClick = onCalculator),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.AutoAwesome, "AI Advisor", onClick = onAiAdvisor),
+            com.jlees.mibudget.ui.common.MenuTool(Sym.ReceiptLong, "Email Txns", onClick = onEmailTransactions),
         ),
         rows = listOfNotNull(
             com.jlees.mibudget.ui.common.MenuRow(Sym.CreditCard, "Payment Methods", onClick = onPaymentMethods),

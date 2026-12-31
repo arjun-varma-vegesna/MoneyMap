@@ -15,7 +15,7 @@
 
 **Money Map** is an offline-first personal finance app for Android. Track spending, salary & other income, borrows & lends (with partial/full clearances and monthly interest), bank/personal loans with reducing-balance EMI amortization, subscriptions, budgets, and receipt/SMS/statement imports — all stored privately on your device with no accounts, no ads, and no tracking.
 
-**[Download APK (v1.1.0)](https://github.com/arjun-varma-vegesna/MoneyMap/releases/latest)** · **[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
+**[Download APK (v1.2.0)](https://github.com/arjun-varma-vegesna/MoneyMap/releases/latest)** · **[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
 
 ## Highlights
 - **One bar for everything:** A central `+` button adds a purchase, flanked by Calendar, Tools (`⋮`), Library (left), and Settings (right). Swipe the bar right, left, or up to open sheets under your finger; hold it to search.
@@ -26,6 +26,10 @@
 - **On-device scanning & imports:** Scan receipts (ML Kit + optional Gemini Nano), read bank/UPI payment texts locally, and import bank statements (CSV, Excel, OFX, QIF, PDF, or images).
 - **Excel (.xlsx), CSV, QIF & Full Backups:** Export a 5-sheet Excel workbook (`Purchases`, `Income`, `Borrows_Lends`, `Loans`, `Subscriptions`), formula-safe CSV, QIF, or full `.moneymapdata` backups with receipt photos, and import spreadsheets directly.
 - **Built-in Tools:** Calculator, check splitter, tip calculator, offline currency converter (~150 currencies), and a This Month home-screen widget.
+- **Cloud Backup (Google Drive & OneDrive):** Manual and automatic (Daily / Weekly) `.moneymapdata` backups in your visible `MoneyMap Backups` folder with OAuth 2.0 PKCE and Android Keystore token encryption.
+- **AI Financial Advisor & Home AI Tips Card:** Bring-your-own-key advisor with free-tier presets (Google Gemini, Groq, OpenRouter, custom OpenAI-compatible) that analyzes exact transactions, income, loans/EMIs, subscriptions, and cards.
+- **Email Transactions (Gmail & Zoho Mail):** Read-only sync for bank, UPI, card, and receipt emails (including Indian bank alert formats) with **+ › From Email** and duplicate/refund matching.
+- **Customizable Start Screen:** Reorder or toggle homepage shortcut cards (including **AI Tips**) from **Settings › Start Screen**.
 - **Privacy & Personalization:** Defaults to Light (White) + Violet theme and Indian Rupee (INR), with Dark/Pure Black modes, Dark/Light launcher icons, Hide Amounts privacy mode, and Hide From Screenshots (`FLAG_SECURE`).
 
 See every feature and gesture in the **[User Guide](USER_GUIDE.md)**.

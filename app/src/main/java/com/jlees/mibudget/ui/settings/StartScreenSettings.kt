@@ -8,6 +8,10 @@ import com.jlees.mibudget.data.HomeCard
 import com.jlees.mibudget.ui.common.ConnectedIconChoice
 import com.jlees.mibudget.ui.common.Sym
 import com.jlees.mibudget.ui.components.chartIcon
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 
 fun startScreenSection(c: SettingsCtx): SettingsSection {
     val s = c.s
@@ -21,34 +25,89 @@ fun startScreenSection(c: SettingsCtx): SettingsSection {
         SettingsRow("Total", "amount spent this month money sum above below chart swap order graph") {
             ChoiceItem(Sym.Payments, "Total", "Where the amount spent sits, above or below the chart", com.jlees.mibudget.data.TotalPlacement.entries.map { it to it.label }, s.totalPlacement) { v -> c.set { it.copy(totalPlacement = v) } }
         },
-        SettingsRow("Clock", "time 12 24 hour") {
-            ChoiceItem(Sym.History, "Clock", null, ClockStyle.entries.map { it to it.label }, s.clock) { v -> c.set { it.copy(clock = v) } }
-        },
-        SettingsRow("Date", "today day above below") {
-            ChoiceItem(Sym.CalendarToday, "Date", null, DatePlacement.entries.map { it to it.label }, s.date) { v -> c.set { it.copy(date = v) } }
-        },
         SettingsHeading("Homepage Cards"),
-        *HomeCard.entries.map { card ->
-            val visible = card !in s.hiddenHomeCards
-            val icon = when (card) {
-                HomeCard.MONTHLY_SUMMARY -> Sym.BarChart
-                HomeCard.PAYMENT_MODES -> Sym.CreditCard
-                HomeCard.RENEWALS -> Sym.Autorenew
-                HomeCard.BUDGETS -> Sym.Savings
-                HomeCard.WEEK -> Sym.CalendarMonth
-                HomeCard.INCOME -> Sym.AccountBalanceWallet
-                HomeCard.LOANS -> Sym.AccountBalance
-                HomeCard.BORROWS -> Sym.Groups
-            }
-            SettingsRow(card.label, "hide show home homepage card shortcut ${card.label.lowercase()}") {
-                SwitchItem(icon, card.label, if (visible) "Shown on homepage" else "Hidden from homepage", visible) { on ->
-                    c.set { cur ->
-                        val next = if (on) cur.hiddenHomeCards - card else cur.hiddenHomeCards + card
-                        cur.copy(hiddenHomeCards = next)
-                    }
+        *run {
+            val ordered = s.resolvedHomeCardOrder()
+            ordered.mapIndexed { idx, card ->
+                val visible = card !in s.hiddenHomeCards
+                val icon = when (card) {
+                    HomeCard.AI_TIPS -> Sym.Lightbulb
+                    HomeCard.MONTHLY_SUMMARY -> Sym.BarChart
+                    HomeCard.PAYMENT_MODES -> Sym.CreditCard
+                    HomeCard.RENEWALS -> Sym.Autorenew
+                    HomeCard.BUDGETS -> Sym.Savings
+                    HomeCard.WEEK -> Sym.CalendarMonth
+                    HomeCard.INCOME -> Sym.AccountBalanceWallet
+                    HomeCard.LOANS -> Sym.AccountBalance
+                    HomeCard.BORROWS -> Sym.Groups
                 }
-            }
-        }.toTypedArray(),
+                SettingsRow(card.label, "hide show order move reorder arrange home homepage card shortcut ${card.label.lowercase()}") {
+                    Item(
+                        icon = icon,
+                        title = card.label,
+                        subtitle = if (visible) "Position ${idx + 1} · Shown on homepage" else "Hidden from homepage",
+                        onClick = {
+                            c.set { cur ->
+                                val next = if (visible) cur.hiddenHomeCards + card else cur.hiddenHomeCards - card
+                                cur.copy(hiddenHomeCards = next)
+                            }
+                        },
+                        trailing = {
+                            com.jlees.mibudget.ui.common.MiSwitch(
+                                checked = visible,
+                                onChange = { on ->
+                                    c.set { cur ->
+                                        val next = if (on) cur.hiddenHomeCards - card else cur.hiddenHomeCards + card
+                                        cur.copy(hiddenHomeCards = next)
+                                    }
+                                },
+                            )
+                        },
+                        below = {
+                            androidx.compose.foundation.layout.Row(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        if (idx > 0) c.set { cur ->
+                                            val list = cur.resolvedHomeCardOrder().toMutableList()
+                                            val moved = list.removeAt(idx)
+                                            list.add(idx - 1, moved)
+                                            cur.copy(homeCardOrder = list)
+                                        }
+                                    },
+                                    enabled = idx > 0,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = androidx.compose.ui.Modifier.height(32.dp),
+                                ) {
+                                    androidx.compose.material3.Icon(Sym.ArrowUpward, null, androidx.compose.ui.Modifier.size(16.dp))
+                                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(4.dp))
+                                    androidx.compose.material3.Text("Move Up", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        if (idx < ordered.lastIndex) c.set { cur ->
+                                            val list = cur.resolvedHomeCardOrder().toMutableList()
+                                            val moved = list.removeAt(idx)
+                                            list.add(idx + 1, moved)
+                                            cur.copy(homeCardOrder = list)
+                                        }
+                                    },
+                                    enabled = idx < ordered.lastIndex,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = androidx.compose.ui.Modifier.height(32.dp),
+                                ) {
+                                    androidx.compose.material3.Icon(Sym.KeyboardArrowDown, null, androidx.compose.ui.Modifier.size(16.dp))
+                                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(4.dp))
+                                    androidx.compose.material3.Text("Move Down", style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        },
+                    )
+                }
+            }.toTypedArray()
+        },
         SettingsHeading("Bottom-Left Menu Tabs"),
         *com.jlees.mibudget.ui.navigation.LibraryPage.chips.map { page ->
             val visible = page.name !in s.hiddenLibraryTabs

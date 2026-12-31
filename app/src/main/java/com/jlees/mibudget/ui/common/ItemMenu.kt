@@ -235,18 +235,19 @@ private fun MenuHeading(text: String) =
 fun AddPrompt(
     open: Boolean, origin: Rect?, onDismiss: () -> Unit, title: String,
     onScan: () -> Unit, onManual: () -> Unit, onResume: (() -> Unit)? = null,
-    /** Purchases only: from a payment text, or from a bank statement. */
-    onMessages: (() -> Unit)? = null, onStatement: (() -> Unit)? = null,
+    /** Purchases only: from a payment text, email, or a bank statement. */
+    onMessages: (() -> Unit)? = null, onEmail: (() -> Unit)? = null, onStatement: (() -> Unit)? = null,
 ) = ItemMenu(
     open = open, origin = origin, onDismiss = onDismiss, icon = Sym.Add, title = title,
-    subtitle = if (onMessages != null || onStatement != null) "Scan, read a text or statement, or type it in" else "Scan a receipt, or type it in",
+    subtitle = if (onMessages != null || onEmail != null || onStatement != null) "Scan, read messages, emails or statements, or type it in" else "Scan a receipt, or type it in",
     tiles = listOfNotNull(
         MenuTile(Sym.PhotoCamera, "Scan Receipt", onClick = onScan),
         onMessages?.let { MenuTile(Sym.Sms, "From Messages", onClick = it) },
+        onEmail?.let { MenuTile(Sym.ReceiptLong, "From Email", onClick = it) },
         onStatement?.let { MenuTile(Sym.UploadFile, "From a Statement", onClick = it) },
         MenuTile(Sym.Edit, "Add Manually", onClick = onManual),
         onResume?.let { MenuTile(Sym.History, "Resume", onClick = it) },
     ),
     // more than two ways in: two by two (with Resume under them)
-    tileColumns = if (onMessages != null || onStatement != null) 2 else 4,
+    tileColumns = if (onMessages != null || onEmail != null || onStatement != null) 2 else 4,
 )

@@ -41,5 +41,8 @@ object AppViewModels {
         initializer { com.jlees.mibudget.ui.income.IncomeViewModel(container()) }
         initializer { com.jlees.mibudget.ui.debts.DebtsViewModel(container()) }
         initializer { com.jlees.mibudget.ui.loans.LoansViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.settings.CloudBackupViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.ai.AiAdvisorViewModel(container()) }
+        initializer { com.jlees.mibudget.ui.email.EmailTransactionsViewModel(container()) }
     }
 }

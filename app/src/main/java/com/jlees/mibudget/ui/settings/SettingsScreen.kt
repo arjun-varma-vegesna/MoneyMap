@@ -76,6 +76,9 @@ fun SettingsScreen(
     onPaymentMethods: () -> Unit,
     onCurrencySetting: () -> Unit,
     onRecentlyDeleted: () -> Unit = {},
+    onCloudBackup: () -> Unit = {},
+    onAiAdvisor: () -> Unit = {},
+    onEmailTransactions: () -> Unit = {},
     onReplayWalkthrough: () -> Unit = {},
     vm: SettingsViewModel = viewModel(factory = AppViewModels.Factory),
 ) {
@@ -172,6 +175,9 @@ fun SettingsScreen(
         exportCsv = { csvExporter.launch(vm.exportCsvFileName()) },
         exportQif = { qifExporter.launch(vm.exportQifFileName()) },
         importSpreadsheet = { spreadsheetImporter.launch(arrayOf("*/*")) },
+        openCloudBackup = onCloudBackup,
+        openAiAdvisor = onAiAdvisor,
+        openEmailTransactions = onEmailTransactions,
         openUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         askResetSettings = { confirmReset = true }, askWipe = { confirmWipe = true }, askEmptyTrash = { confirmEmptyTrash = true },
         deleteFx = { vm.deleteFxPack() },
@@ -183,7 +189,7 @@ fun SettingsScreen(
     val sections = listOf(
         budgetingSection(ctx), notificationsSection(ctx), scannerSection(ctx), paymentTextsSection(ctx), toolsSection(ctx),
         lookAndFeelSection(ctx), pillSection(ctx), startScreenSection(ctx), gesturesSection(ctx),
-        recentlyDeletedSection(ctx), privacySection(ctx), backupSection(ctx), aboutSection(ctx, updates::checkNow),
+        recentlyDeletedSection(ctx), privacySection(ctx), connectedSection(ctx), backupSection(ctx), aboutSection(ctx, updates::checkNow),
     )
     val byId = sections.associateBy { it.id }
     val headings = listOf(
@@ -192,7 +198,7 @@ fun SettingsScreen(
         "Protection" to listOf("privacy"),
         "Navigation" to listOf("gestures"),
         "Saved" to listOf("deleted"),
-        "General" to listOf("data", "about"),
+        "General" to listOf("connected", "data", "about"),
     ).map { (title, ids) -> title to ids.mapNotNull { byId[it] } }
     val results = searchSettings(sections, query)
     val focusManager = LocalFocusManager.current

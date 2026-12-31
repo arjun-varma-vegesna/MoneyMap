@@ -111,6 +111,7 @@ class MiApp : Application() {
             container.nanoScanner.status() == com.jlees.mibudget.scan.NanoStatus.UNSUPPORTED
         ) container.settings.update { it.copy(scanEngine = com.jlees.mibudget.scan.ScanEngine.STANDARD) }
         com.jlees.mibudget.data.FxRepository.schedule(this, container.fx.hasPack())
+        com.jlees.mibudget.cloud.CloudAutoBackupJob.schedule(this, container.settings.current().autoCloudBackup)
         // Reminders, then auto-logging (so a "renews today" reminder isn't skipped when the app is
         // opened before the 9 AM check).
         RenewalReminders.runCheck(this)

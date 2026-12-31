@@ -53,6 +53,18 @@ class AppContainer(val context: Context) {
     val fx: com.jlees.mibudget.data.FxRepository = com.jlees.mibudget.data.FxRepository(context)
     /** Update offers and What's New, from GitHub releases. */
     val updates: com.jlees.mibudget.update.AppUpdates by lazy { com.jlees.mibudget.update.AppUpdates(this) }
+    /** Encrypted storage (Android Keystore AES-256-GCM) for API keys and OAuth tokens. */
+    val secrets: com.jlees.mibudget.data.cloud.KeystoreSecretStore by lazy { com.jlees.mibudget.data.cloud.KeystoreSecretStore(context) }
+    /** Cloud backups to Google Drive and OneDrive. */
+    val cloudBackup: com.jlees.mibudget.cloud.CloudBackupManager by lazy {
+        com.jlees.mibudget.cloud.CloudBackupManager(context, backup, settings, secrets)
+    }
+    /** Gmail & Zoho Mail transaction reader. */
+    val emailTransactions: com.jlees.mibudget.email.EmailTransactionsFinder by lazy {
+        com.jlees.mibudget.email.EmailTransactionsFinder(cloudBackup, repository, settings, fx, secrets)
+    }
+    /** Emits incoming OAuth 2.0 redirect URIs (`moneymap://oauth2redirect?...`). */
+    val oauthRedirects = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** For coroutines that write: [writeFailures]. */
     val failures = writeFailures
 

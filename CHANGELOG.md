@@ -3,6 +3,26 @@
 All notable changes to mi. Budget (called Budgey before 1.0.0). Versions follow [semantic versioning](https://semver.org). Full release notes for each version live in
 [docs/releases/](docs/releases/).
 
+## [1.2.0] — 2027-01-01
+
+Cloud backup, AI Financial Advisor, Email Transactions, and Start Screen customization.
+
+- **Cloud Backup (Google Drive & OneDrive)** (`cloud/`, `data/cloud/`): OAuth 2.0 PKCE sign-in with Android Keystore
+  (AES-256-GCM) token encryption. Stores `.moneymapdata` archives in a visible `MoneyMap Backups` folder. Supports
+  manual backup, restore, delete, and **Automatic Cloud Backup** (`Off / Daily / Weekly` via `JobScheduler`).
+- **AI Financial Advisor** (`ai/`, `ui/ai/`): Bring-your-own-key advisor with free-tier presets (**Google Gemini**,
+  **Groq**, **OpenRouter**, plus custom OpenAI-compatible endpoints). Sends exact 14-day daily totals, last 7/30-day
+  transactions, incomes, loans/EMIs, subscriptions, debts, and card limits for grounded answers. Includes clean
+  formatted replies (headings, bullets, pipe-table rows, bold), a Copy button (`EXTRA_IS_SENSITIVE`), and HTTPS
+  enforcement for remote custom endpoints.
+- **Email Transactions (Gmail & Zoho Mail)** (`email/`, `ui/email/`): Read-only integration with Indian bank alert
+  search queries (HDFC, ICICI, SBI, Axis, Kotak, IDFC First, IndusInd, Yes Bank, RBL, AU Bank, Federal, Amex, UPI,
+  INR/Rs), HTML footer stripping, duplicate/refund matching, and **+ › From Email**.
+- **Home & Settings Polish**: Added **AI Tips** card matching the horizontal shortcut carousel (first by default),
+  **Settings › Start Screen › Homepage Cards** reordering (`Move Up / Move Down`), removed Clock & Date from the Start
+  Screen, and grouped Cloud Backup, AI Advisor, and Email Transactions under a new **Settings › Connected** section.
+- Version code bumped to `120` for in-place upgrade from `1.1.0`.
+
 ## [1.1.0] — 2026-12-04
 
 Every currency, payment texts and statements ([release notes](docs/releases/v1.1.0.md)); issues #1, #2 and #3.

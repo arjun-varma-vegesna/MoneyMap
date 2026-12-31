@@ -31,6 +31,9 @@ class SettingsCtx(
     val exportCsv: () -> Unit = {},
     val exportQif: () -> Unit = {},
     val importSpreadsheet: () -> Unit = {},
+    val openCloudBackup: () -> Unit = {},
+    val openAiAdvisor: () -> Unit = {},
+    val openEmailTransactions: () -> Unit = {},
     val openUrl: (String) -> Unit,
     // confirmations
     val askResetSettings: () -> Unit,

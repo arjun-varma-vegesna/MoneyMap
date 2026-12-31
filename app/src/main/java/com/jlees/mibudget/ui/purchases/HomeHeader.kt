@@ -152,6 +152,8 @@ internal fun DayHeader(date: LocalDate, total: Long, background: androidx.compos
 /** Start Screen › Clock and Date: the date (16sp semibold) and the clock (72sp bold), 15 apart, starting near the top. */
 @Composable
 private fun ClockAndDate() {
+    // Clock & Date disabled on the start screen
+    return
     val s = com.jlees.mibudget.ui.common.LocalSettings.current
     if (s.clock == com.jlees.mibudget.data.ClockStyle.NONE && s.date == com.jlees.mibudget.data.DatePlacement.NONE) return
     var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }

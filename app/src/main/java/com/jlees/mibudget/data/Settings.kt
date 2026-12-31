@@ -64,8 +64,9 @@ import java.time.DayOfWeek
     @SerialName("sunday") SUNDAY("Sunday", DayOfWeek.SUNDAY), @SerialName("monday") MONDAY("Monday", DayOfWeek.MONDAY)
 }
 
-/** Homepage shortcut cards that can be shown or hidden in Settings › Start Screen. */
+/** Homepage shortcut cards that can be shown, hidden, or reordered in Settings › Start Screen. */
 @Serializable enum class HomeCard(val label: String) {
+    @SerialName("ai_tips") AI_TIPS("AI Tips"),
     @SerialName("monthly_summary") MONTHLY_SUMMARY("This Month Summary"),
     @SerialName("payment_modes") PAYMENT_MODES("Payment Modes"),
     @SerialName("renewals") RENEWALS("Upcoming Renewals"),
@@ -79,6 +80,12 @@ import java.time.DayOfWeek
 /** How long deleted purchases and subscriptions stay in Recently Deleted. */
 @Serializable enum class KeepDeleted(val label: String, val days: Long) {
     @SerialName("week") WEEK("1 Week", 7), @SerialName("month") MONTH("30 Days", 30), @SerialName("quarter") QUARTER("90 Days", 90)
+}
+
+@Serializable enum class AutoBackupFrequency(val label: String) {
+    @SerialName("off") OFF("Off"),
+    @SerialName("daily") DAILY("Daily"),
+    @SerialName("weekly") WEEKLY("Weekly"),
 }
 
 /** The accent setting's value for Adaptive (the wallpaper's colours). Otherwise the seed's "#RRGGBB". */
@@ -134,6 +141,8 @@ data class AppSettings(
     val hiddenLibraryTabs: Set<String> = emptySet(),
     /** Homepage shortcut cards hidden by the user. */
     val hiddenHomeCards: Set<HomeCard> = emptySet(),
+    /** Display order for Homepage shortcut cards (defaults to AI Tips first). */
+    val homeCardOrder: List<HomeCard> = HomeCard.entries.toList(),
     // ---- Saved
     val keepDeleted: KeepDeleted = KeepDeleted.MONTH,
     // ---- Privacy & Security
@@ -166,8 +175,29 @@ data class AppSettings(
     val paymentTextsSeenAt: Long = 0,
     /** Payment texts dismissed from the list (one id per text), so they aren't offered again; the most recent 500. */
     val paymentTextsDismissed: Set<String> = emptySet(),
+    // ---- Cloud Backup (OAuth client IDs are non-secret; tokens live in KeystoreSecretStore)
+    val googleClientId: String = "",
+    val oneDriveClientId: String = "",
+    val lastGoogleDriveBackupAt: String = "",
+    val lastOneDriveBackupAt: String = "",
+    val autoCloudBackup: AutoBackupFrequency = AutoBackupFrequency.OFF,
+    // ---- AI Financial Advisor (API key lives in KeystoreSecretStore)
+    val aiProvider: com.jlees.mibudget.ai.AiProvider = com.jlees.mibudget.ai.AiProvider.GEMINI,
+    val aiModel: String = "gemini-2.5-flash",
+    val aiCustomBaseUrl: String = "",
+    // ---- Email Transactions (Gmail & Zoho Mail; tokens live in KeystoreSecretStore)
+    val zohoClientId: String = "",
+    val zohoRegion: com.jlees.mibudget.email.ZohoRegion = com.jlees.mibudget.email.ZohoRegion.IN,
+    val emailTransactionsDismissed: Set<String> = emptySet(),
 ) {
     val firstDayOfWeek: DayOfWeek get() = weekStart.day
+
+    /** Effective homepage card order, preserving user ordering while including any new cards. */
+    fun resolvedHomeCardOrder(): List<HomeCard> {
+        val unique = homeCardOrder.distinct()
+        val missing = HomeCard.entries.filterNot { it in unique }
+        return unique + missing
+    }
 
     /** Damaged or hand-edited values (an import) back in range. */
     fun sanitized() = copy(
@@ -186,6 +216,7 @@ data class AppSettings(
         sentBudgetAlerts = sentBudgetAlerts.toList().takeLast(300).toSet(),
         dismissedRecurringMerchants = dismissedRecurringMerchants.filter { it.isNotBlank() }.takeLast(200).toSet(),
         paymentTextsDismissed = paymentTextsDismissed.toList().takeLast(500).toSet(),
+        emailTransactionsDismissed = emailTransactionsDismissed.toList().takeLast(500).toSet(),
     )
 
     /** Upgrades settings saved by an older version (each step bumps [settingsVersion]). */
@@ -206,6 +237,8 @@ data class AppSettings(
         defaultsSeeded = false, sentReminders = emptySet(), sentBudgetAlerts = emptySet(),
         dismissedRecurringMerchants = emptySet(),
         readPaymentTexts = false, paymentTextsSeenAt = 0, paymentTextsDismissed = emptySet(),
+        lastGoogleDriveBackupAt = "", lastOneDriveBackupAt = "",
+        emailTransactionsDismissed = emptySet(),
     )
 
     /** An imported backup's settings, keeping this phone's own state. */
@@ -214,6 +247,10 @@ data class AppSettings(
         defaultsSeeded = defaultsSeeded, sentReminders = sentReminders, sentBudgetAlerts = sentBudgetAlerts,
         dismissedRecurringMerchants = dismissedRecurringMerchants,
         readPaymentTexts = readPaymentTexts, paymentTextsSeenAt = paymentTextsSeenAt, paymentTextsDismissed = paymentTextsDismissed,
+        googleClientId = googleClientId.ifBlank { b.googleClientId },
+        oneDriveClientId = oneDriveClientId.ifBlank { b.oneDriveClientId },
+        zohoClientId = zohoClientId.ifBlank { b.zohoClientId },
+        emailTransactionsDismissed = emailTransactionsDismissed,
     )
 
     /** Reset All Settings: defaults, keeping what isn't a setting you see. */

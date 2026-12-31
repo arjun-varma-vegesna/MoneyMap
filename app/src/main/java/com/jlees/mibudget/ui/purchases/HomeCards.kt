@@ -153,8 +153,8 @@ private val ShortcutWidth = 220.dp
 private val ShortcutHeight = 168.dp
 
 /**
- * Jump-off cards to the other tabs (what the Home tab used to hold). Fixed size, so they never
- * squash while scrolling sideways.
+ * Jump-off cards under the chart (AI Tips, This Month Summary, Payment Modes, Renewals, Budgets, Last 7 Days,
+ * Income, Loan EMIs, Borrows). Fixed size and ordered dynamically from Settings › Start Screen › Homepage Cards.
  */
 @Composable
 internal fun Shortcuts(
@@ -163,188 +163,250 @@ internal fun Shortcuts(
     onLibrary: (com.jlees.mibudget.ui.navigation.LibraryPage) -> Unit,
     onBudgets: () -> Unit = {},
     onPaymentMethods: () -> Unit = {},
+    onAskAi: (String?) -> Unit = {},
 ) {
     val o = state.overview
     val hidden = com.jlees.mibudget.ui.common.LocalSettings.current.hideAmounts
     val hiddenCards = state.settings.hiddenHomeCards
     val hiddenTabs = state.settings.hiddenLibraryTabs
-    val showMonthlySummary = HomeCard.MONTHLY_SUMMARY !in hiddenCards
-    val showPaymentModes = HomeCard.PAYMENT_MODES !in hiddenCards
-    val showRenewals = HomeCard.RENEWALS !in hiddenCards
-    val showBudgets = HomeCard.BUDGETS !in hiddenCards
-    val showWeek = HomeCard.WEEK !in hiddenCards
-    val showIncome = HomeCard.INCOME !in hiddenCards && com.jlees.mibudget.ui.navigation.LibraryPage.INCOME.name !in hiddenTabs
-    val showLoans = HomeCard.LOANS !in hiddenCards && com.jlees.mibudget.ui.navigation.LibraryPage.LOANS.name !in hiddenTabs
-    val showBorrows = HomeCard.BORROWS !in hiddenCards && com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS.name !in hiddenTabs
-    if (!showMonthlySummary && !showPaymentModes && !showRenewals && !showBudgets && !showWeek && !showIncome && !showLoans && !showBorrows) return
+
+    val visibleOrder = state.settings.resolvedHomeCardOrder().filter { card ->
+        if (card in hiddenCards) return@filter false
+        when (card) {
+            HomeCard.INCOME -> com.jlees.mibudget.ui.navigation.LibraryPage.INCOME.name !in hiddenTabs
+            HomeCard.LOANS -> com.jlees.mibudget.ui.navigation.LibraryPage.LOANS.name !in hiddenTabs
+            HomeCard.BORROWS -> com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS.name !in hiddenTabs
+            else -> true
+        }
+    }
+    if (visibleOrder.isEmpty()) return
+
+    val topCat = state.slices.maxByOrNull { it.value }
+    val deltaPct = o.deltaPercent
+    val aiTip = when {
+        o.budgetRemaining < 0 ->
+            "Over budget by ${Money.displayCompact(-o.budgetRemaining, hidden)}. Tap to cut spend."
+        o.totalMonthlyEmiCents > 0L && o.monthIncomeCents > 0L && o.totalMonthlyEmiCents * 10 > o.monthIncomeCents * 3 ->
+            "EMIs exceed 30% of income. Ask which loan to clear first."
+        deltaPct != null && deltaPct > 10 ->
+            "Spending is up $deltaPct% vs last month. Ask why."
+        topCat != null && state.total > 0L && topCat.value * 10 >= state.total * 4 ->
+            "${topCat.label} is ${(topCat.value * 100 / state.total)}% of spend. Ask for tips."
+        o.upcoming.isNotEmpty() ->
+            "${com.jlees.mibudget.domain.plural(o.upcoming.size, "renewal")} due soon. Review unused plans."
+        o.totalMonthlyEmiCents > 0L ->
+            "One extra EMI a year cuts loan interest. Tap to plan."
+        else ->
+            "Keep card usage under 30% & automate bill due dates."
+    }
+
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Monthly Summary Card: Income, EMIs, Spends, Saved
-        if (showMonthlySummary) item(key = "monthly-summary") {
-            val saved = o.monthIncomeCents - o.totalMonthlyEmiCents - o.monthSpent
-            ShortcutCard("This Month Summary", Sym.BarChart, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) }) {
-                SummaryCardLine("Income", Money.displayCompact(o.monthIncomeCents, hidden), MaterialTheme.colorScheme.primary)
-                SummaryCardLine("EMIs", Money.displayCompact(o.totalMonthlyEmiCents, hidden), MaterialTheme.colorScheme.onSurface)
-                SummaryCardLine("Spends", Money.displayCompact(o.monthSpent, hidden), MaterialTheme.colorScheme.onSurface)
-                SummaryCardLine(
-                    "Saved",
-                    Money.displayCompact(saved, hidden),
-                    if (saved >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    bold = true,
-                )
-            }
-        }
-        // Payment Modes spend & limit card (highlights over-limit amounts in red)
-        if (showPaymentModes) item(key = "payment-modes") {
-            ShortcutCard("Payment Modes", Sym.CreditCard, onPaymentMethods) {
-                if (o.paymentMethodSpends.isEmpty()) {
-                    ShortcutEmpty("Add payment modes & monthly limits to track spend here")
-                } else {
-                    o.paymentMethodSpends.take(4).forEach { pm ->
-                        val amtText = Money.displayCompact(pm.spentCents, hidden)
+        visibleOrder.forEach { card ->
+            when (card) {
+                HomeCard.AI_TIPS -> item(key = "ai-tips") {
+                    ShortcutCard("AI Tips", Sym.Lightbulb, { onAskAi(null) }) {
+                        Text(
+                            aiTip,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Last 7 Days",
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable { onAskAi(com.jlees.mibudget.ai.AiAdviceTopic.LAST_WEEK.prompt) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                            )
+                            Text(
+                                "Ask AI →",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                HomeCard.MONTHLY_SUMMARY -> item(key = "monthly-summary") {
+                    val saved = o.monthIncomeCents - o.totalMonthlyEmiCents - o.monthSpent
+                    ShortcutCard("This Month Summary", Sym.BarChart, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) }) {
+                        SummaryCardLine("Income", Money.displayCompact(o.monthIncomeCents, hidden), MaterialTheme.colorScheme.primary)
+                        SummaryCardLine("EMIs", Money.displayCompact(o.totalMonthlyEmiCents, hidden), MaterialTheme.colorScheme.onSurface)
+                        SummaryCardLine("Spends", Money.displayCompact(o.monthSpent, hidden), MaterialTheme.colorScheme.onSurface)
                         SummaryCardLine(
-                            label = pm.method.name,
-                            value = amtText,
-                            valueColor = if (pm.overLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            bold = pm.overLimit,
+                            "Saved",
+                            Money.displayCompact(saved, hidden),
+                            if (saved >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            bold = true,
                         )
                     }
                 }
-            }
-        }
-        if (showRenewals) item(key = "renewals") {
-            ShortcutCard("Upcoming Renewals", Sym.Autorenew, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) }) {
-                if (o.upcoming.isEmpty()) {
-                    ShortcutEmpty("Nothing in the next 2 weeks")
-                } else {
-                    Text(
-                        "${Money.display(o.upcomingTotal, hidden)} in 2 weeks",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    o.upcoming.take(3).forEach { u ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpenSubscription(u.subscription.id) }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ItemIcon(u.subscription.brandKey, u.subscription.name, u.subscription.categoryId?.let { state.tree.byId[it] }, size = 22.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(u.subscription.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(shortDue(u.date, state.today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                HomeCard.PAYMENT_MODES -> item(key = "payment-modes") {
+                    ShortcutCard("Payment Modes", Sym.CreditCard, onPaymentMethods) {
+                        if (o.paymentMethodSpends.isEmpty()) {
+                            ShortcutEmpty("Add payment modes & monthly limits to track spend here")
+                        } else {
+                            o.paymentMethodSpends.take(4).forEach { pm ->
+                                val amtText = Money.displayCompact(pm.spentCents, hidden)
+                                SummaryCardLine(
+                                    label = pm.method.name,
+                                    value = amtText,
+                                    valueColor = if (pm.overLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    bold = pm.overLimit,
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
-        if (showBudgets) item(key = "budgets") {
-            ShortcutCard("Budgets", Sym.Savings, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.BUDGETS) }) {
-                if (o.budgets.isEmpty()) {
-                    ShortcutEmpty("Give a category a budget to track it here")
-                } else {
-                    Text(
-                        "${com.jlees.mibudget.domain.plural(o.budgetCount, "budget")} · closest to the limit",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    o.budgets.take(3).forEach { b ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(b.category.name, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.width(6.dp))
-                            com.jlees.mibudget.ui.components.ProgressBar(
-                                b.fraction, if (b.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, Modifier.weight(1f),
+                HomeCard.RENEWALS -> item(key = "renewals") {
+                    ShortcutCard("Upcoming Renewals", Sym.Autorenew, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.SUBSCRIPTIONS) }) {
+                        if (o.upcoming.isEmpty()) {
+                            ShortcutEmpty("Nothing in the next 2 weeks")
+                        } else {
+                            Text(
+                                "${Money.display(o.upcomingTotal, hidden)} in 2 weeks",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("${(b.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            o.upcoming.take(3).forEach { u ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(CircleShape).clickable { onOpenSubscription(u.subscription.id) }.padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ItemIcon(u.subscription.brandKey, u.subscription.name, u.subscription.categoryId?.let { state.tree.byId[it] }, size = 22.dp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(u.subscription.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(shortDue(u.date, state.today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
-        if (showWeek) item(key = "week") {
-            ShortcutCard("Last 7 Days", Sym.CalendarMonth, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.CALENDAR) }) {
-                Text(
-                    Money.display(o.week.sumOf { it.second }, hidden),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                WeekBars(o.week, state.today, Modifier.fillMaxWidth().weight(1f))
-            }
-        }
-        if (showIncome) item(key = "income") {
-            ShortcutCard("Income", Sym.AccountBalanceWallet, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) }) {
-                if (o.monthIncomeCents <= 0L) {
-                    ShortcutEmpty("Log salary & other income")
-                } else {
-                    Text(
-                        Money.display(o.monthIncomeCents, hidden),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "received this month",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                    )
+                HomeCard.BUDGETS -> item(key = "budgets") {
+                    ShortcutCard("Budgets", Sym.Savings, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.BUDGETS) }) {
+                        if (o.budgets.isEmpty()) {
+                            ShortcutEmpty("Give a category a budget to track it here")
+                        } else {
+                            Text(
+                                "${com.jlees.mibudget.domain.plural(o.budgetCount, "budget")} · closest to the limit",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            o.budgets.take(3).forEach { b ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(b.category.name, Modifier.width(76.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.width(6.dp))
+                                    com.jlees.mibudget.ui.components.ProgressBar(
+                                        b.fraction, if (b.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("${(b.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-        }
-        if (showLoans) item(key = "loans") {
-            ShortcutCard("Loan EMIs", Sym.AccountBalance, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.LOANS) }) {
-                if (o.activeLoanCount == 0) {
-                    ShortcutEmpty("Track loans, EMI & remaining principal")
-                } else {
-                    Text(
-                        Money.display(o.totalMonthlyEmiCents, hidden),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${com.jlees.mibudget.domain.plural(o.activeLoanCount, "active loan")} · per month",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                    )
+                HomeCard.WEEK -> item(key = "week") {
+                    ShortcutCard("Last 7 Days", Sym.CalendarMonth, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.CALENDAR) }) {
+                        Text(
+                            Money.display(o.week.sumOf { it.second }, hidden),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        WeekBars(o.week, state.today, Modifier.fillMaxWidth().weight(1f))
+                    }
                 }
-            }
-        }
-        if (showBorrows) item(key = "borrows") {
-            ShortcutCard("Borrows", Sym.Groups, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS) }) {
-                if (o.owedToMeRemainingCents <= 0L && o.iOweRemainingCents <= 0L) {
-                    ShortcutEmpty("Track who owes you & whom you owe")
-                } else {
-                    Text(
-                        "Owed to me: ${Money.display(o.owedToMeRemainingCents, hidden)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "I owe: ${Money.display(o.iOweRemainingCents, hidden)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                HomeCard.INCOME -> item(key = "income") {
+                    ShortcutCard("Income", Sym.AccountBalanceWallet, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.INCOME) }) {
+                        if (o.monthIncomeCents <= 0L) {
+                            ShortcutEmpty("Log salary & other income")
+                        } else {
+                            Text(
+                                Money.display(o.monthIncomeCents, hidden),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "received this month",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+                HomeCard.LOANS -> item(key = "loans") {
+                    ShortcutCard("Loan EMIs", Sym.AccountBalance, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.LOANS) }) {
+                        if (o.activeLoanCount == 0) {
+                            ShortcutEmpty("Track loans, EMI & remaining principal")
+                        } else {
+                            Text(
+                                Money.display(o.totalMonthlyEmiCents, hidden),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${com.jlees.mibudget.domain.plural(o.activeLoanCount, "active loan")} · per month",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+                HomeCard.BORROWS -> item(key = "borrows") {
+                    ShortcutCard("Borrows", Sym.Groups, { onLibrary(com.jlees.mibudget.ui.navigation.LibraryPage.DEBTS) }) {
+                        if (o.owedToMeRemainingCents <= 0L && o.iOweRemainingCents <= 0L) {
+                            ShortcutEmpty("Track who owes you & whom you owe")
+                        } else {
+                            Text(
+                                "Owed to me: ${Money.display(o.owedToMeRemainingCents, hidden)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "I owe: ${Money.display(o.iOweRemainingCents, hidden)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
