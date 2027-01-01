@@ -34,9 +34,10 @@ object GmailClient {
             authEndpoint = GoogleDriveClient.AUTH_ENDPOINT,
             clientId = clientId,
             scopes = scopes,
+            redirectUri = GoogleDriveClient.GOOGLE_REDIRECT_URI,
             state = state,
             codeVerifier = verifier,
-            extraParams = mapOf("access_type" to "offline", "prompt" to "consent"),
+            extraParams = mapOf("access_type" to "offline", "prompt" to "consent select_account"),
         )
         return OAuthPkce.AuthSession(state = state, codeVerifier = verifier, authUrl = url, provider = "google")
     }

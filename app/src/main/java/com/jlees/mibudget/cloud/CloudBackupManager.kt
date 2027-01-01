@@ -69,6 +69,7 @@ class CloudBackupManager(
                     clientId = clientId,
                     code = code,
                     codeVerifier = session.codeVerifier,
+                    redirectUri = GoogleDriveClient.GOOGLE_REDIRECT_URI,
                 )
                 saveGoogleTokens(tokens)
                 return "google"

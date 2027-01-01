@@ -15,7 +15,7 @@
 
 **Money Map** is an offline-first personal finance app for Android. Track spending, salary & other income, borrows & lends (with partial/full clearances and monthly interest), bank/personal loans with reducing-balance EMI amortization, subscriptions, budgets, and receipt/SMS/statement imports — all stored privately on your device with no accounts, no ads, and no tracking.
 
-**[Download APK (v1.2.0)](https://github.com/arjun-varma-vegesna/MoneyMap/releases/latest)** · **[User Guide](USER_GUIDE.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
+**[Download APK (v1.2.0)](https://github.com/arjun-varma-vegesna/MoneyMap/releases/latest)** · **[User Guide](USER_GUIDE.md)** · **[Connected Setup Guide](CONNECTED_SETUP.md)** · **[Privacy Policy](PRIVACY.md)** · **[Source Code](https://github.com/arjun-varma-vegesna/MoneyMap)**
 
 ## Highlights
 - **One bar for everything:** A central `+` button adds a purchase, flanked by Calendar, Tools (`⋮`), Library (left), and Settings (right). Swipe the bar right, left, or up to open sheets under your finger; hold it to search.
@@ -30,6 +30,7 @@
 - **AI Financial Advisor & Home AI Tips Card:** Bring-your-own-key advisor with free-tier presets (Google Gemini, Groq, OpenRouter, custom OpenAI-compatible) that analyzes exact transactions, income, loans/EMIs, subscriptions, and cards.
 - **Email Transactions (Gmail & Zoho Mail):** Read-only sync for bank, UPI, card, and receipt emails (including Indian bank alert formats) with **+ › From Email** and duplicate/refund matching.
 - **Customizable Start Screen:** Reorder or toggle homepage shortcut cards (including **AI Tips**) from **Settings › Start Screen**.
+- **Connected Setup Guide:** See **[CONNECTED_SETUP.md](CONNECTED_SETUP.md)** for free step-by-step setup of Google Drive & Gmail OAuth, OneDrive, Zoho Mail, Groq, Google Gemini, and OpenRouter.
 - **Privacy & Personalization:** Defaults to Light (White) + Violet theme and Indian Rupee (INR), with Dark/Pure Black modes, Dark/Light launcher icons, Hide Amounts privacy mode, and Hide From Screenshots (`FLAG_SECURE`).
 
 See every feature and gesture in the **[User Guide](USER_GUIDE.md)**.

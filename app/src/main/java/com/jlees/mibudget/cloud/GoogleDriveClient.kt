@@ -25,6 +25,8 @@ object GoogleDriveClient {
     const val TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
     const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     const val GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+    /** Google Android OAuth clients require the reverse-package single-slash redirect URI. */
+    const val GOOGLE_REDIRECT_URI = "com.moneymap.app:/oauth2redirect"
 
     private const val API_BASE = "https://www.googleapis.com/drive/v3"
     private const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
@@ -38,9 +40,10 @@ object GoogleDriveClient {
             authEndpoint = AUTH_ENDPOINT,
             clientId = clientId,
             scopes = scopes,
+            redirectUri = GOOGLE_REDIRECT_URI,
             state = state,
             codeVerifier = verifier,
-            extraParams = mapOf("access_type" to "offline", "prompt" to "consent"),
+            extraParams = mapOf("access_type" to "offline", "prompt" to "consent select_account"),
         )
         return OAuthPkce.AuthSession(state = state, codeVerifier = verifier, authUrl = url, provider = "google")
     }

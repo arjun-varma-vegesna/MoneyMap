@@ -53,12 +53,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- OAuth 2.0 PKCE callback for Google Drive, OneDrive, Gmail, and Zoho Mail -->
+            <!-- OAuth 2.0 PKCE callback for OneDrive and Zoho Mail -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="moneymap" android:host="oauth2redirect" />
+            </intent-filter>
+            <!-- Google OAuth 2.0 Android client redirect URI (single-slash reverse-package format) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.moneymap.app" android:path="/oauth2redirect" />
             </intent-filter>
         </activity>
 

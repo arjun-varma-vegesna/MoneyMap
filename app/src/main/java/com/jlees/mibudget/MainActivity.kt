@@ -146,8 +146,13 @@ class MainActivity : ComponentActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // Anything malformed in an intent from another app is ignored rather than crashing start-up.
         runCatching {
-            if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "moneymap" && intent.data?.host == "oauth2redirect") {
-                val uriStr = intent.data.toString()
+            val dataUri = intent.data
+            val isOAuthRedirect = intent.action == Intent.ACTION_VIEW && dataUri != null && (
+                (dataUri.scheme == "moneymap" && dataUri.host == "oauth2redirect") ||
+                    (dataUri.scheme == "com.moneymap.app" && dataUri.path == "/oauth2redirect")
+                )
+            if (isOAuthRedirect) {
+                val uriStr = dataUri.toString()
                 (application as MiApp).container.oauthRedirects.tryEmit(uriStr)
                 intent.action = null
                 intent.data = null
